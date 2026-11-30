@@ -96,6 +96,45 @@ def existing_attachment_names(client: httpx.Client, repo: str,
     return set()
 
 
+def _evict_oldest_attachments(client: httpx.Client, repo: str, token: str,
+                              current_tag: str, need_bytes: int) -> int:
+    """配额不足时自动淘汰比 current_tag 更老版本的附件，释放 >= need_bytes。
+
+    Gitee 免费仓库附件总配额 1 GB：旧版本附件按版本从老到新逐个删除，
+    直到腾出足够空间。返回实际释放的字节数。
+    """
+    cur = version_key(current_tag)
+    releases = [r for r in list_gitee_releases(client, repo, token)
+                if r.get("tag_name") and version_key(r["tag_name"]) < cur]
+    releases.sort(key=lambda r: version_key(r["tag_name"]))
+    freed = 0
+    for rel in releases:
+        if freed >= need_bytes:
+            break
+        rid = rel.get("id")
+        try:
+            atts = client.get(f"{GITEE_API}/repos/{repo}/releases/{rid}/attach_files",
+                              params={"access_token": token}).json()
+        except Exception as e:
+            print(f"  ! 查询 {rel.get('tag_name')} 附件失败: {e}")
+            continue
+        for a in atts:
+            if freed >= need_bytes:
+                break
+            size = a.get("size") or 0
+            name = a.get("name") or ""
+            d = client.delete(
+                f"{GITEE_API}/repos/{repo}/releases/{rid}/attach_files/{a.get('id')}",
+                params={"access_token": token})
+            if d.status_code in (200, 204):
+                freed += size
+                print(f"  ♻ 配额腾位: 删除 {rel['tag_name']} 的附件 {name}"
+                      f"（释放 {size / 1024 / 1024:.1f} MB）")
+            else:
+                print(f"  ! 删除 {rel['tag_name']}/{name} 失败: HTTP {d.status_code}")
+    return freed
+
+
 def upload_attachment(client: httpx.Client, repo: str, release_id: int | str,
                       token: str, file_path: Path) -> None:
     with open(file_path, "rb") as f:
@@ -114,7 +153,11 @@ def upload_attachment(client: httpx.Client, repo: str, release_id: int | str,
 
 def ensure_gitee_release(client: httpx.Client, repo: str, tag: str, name: str,
                          body: str, asset_path: Path, token: str) -> str:
-    """确保 Gitee 发行版存在且附件已上传；返回动作结果描述。"""
+    """确保 Gitee 发行版存在且附件已上传；返回动作结果描述。
+
+    附件上传遇配额不足时自动淘汰更老版本的附件腾位后重试一次
+    （v1.18.0: 免费仓库附件总配额 1 GB，不自动腾位则新版本永远传不上去）。
+    """
     release = find_gitee_release(client, repo, tag, token)
     if not release:
         print(f"+ Gitee 创建发行版 {tag} ...")
@@ -128,7 +171,18 @@ def ensure_gitee_release(client: httpx.Client, repo: str, tag: str, name: str,
     names = existing_attachment_names(client, repo, rid, token)
     if asset_path.name in names:
         return f"= 附件 {asset_path.name} 已存在，跳过上传"
-    upload_attachment(client, repo, rid, token, asset_path)
+    try:
+        upload_attachment(client, repo, rid, token, asset_path)
+    except RuntimeError as e:
+        if "配额" not in str(e):
+            raise
+        need = int(asset_path.stat().st_size * 1.1)
+        freed = _evict_oldest_attachments(client, repo, token, tag, need)
+        if freed < need:
+            raise RuntimeError(
+                f"配额不足且无可淘汰的更老附件（仅释放 {freed / 1024 / 1024:.1f} MB）——"
+                "请到 Gitee 网页手动清理旧发行版附件")
+        upload_attachment(client, repo, rid, token, asset_path)
     return f"+ 附件 {asset_path.name} 上传完成"
 
 
@@ -314,28 +368,16 @@ def main() -> int:
             gh_release = resp.json()
             body = gh_release.get("body") or ""
             if args.asset:
-                # 本地已有 zip：跳过下载
+                # 本地已有 zip：跳过下载（配额不足自动淘汰更老版本附件腾位）
                 asset_path = Path(args.asset)
                 if not asset_path.exists():
                     print(f"! 本地文件不存在: {asset_path}")
                     return 1
                 print(f"=== 同步 {args.tag}（本地资产 {asset_path.name}）===")
-                release = find_gitee_release(client, _repo(), args.tag, token)
-                if not release:
-                    print(f"+ Gitee 创建发行版 {args.tag} ...")
-                    release = create_gitee_release(client, _repo(), args.tag,
-                                                   gh_release.get("name") or args.tag,
-                                                   body, token)
-                rid = release.get("id")
-                if not rid:
-                    print("! 未能取得 Gitee 发行版 id，附件未上传")
-                    return 1
-                names = existing_attachment_names(client, _repo(), rid, token)
-                if asset_path.name in names:
-                    print(f"= 附件 {asset_path.name} 已存在，跳过上传")
-                else:
-                    upload_attachment(client, _repo(), rid, token, asset_path)
-                    print(f"+ 附件 {asset_path.name} 上传完成")
+                result = ensure_gitee_release(client, _repo(), args.tag,
+                                              gh_release.get("name") or args.tag,
+                                              body, asset_path, token)
+                print(f"  {result}")
                 return 0
             sync_one(client, gh_repo, gh_release, token)
             return 0
