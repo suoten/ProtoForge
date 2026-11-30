@@ -271,6 +271,7 @@ class UserManager:
         except Exception as e:
             logger.warning("Failed to load admin password from config: %s", e)
             default_password = None
+        pw_from_config = bool(default_password)
         self._admin_password_file: str | None = None
         self._admin_password_generated = False
         if not default_password:
@@ -320,6 +321,35 @@ class UserManager:
                 "SECURITY: Using default admin password 'admin'. "
                 "Set PROTOFORGE_ADMIN_PASSWORD environment variable to change it in production!"
             )
+        # v1.17.1: 配置(.env PROTOFORGE_ADMIN_PASSWORD)显式设置密码时，同步写入
+        # data/.admin_password——保证"打开密码文件看到的密码"永远与实际生效密码
+        # 一致。此前配置密码优先级高于文件且不同步，用户按文件内容登录必失败
+        # （高频求助：便携版按 admin password 文件内容打不开）。
+        if pw_from_config and default_password:
+            try:
+                from protoforge.core.paths import app_root as _app_root_sync
+                sync_file = os.path.join(str(_app_root_sync()), "data", ".admin_password")
+                os.makedirs(os.path.dirname(sync_file), exist_ok=True)
+                existing_synced = ""
+                try:
+                    with open(sync_file, "r", encoding="utf-8") as f:
+                        existing_synced = f.read().strip()
+                except Exception as e:
+                    logger.debug("Could not read existing admin password file: %s", e)
+                if existing_synced != default_password:
+                    with open(sync_file, "w", encoding="utf-8") as f:
+                        f.write(default_password)
+                    try:
+                        os.chmod(sync_file, 0o600)
+                    except OSError as chmod_err:
+                        logger.debug("Could not set admin password file permissions: %s", chmod_err)
+                    logger.info(
+                        "Admin password source is config (PROTOFORGE_ADMIN_PASSWORD); "
+                        "synced to %s so the file always matches the effective password.",
+                        sync_file,
+                    )
+            except Exception as e:
+                logger.warning("Failed to sync admin password file from config: %s", e)
         # FIXED-P1: 记录本次启动生效的 admin 密码（环境变量优先，否则为自动生成值）。
         # restore_from_db 会用它同步数据库中的 admin 哈希，保证“启动横幅/配置的密码
         # 永远可用”，否则 DB 里留存的是首次启动的旧密码，横幅显示的新密码登录必 401。

@@ -74,17 +74,16 @@ docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin 
 >
 > 🌐 **http://localhost:8000 就是 Web 界面**，不是只有 API。ProtoForge 的后端（FastAPI）会自动托管前端页面，不需要单独的 Nginx 或前端服务器。API 文档在 `/docs`，前端页面直接访问根路径 `/`。
 >
-> 🔐 **密码说明**：
-> - 上面的命令通过 `-e PROTOFORGE_ADMIN_PASSWORD=admin` 指定了密码为 `admin`
-> - 如果不加这个参数，首次启动会自动生成随机密码并保存到容器的 `/app/data/.admin_password`（可用 `docker exec protoforge cat /app/data/.admin_password` 查看）；**重启不会更换该密码**（v1.11.1 起沿用）
-> - 桌面版（便携包 exe）：密码在程序旁的 `data\.admin_password` 文件，首次启动会有托盘气泡提示
+> 🔐 **密码说明**（优先级从高到低）：
+> - `.env` 里的 `PROTOFORGE_ADMIN_PASSWORD=xxx`：设置了它就是登录密码，**并且启动时会自动同步写入 `data\.admin_password` 文件**（v1.17.1 起——打开密码文件看到的永远是与实际生效一致的密码）
+> - 未设置时：使用程序旁的 `data\.admin_password` 文件里的密码（首次启动随机生成，**重启不变**，v1.11.1 起沿用）；docker 在容器 `/app/data/.admin_password`（`docker exec protoforge cat /app/data/.admin_password` 查看）
 > - 生产环境请务必修改为强密码
 >
 > 🔧 **登录不上（Invalid username or password）排查**：
-> 1. 用上面说的 .admin_password 文件里的密码登录（不是 admin/admin）；
-> 2. 或设定固定密码后重启：docker 加 `-e PROTOFORGE_ADMIN_PASSWORD=新密码`（pip/裸启动设同名环境变量）——**环境变量密码每次启动都会生效**；
+> 1. 打开 `data\.admin_password` 复制密码登录（复制时注意别带末尾换行/空格；该文件内容即当前生效密码）；
+> 2. 还不行就把密码固定下来重启：`.env` 加 `PROTOFORGE_ADMIN_PASSWORD=新密码`（docker 加 `-e`）——重启后用新密码登录，文件也会同步更新；
 > 3. 多次输错触发账户锁定时，等 5 分钟或重启服务自动解锁；
-> 4. 老版本（≤v1.11.0）升级后密码"变了"属于已知缺陷（每次重启重新随机），升级到 v1.11.1+ 后按上述方式设定固定密码即可一劳永逸。
+> 4. 老版本（≤v1.11.0）升级后密码"变了"属于已知缺陷（每次重启重新随机），升级后按上述方式设定固定密码即可一劳永逸。
 
 ---
 
