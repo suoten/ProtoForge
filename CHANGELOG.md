@@ -1,5 +1,33 @@
 # Changelog
 
+## v1.18.0 — 2026-11-30
+
+### ✨ 新增 — 设备停止 → 协议层离线语义（GitHub issue #39）
+
+用户实测（Kepware 类客户端）：设备停止后仍收到 good 质量的 0 值——停止的
+仿真设备应当"离线"。本版把 Modbus 已有的设备状态拦截机制补齐到全链路：
+
+- **S7**：Read/Write Var 在设备停止或未注册时，数据项返回码 0x0A
+  （Object does not exist）——客户端立即显示错误/坏质量，不再误读 0 值
+- **Modbus TCP/RTU**：新增 "stop" 状态异常码 0x0B（Gateway Target Device
+  Failed To Respond，目标设备离线）；**修复未知从站不拦截的缺口**——
+  设备移除后数据区被清空，旧逻辑自动重建空 store 返回全 0 + 成功码
+- **AB/EIP**：已有 CIP status 0x04 错误应答（读/写均覆盖），本版验证确认
+- 设备重新启动后自动恢复正常应答
+
+### ✨ 新增 — CSV 点表导入导出增强（GitHub issue #38）
+
+- **导出全字段**：新增 `generator_config`（生成器参数 JSON）、
+  `gen_interval`（生成周期）、`deadband`（死区）三列——正弦/随机等
+  生成器的完整参数可随点表带走
+- **导入增量合并**：`/devices/import-csv` 新增 `on_existing` 参数
+  （默认 `merge`）——设备已存在时按测点名**增量合并**：同名测点全字段
+  更新、新测点追加、未出现在 CSV 中的既有点保留、协议不一致时报错；
+  设备级配置（protocol_config 等）保持不变；合并后同样做地址重叠检测
+- 新增 `tests/test_issue39_stop_offline.py`（Modbus 0x0B 语义 3 例 +
+  S7 离线读/写/正常 4 例）与 `tests/test_device_csv_io.py`（全字段解析
+  3 例 + 增量合并 3 例）
+
 ## v1.17.1 — 2026-11-30
 
 ### 🐛 修复 — 配置密码自动同步密码文件：根治"按 .admin_password 文件内容登录失败"（群友实测求助）

@@ -1,6 +1,7 @@
 """Device management API routes (CRUD, start/stop, config)."""
 
 import contextlib
+import json
 import csv as _csv
 import io as _io
 import logging
@@ -22,7 +23,7 @@ from protoforge.api.v1._helpers import (
     ensure_no_point_overlap,
 )
 from protoforge.api.v1.auth import require_operator, require_viewer
-from protoforge.models.device import DeviceConfig, normalize_point_value
+from protoforge.models.device import DeviceConfig, PointConfig, normalize_point_value
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -399,14 +400,19 @@ async def clone_device(device_id: str, params: dict[str, Any] = Body(default={})
 
 @router.get("/devices/export-csv")
 async def export_devices_csv(protocol: str | None = None, _user: dict[str, Any] = Depends(require_viewer)):
-    """Export all devices and their points as a CSV file."""
+    """Export all devices and their points as a CSV file.
+
+    v1.18(Issue#38): 补全测点配置字段——generator_config（生成器参数 JSON）、
+    gen_interval（生成周期）、deadband（死区），配合导入可完整还原测点。
+    """
     engine = _get_engine()
     devices = engine.list_devices(protocol=protocol)
     output = _io.StringIO()
     writer = _csv.writer(output)
     writer.writerow(["device_id", "device_name", "protocol", "point_name", "address",
                      "data_type", "unit", "description", "access", "generator_type",
-                     "min_value", "max_value", "fixed_value"])
+                     "min_value", "max_value", "fixed_value",
+                     "generator_config", "gen_interval", "deadband"])
     for dev in devices:
         dev_id = getattr(dev, "id", "") if not isinstance(dev, dict) else dev.get("id", "")
         dev_name = getattr(dev, "name", "") if not isinstance(dev, dict) else dev.get("name", "")
@@ -420,12 +426,19 @@ async def export_devices_csv(protocol: str | None = None, _user: dict[str, Any] 
             pt_desc = getattr(pt, "description", "") if not isinstance(pt, dict) else pt.get("description", "")
             pt_access = getattr(pt, "access", "rw") if not isinstance(pt, dict) else pt.get("access", "rw")
             pt_gen = getattr(pt, "generator_type", "fixed") if not isinstance(pt, dict) else pt.get("generator_type", "fixed")
+            pt_gen_cfg = getattr(pt, "generator_config", None) if not isinstance(pt, dict) else pt.get("generator_config", None)
+            pt_gi = getattr(pt, "gen_interval", 0) if not isinstance(pt, dict) else pt.get("gen_interval", 0)
+            pt_db = getattr(pt, "deadband", 0) if not isinstance(pt, dict) else pt.get("deadband", 0)
+            gen_cfg_str = ""
+            if isinstance(pt_gen_cfg, dict) and pt_gen_cfg:
+                gen_cfg_str = json.dumps(pt_gen_cfg, ensure_ascii=False)
             writer.writerow([
                 dev_id, dev_name, dev_proto,
                 pt_name, pt_addr, pt_dt, pt_unit, pt_desc, pt_access, pt_gen,
                 getattr(pt, "min_value", "") if not isinstance(pt, dict) else pt.get("min_value", ""),
                 getattr(pt, "max_value", "") if not isinstance(pt, dict) else pt.get("max_value", ""),
                 getattr(pt, "fixed_value", "") if not isinstance(pt, dict) else pt.get("fixed_value", ""),
+                gen_cfg_str, pt_gi, pt_db,
             ])
     content = output.getvalue()
     from fastapi.responses import Response
@@ -441,6 +454,80 @@ class CSVImportRequest(BaseModel):
     csv_text: str = Field(..., description="CSV content with device/point definitions")
     protocol: str = Field(default="", description="Default protocol if not specified in CSV")
     auto_start: bool = Field(default=True, description="Automatically start devices after creation")
+    on_existing: str = Field(
+        default="merge",
+        description=("设备已存在时的处理: "
+                     "'merge' = 增量合并（同名测点全字段更新、新测点追加、既有点保留，v1.18 Issue#38）; "
+                     "'error' = 报错跳过该设备（v1.17 及以前的行为）"),
+    )
+
+
+def _parse_csv_point(row: dict[str, Any]) -> dict[str, Any]:
+    """单行 CSV → 测点字段 dict（v1.18 Issue#38: 全字段解析）。"""
+    point = {
+        "name": row.get("point_name", "").strip(),
+        "address": row.get("address", "").strip(),
+        "data_type": row.get("data_type", "float32").strip() or "float32",
+        "unit": row.get("unit", "").strip(),
+        "description": row.get("description", "").strip(),
+        "access": row.get("access", "rw").strip() or "rw",
+        "generator_type": row.get("generator_type", "fixed").strip() or "fixed",
+    }
+    min_str = row.get("min_value", "").strip()
+    max_str = row.get("max_value", "").strip()
+    if min_str:
+        with contextlib.suppress(ValueError):
+            point["min_value"] = float(min_str)
+    if max_str:
+        with contextlib.suppress(ValueError):
+            point["max_value"] = float(max_str)
+    fixed_str = row.get("fixed_value", "").strip()
+    if fixed_str:
+        try:
+            point["fixed_value"] = float(fixed_str)
+        except ValueError:
+            point["fixed_value"] = fixed_str
+    # v1.18(Issue#38): 生成器参数（JSON）/生成周期/死区
+    gen_cfg_str = row.get("generator_config", "").strip()
+    if gen_cfg_str:
+        try:
+            cfg = json.loads(gen_cfg_str)
+            if isinstance(cfg, dict):
+                point["generator_config"] = cfg
+            else:
+                logger.warning("CSV generator_config is not a JSON object, ignored: %s", gen_cfg_str[:100])
+        except json.JSONDecodeError as e:
+            logger.warning("CSV generator_config JSON parse failed (%s), ignored: %s", e, gen_cfg_str[:100])
+    gi_str = row.get("gen_interval", "").strip()
+    if gi_str:
+        with contextlib.suppress(ValueError):
+            point["gen_interval"] = float(gi_str)
+    db_str = row.get("deadband", "").strip()
+    if db_str:
+        with contextlib.suppress(ValueError):
+            point["deadband"] = float(db_str)
+    return point
+
+
+def _merge_points_into_config(existing: DeviceConfig, csv_points: list[dict[str, Any]]) -> DeviceConfig:
+    """Issue#38: CSV 点表增量合并到已有设备配置。
+
+    按测点名 upsert：同名测点全字段更新（生成器/上下限/死区等）、新测点追加，
+    未出现在 CSV 中的既有点保持不变。返回合并后的完整 DeviceConfig（含原
+    protocol_config 等设备级配置）。
+    """
+    existing_by_name = {p.name: p for p in existing.points}
+    for pt in csv_points:
+        name = pt["name"]
+        base = existing_by_name.get(name)
+        if base is not None:
+            existing_by_name[name] = base.model_copy(
+                update={k: v for k, v in pt.items() if k != "name"})
+        else:
+            existing_by_name[name] = PointConfig(**pt)
+    merged_points = list(existing_by_name.values())
+    update_data = existing.model_copy(update={"points": merged_points})
+    return DeviceConfig(**update_data.model_dump())
 
 
 @router.post("/devices/import-csv")
@@ -471,39 +558,42 @@ async def import_devices_csv(req: CSVImportRequest, _user: dict[str, Any] = Depe
                 "protocol": row.get("protocol", "").strip() or req.protocol,
                 "points": [],
             }
-        point = {
-            "name": row["point_name"].strip(),
-            "address": row.get("address", "").strip(),
-            "data_type": row.get("data_type", "float32").strip() or "float32",
-            "unit": row.get("unit", "").strip(),
-            "description": row.get("description", "").strip(),
-            "access": row.get("access", "rw").strip() or "rw",
-            "generator_type": row.get("generator_type", "fixed").strip() or "fixed",
-        }
-        min_str = row.get("min_value", "").strip()
-        max_str = row.get("max_value", "").strip()
-        if min_str:
-            with contextlib.suppress(ValueError):
-                point["min_value"] = float(min_str)
-        if max_str:
-            with contextlib.suppress(ValueError):
-                point["max_value"] = float(max_str)
-        fixed_str = row.get("fixed_value", "").strip()
-        if fixed_str:
-            try:
-                point["fixed_value"] = float(fixed_str)
-            except ValueError:
-                point["fixed_value"] = fixed_str
-
-        devices_data[dev_id]["points"].append(point)
+        devices_data[dev_id]["points"].append(_parse_csv_point(row))
 
     if not devices_data:
         raise HTTPException(status_code=400, detail="No valid device rows found in CSV")
 
     created = []
+    updated = []
     errors = []
     for dev_id, dev_data in devices_data.items():
         try:
+            # v1.18(Issue#38): 设备已存在时按 on_existing 策略处理
+            existing_config = engine.get_device_config(dev_id)
+            if existing_config is not None and req.on_existing == "merge":
+                if existing_config.protocol != dev_data["protocol"]:
+                    errors.append({"device_id": dev_id,
+                                   "error": f"协议不一致（已有 {existing_config.protocol}，CSV 为 "
+                                            f"{dev_data['protocol']}），增量合并要求协议相同"})
+                    continue
+                config = _merge_points_into_config(existing_config, dev_data["points"])
+                # FIXED: 合并后同样做点位地址重叠检测（失败记入 errors，不中断其他设备）
+                ensure_no_point_overlap(config.protocol, config.points)
+                await engine.update_device(dev_id, config)
+                if db is not None:
+                    try:
+                        await db.save_device(config)
+                    except Exception as db_err:
+                        logger.warning("Failed to save device %s to DB: %s", dev_id, db_err)
+                new_names = {p["name"] for p in dev_data["points"]} - {p.name for p in existing_config.points}
+                updated.append({"id": dev_id, "name": dev_data["name"],
+                                "points_total": len(config.points),
+                                "points_updated": len(dev_data["points"]) - len(new_names),
+                                "points_added": len(new_names)})
+                continue
+            if existing_config is not None:
+                raise ValueError(f"设备已存在: {dev_id}（on_existing={req.on_existing}，"
+                                 f"如需增量合并请设 on_existing=merge）")
             config = DeviceConfig(**dev_data)
             # FIXED: 同设备点位地址重叠检测（失败记入 errors 列表，不中断其他设备导入）
             ensure_no_point_overlap(config.protocol, config.points)
@@ -526,8 +616,10 @@ async def import_devices_csv(req: CSVImportRequest, _user: dict[str, Any] = Depe
     return {
         "status": "ok",
         "created": len(created),
+        "updated": len(updated),
         "errors": len(errors),
         "devices": created,
+        "updated_devices": updated,
         "error_details": errors,
     }
 

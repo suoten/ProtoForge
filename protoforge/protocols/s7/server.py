@@ -825,9 +825,14 @@ class S7Server(ProtocolServer):
             read_size = min(read_size, 65535)
 
             value_bytes = b"\x00" * read_size
-            behavior = self._behaviors.get(device_id or self._default_device_id or "")
-            if behavior:
-                value_bytes = behavior.read_area(area, db_number, offset, read_size)
+            # v1.18(Issue#39): 设备停止/未注册 → 按规约返回错误码 0x0A（对象不存在），
+            # 不再返回全 0 + 成功码（Kepware 等客户端会误显示 good 质量的 0 值）
+            eff_device = device_id or self._default_device_id or ""
+            behavior = self._behaviors.get(eff_device)
+            if behavior is None or self.get_device_state_string(eff_device) != "run":
+                item_results.append((0x0A, b"\x00", 0x04, 0))
+                continue
+            value_bytes = behavior.read_area(area, db_number, offset, read_size)
 
             # FIXED-P1: 单位读(BIT)从整字节提取对应位，返回 0x00/0x01。
             # 旧实现位号被丢弃、整字节直接作为位值返回——M4.1 读回的是字节4 原值，
@@ -945,6 +950,11 @@ class S7Server(ProtocolServer):
             write_ts, write_data = write_data_list[i] if i < len(write_data_list) else (0x04, b"")
 
             behavior = self._behaviors.get(device_id or self._default_device_id or "")
+            # v1.18(Issue#39): 设备停止/未注册 → 写入返回错误码 0x0A，不再静默成功
+            if behavior is None or self.get_device_state_string(
+                    device_id or self._default_device_id or "") != "run":
+                result_codes.append(0x0A)
+                continue
             if behavior:
                 # FIXED-P1: 位写入(数据项 transport=0x03 BIT)必须读-改-写单个位，
                 # 不能把 0x00/0x01 整字节写入覆盖同字节其他 7 个位

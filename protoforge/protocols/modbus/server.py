@@ -218,6 +218,7 @@ class ModbusTcpServer(ProtocolServer):
         "error": 0x04,       # Slave Device Failure (硬件故障)
         "maintenance": 0x06, # Slave Device Busy (维护中)
         "program": 0x0A,    # Gateway Path Unavailable (编程模式)
+        "stop": 0x0B,        # FIXED(Issue#39): Gateway Target Device Failed To Respond（设备停止=离线，不再返回旧值）
     }
 
     _FC_NAMES: dict[int, str] = {
@@ -250,7 +251,11 @@ class ModbusTcpServer(ProtocolServer):
                 device_id = did
                 break
         if device_id is None:
-            return None  # 未知从站，不拦截
+            # FIXED(Issue#39): 从站未映射（设备已停止并移除，或从未注册）→ 返回
+            # 0x0B Gateway Target Device Failed To Respond（离线语义）。
+            # 旧行为：不拦截 → remove_device 已清空数据区 → 自动重建空 store →
+            # 客户端收到全 0 + 成功码，Kepware 显示 good 质量的 0 值（误导）。
+            return self._STATE_EXCEPTION_CODES.get("stop")
         state_str = self.get_device_state_string(device_id)
         return self._STATE_EXCEPTION_CODES.get(state_str)
 

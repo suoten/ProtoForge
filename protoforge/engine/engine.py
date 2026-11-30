@@ -676,6 +676,15 @@ class SimulationEngine:
 
         logger.info("Device removed: %s", device_id)
 
+    def get_device_config(self, device_id: str) -> DeviceConfig | None:
+        """获取设备当前完整配置（含全部测点与 protocol_config）。
+
+        v1.18(Issue#38): 点表增量合并导入需要读取已有设备的权威完整配置
+        （列表接口的 DeviceInfo 只带展示字段）。设备不存在时返回 None。
+        """
+        instance = self._devices.get(device_id)
+        return instance.config if instance else None
+
     async def update_device(self, device_id: str, config: DeviceConfig) -> DeviceInfo:
         async with self._devices_lock:
             instance = self._devices.get(device_id)
