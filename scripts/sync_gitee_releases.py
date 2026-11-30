@@ -71,7 +71,10 @@ def create_gitee_release(client: httpx.Client, repo: str, tag: str,
         "body": body or "",
         "prerelease": False,
     })
-    resp.raise_for_status()
+    if resp.status_code not in (200, 201):
+        raise RuntimeError(
+            f"Gitee 创建发行版失败 HTTP {resp.status_code}: {resp.text[:300]}")
+    # 保持 httpx.Response 兼容（后续仅取 json/id）
     data = resp.json()
     # 部分 Gitee 响应不含 id，回查一次
     if not data.get("id"):
@@ -104,7 +107,9 @@ def upload_attachment(client: httpx.Client, repo: str, release_id: int | str,
     if resp.status_code == 400 and "配额" in resp.text:
         raise RuntimeError("Gitee 仓库附件总配额（免费版 1 GB）已用满，"
                            "请删除不再需要的旧版本附件后重试")
-    resp.raise_for_status()
+    if resp.status_code not in (200, 201):
+        raise RuntimeError(
+            f"Gitee 附件上传失败 HTTP {resp.status_code}: {resp.text[:300]}")
 
 
 def ensure_gitee_release(client: httpx.Client, repo: str, tag: str, name: str,

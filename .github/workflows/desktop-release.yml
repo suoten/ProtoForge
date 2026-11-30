@@ -92,6 +92,7 @@ jobs:
 
       - name: Sync release to Gitee (发行版+便携包附件)
         if: startsWith(github.ref, 'refs/tags/')
+        continue-on-error: true   # v1.17.2: 尽力而为环节——同步失败不影响 GitHub 发布与构建绿
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
