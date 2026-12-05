@@ -45,6 +45,25 @@ echo         物联网协议仿真与测试平台
 echo   ======================================================
 echo.
 
+REM Step 0: 安装目录检查（Program Files 受系统权限保护，依赖安装与数据写入易出问题）
+echo [0/5] 检查安装目录 ...
+echo %CD% | findstr /i /c:"Program Files" >nul 2>&1
+if not errorlevel 1 (
+    echo.
+    echo   [警告] 当前目录位于 Program Files 下！
+    echo   该目录受系统权限保护，虚拟环境依赖安装与数据写入极易出问题
+    echo   （典型报错: No module named 'pydantic'、pip 静默失败、数据库写入失败）。
+    echo.
+    echo   强烈建议：关闭本窗口，把整个 ProtoForge 目录移动/解压到普通目录
+    echo   （如 D:\ProtoForge 或 C:\ProtoForge），再重新运行本脚本。
+    echo.
+    echo   如仍要在当前目录继续，请按任意键（后续报错大概率与本目录有关）...
+    pause >nul
+    echo.
+)
+echo       目录检查完成
+echo.
+
 REM Step 1: 检查 Python（含 Microsoft Store 假别名检测）
 echo [1/5] 检查 Python ...
 where python >nul 2>&1
@@ -110,7 +129,10 @@ echo.
 
 REM Step 3: 检查依赖是否已安装
 echo [3/5] 检查 Python 依赖 ...
-venv\Scripts\python.exe -c "import protoforge" >nul 2>&1
+REM FIXED(用户实测: 装在 Program Files 时 pydantic 装失败但 import protoforge 成功):
+REM 旧检查只探测 import protoforge —— 包本体不导入 pydantic/fastapi，检查通过
+REM 但启动时才爆 ModuleNotFoundError。改为探测真正的核心硬依赖。
+venv\Scripts\python.exe -c "import protoforge, pydantic, fastapi, uvicorn" >nul 2>&1
 if errorlevel 1 (
     echo       首次运行，正在安装依赖（可能需要几分钟）...
 

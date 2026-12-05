@@ -51,6 +51,18 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
+REM WARNING: installing under Program Files breaks venv/pip/data writes
+echo %CD% | findstr /i /c:"Program Files" >nul 2>&1
+if not errorlevel 1 (
+    echo.
+    echo   [WARNING] This folder is inside Program Files!
+    echo   Protected system directories commonly break dependency installation
+    echo   and data writes ^(typical later error: No module named 'pydantic'^).
+    echo   Strongly recommended: move/extract the whole ProtoForge folder to a
+    echo   normal directory ^(like D:\ProtoForge or C:\ProtoForge^) and rerun.
+    echo.
+)
+
 python protoforge\installer.py
 if %errorlevel% neq 0 (
     echo.
