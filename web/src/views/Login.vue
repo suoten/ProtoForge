@@ -41,6 +41,8 @@
         </div>
         <!-- FIXED: 登录页底部显示版本号（用户建议，NAS Docker 用户排查需提供版本） -->
         <div class="login-version">ProtoForge v{{ appVersion || '…' }}</div>
+        <!-- 服务与支持入口：登录受困用户（密码/环境问题）的出口，页面为公开路由 -->
+        <a class="login-support" href="/services">{{ t('login.supportLink') }} →</a>
       </div>
     </div>
   </div>
@@ -152,5 +154,17 @@ async function handleLogin() {
   font-size: 12px;
   color: #94a3b8;
   user-select: text;
+}
+/* 服务与支持入口（登录受困用户的出口） */
+.login-support {
+  display: block;
+  text-align: center;
+  margin-top: 10px;
+  font-size: 12px;
+  color: #94a3b8;
+  text-decoration: none;
+}
+.login-support:hover {
+  color: #6366f1;
 }
 </style>

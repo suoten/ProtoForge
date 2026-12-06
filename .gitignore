@@ -179,6 +179,9 @@ scripts/test_s7_*.py
 # 内部商业文档（不公开）
 ProtoForge_商业化路线图*.md
 ProtoForge_IoT*.md
+# FIXED: planning/ 整目录为内部规划（商业化/获客/竞品/现金流等），COMMERCIALIZATION.md 已声明不进公开仓库，
+# 但此前未被忽略——git add -A 会把定价底线与竞品分析推上公开仓库
+planning/
 
 # 联调临时产物（不入库）
 tmp_joint/

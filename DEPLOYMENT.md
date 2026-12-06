@@ -459,3 +459,11 @@ gunicorn protoforge.main:app -w 4 -k uvicorn.workers.UvicornWorker --bind 0.0.0.
 - [README.md](README.md) — 项目概述
 - [SECURITY.md](SECURITY.md) — 安全加固指南
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 开发贡献指南
+
+## 部署遇到困难？
+
+按上述文档排查仍未解决的（内网/离线环境、NAS/边缘设备、多实例、反代与 HTTPS 等），ProtoForge 作者提供**付费部署支持**：远程协助 + 环境调优 + 验收测试，交付以"服务跑起来、界面能登录、协议能访问"为准。
+
+- 联系方式：QQ 群 866599071（联系群主）｜ suoten@163.com
+- 全部服务清单见应用内「服务与支持」页（`/services`，无需登录）或[在线服务页](https://protoforge-sim-spui.zai.site/#services)
+- 说明：开源版永久免费（MIT），部署支持仅是可选的付费人工服务
