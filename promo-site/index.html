@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ProtoForge — 一台电脑 = 32 种工业设备 | 开源工业协议仿真平台</title>
-<meta name="description" content="开源工业协议仿真平台：Modbus/S7/OPC-UA/IEC104/DNP3 等 32 种协议、136 设备模板、AI 点表提取与日志诊断、MCP 接入。零硬件仿真测试，MIT 开源。">
+<title>ProtoForge — 一台电脑 = 33 种工业设备 | 开源工业协议仿真平台</title>
+<meta name="description" content="开源工业协议仿真平台：Modbus/S7/OPC-UA/IEC104/DNP3 等 33 种协议、138 设备模板、AI 点表提取与日志诊断、MCP 接入。零硬件仿真测试，MIT 开源。">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -13,14 +13,14 @@
   "applicationCategory": "DeveloperApplication",
   "applicationSubCategory": "Industrial Protocol Simulator",
   "operatingSystem": "Windows, Linux, macOS, Docker",
-  "description": "开源工业协议仿真平台（open-source industrial protocol simulator）：一台电脑模拟 32 种工业协议设备（Modbus TCP/RTU、Siemens S7、OPC-UA、IEC 104/61850、DNP3、BACnet、FANUC、GB28181 等），零硬件测试上位机/网关/SCADA 软件。136+ 设备模板、AI 说明书点表提取、MCP Server、插件系统。",
+  "description": "开源工业协议仿真平台（open-source industrial protocol simulator）：一台电脑模拟 33 种工业协议设备（Modbus TCP/RTU、Siemens S7、OPC-UA、IEC 104/61850、DNP3、BACnet、FANUC、GB28181 等），零硬件测试上位机/网关/SCADA 软件。138+ 设备模板、AI 说明书点表提取、MCP Server、插件系统。",
   "softwareVersion": "1.16.3",
   "author": {"@type": "Organization", "name": "suoten / 硕腾网络"},
   "url": "https://github.com/suoten/ProtoForge",
   "codeRepository": "https://github.com/suoten/ProtoForge",
   "license": "https://opensource.org/licenses/MIT",
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
-  "featureList": "Modbus TCP/RTU, Siemens S7, OPC-UA Server/Client, IEC 104, IEC 61850, DNP3, BACnet, FANUC FOCAS, Mitsubishi MC, Omron FINS, Rockwell AB, GB28181, DL/T 645, CJ/T 188, fault injection, recording/replay, AI point-table extraction, MCP server, plugin system, 136 device templates",
+  "featureList": "Modbus TCP/RTU, Siemens S7, OPC-UA Server/Client, IEC 104, IEC 61850, DNP3, BACnet, FANUC FOCAS, Mitsubishi MC, Omron FINS, Rockwell AB, GB28181, DL/T 645, CJ/T 188, fault injection, recording/replay, AI point-table extraction, MCP server, plugin system, 138 device templates",
   "keywords": "industrial protocol simulator, Modbus simulator, DNP3 simulator, IEC 104 simulator, OPC-UA simulator, S7 simulator, SCADA testing, PLC simulator, 工业协议仿真, 上位机测试, 零硬件测试"
 }
 </script>
@@ -30,11 +30,11 @@
   "@type": "FAQPage",
   "mainEntity": [
     {"@type": "Question", "name": "什么是 ProtoForge？",
-     "acceptedAnswer": {"@type": "Answer", "text": "ProtoForge 是一个 MIT 开源的工业协议仿真平台：一台电脑模拟 32 种工业协议设备（Modbus TCP/RTU、西门子 S7、OPC-UA、IEC 104/61850、DNP3、BACnet 等），让上位机、网关、SCADA 软件在零硬件条件下完成开发与测试。136+ 设备模板、AI 点表提取、MCP Server。"}},
+     "acceptedAnswer": {"@type": "Answer", "text": "ProtoForge 是一个 MIT 开源的工业协议仿真平台：一台电脑模拟 33 种工业协议设备（Modbus TCP/RTU、西门子 S7、OPC-UA、IEC 104/61850、DNP3、BACnet 等），让上位机、网关、SCADA 软件在零硬件条件下完成开发与测试。138+ 设备模板、AI 点表提取、MCP Server。"}},
     {"@type": "Question", "name": "如何在没有 PLC 的情况下测试 Modbus 上位机？",
      "acceptedAnswer": {"@type": "Answer", "text": "使用 ProtoForge：docker run -d -p 8000:8000 suoten/protoforge 一行启动，浏览器创建虚拟 Modbus TCP 从站（自定义寄存器/异常码/故障注入），上位机按真实地址连接读写。支持 RTU over TCP（v1.16.2）与从站地址冲突检测。"}},
     {"@type": "Question", "name": "ProtoForge 支持哪些协议？",
-     "acceptedAnswer": {"@type": "Answer", "text": "32 种：Modbus TCP/RTU、Siemens S7/S7Comm-Plus、OPC-UA Server/Client、IEC 60870-5-104、IEC 61850、DNP3、BACnet、FANUC FOCAS、三菱 MC、欧姆龙 FINS、Rockwell AB、OPC-DA、MTConnect、梅特勒-托利多、PROFINET IO、EtherCAT、GB28181、DL/T 645、CJ/T 188、松下 MEWTOCOL、CoAP、DDS、自定义 TCP/UDP，及 Modbus/S7/IEC104 三种主站模式。"}},
+     "acceptedAnswer": {"@type": "Answer", "text": "32 种：Modbus TCP/RTU、Siemens S7/S7Comm-Plus、OPC-UA Server/Client、IEC 60870-5-104、IEC 61850、DNP3、BACnet、FANUC FOCAS、三菱 MC、欧姆龙 FINS、Rockwell AB、OPC-DA、MTConnect、梅特勒-托利多、PROFINET IO、EtherCAT、GB28181、DL/T 645、CJ/T 188、松下 MEWTOCOL、CoAP、DDS、自定义 TCP/UDP、OPC-UA Client，及 Modbus/S7/IEC104 三种主站模式。"}},
     {"@type": "Question", "name": "ProtoForge 是免费开源的吗？",
      "acceptedAnswer": {"@type": "Answer", "text": "是，MIT 开源协议，商用免费，无功能限制、无设备数限制。GitHub：github.com/suoten/ProtoForge，pip 安装名 protoforge-sim。"}}
   ]
@@ -88,7 +88,7 @@
   </div>
   <div class="stats">
     <div class="stat"><b>32</b><span>工业协议</span></div>
-    <div class="stat"><b>136+</b><span>设备模板</span></div>
+    <div class="stat"><b>138+</b><span>设备模板</span></div>
     <div class="stat"><b>4</b><span>行业包</span></div>
     <div class="stat"><b>1100+</b><span>Commits</span></div>
     <div class="stat"><b>MIT</b><span>开源协议</span></div>
@@ -123,7 +123,7 @@ pip install protoforge-sim
   <div class="secsub">每一个数字都来自真实交付，不是路线图。</div>
   <div class="grid">
     <div class="card"><span class="tag">32</span><b>工业协议</b><p>Modbus TCP/RTU、S7、OPC-UA、IEC 104/61850、DNP3、BACnet、FANUC、三菱/欧姆龙/AB、GB28181…每一项都有字节级黄金用例门禁。</p></div>
-    <div class="card"><span class="tag">136+</span><b>设备模板</b><p>PLC、电表、FTU、电梯、储能柜、泵站、冷机…开箱即建；4 个行业包（电力/水务/楼宇/燃气热力）成体系覆盖。</p></div>
+    <div class="card"><span class="tag">138+</span><b>设备模板</b><p>PLC、电表、FTU、电梯、储能柜、泵站、冷机…开箱即建；4 个行业包（电力/水务/楼宇/燃气热力）成体系覆盖。</p></div>
     <div class="card"><span class="tag">🤖</span><b>AI 原生</b><p>说明书粘贴 → AI 提取点表（本地 Ollama，数据不出机器）；调试日志 → AI 根因诊断（结论带日志出处）；MCP 让 Claude/Cursor 直接操作仿真器。</p></div>
     <div class="card"><span class="tag">✓</span><b>双向读写</b><p>不只是"播数据"：完整读写、异常码模拟、故障注入、录制回放——上位机的每个边界场景都能测。</p></div>
     <div class="card"><span class="tag">🧩</span><b>插件系统</b><p>第三方不改核心即可新增协议与行业包；模板市场社区贡献、管理员审核。</p></div>

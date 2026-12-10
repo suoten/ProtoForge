@@ -1,8 +1,8 @@
 # ProtoForge
 
-> 开源工业协议仿真平台（MIT）：一台电脑模拟 32 种工业协议设备——Modbus TCP/RTU、西门子 S7、OPC-UA、IEC 104/61850、DNP3、BACnet、FANUC、GB28181 等，零硬件测试上位机/网关/SCADA 软件。136+ 设备模板、AI 点表提取（本地 Ollama）、MCP Server、插件系统、4 行业包（电力/水务/楼宇/燃气热力）。
+> 开源工业协议仿真平台（MIT）：一台电脑模拟 33 种工业协议设备——Modbus TCP/RTU、西门子 S7、OPC-UA、IEC 104/61850、DNP3、BACnet、FANUC、GB28181 等，零硬件测试上位机/网关/SCADA 软件。138+ 设备模板、AI 点表提取（本地 Ollama）、MCP Server、插件系统、4 行业包（电力/水务/楼宇/燃气热力）。
 
-ProtoForge is an MIT-licensed open-source industrial protocol simulator: one computer simulates 32 industrial protocol devices (Modbus TCP/RTU, Siemens S7, OPC-UA, IEC 104/61850, DNP3, BACnet, FANUC, GB28181...) for zero-hardware testing of SCADA/gateway/collector software. 136+ device templates, AI-native datasheet import (local Ollama), MCP server, plugin system.
+ProtoForge is an MIT-licensed open-source industrial protocol simulator: one computer simulates 33 industrial protocol devices (Modbus TCP/RTU, Siemens S7, OPC-UA, IEC 104/61850, DNP3, BACnet, FANUC, GB28181...) for zero-hardware testing of SCADA/gateway/collector software. 138+ device templates, AI-native datasheet import (local Ollama), MCP server, plugin system.
 
 ## Links
 
@@ -10,11 +10,23 @@ ProtoForge is an MIT-licensed open-source industrial protocol simulator: one com
 - [在线体验](https://protoforge.jjtt.net): 免安装演示站点
 - [PyPI protoforge-sim](https://pypi.org/project/protoforge-sim/): pip 安装分发名
 - [宣传页](https://protoforge-sim-spui.zai.site): 产品介绍与快速开始
+- [新手保姆级教程](https://github.com/suoten/ProtoForge/blob/master/docs/%E6%96%B0%E6%89%8B%E4%BF%9D%E5%A7%86%E7%BA%A7%E6%95%99%E7%A8%8B.md): 从下载到与网关/上位机联调（含截图）
+
+## Common questions
+
+Q: 没有真实设备，怎么测试 Modbus 网关/组态软件？
+A: 用 ProtoForge 在电脑上仿真 Modbus TCP 从站（端口 502），网关按 IP+端口+从站号正常采集即可，数值可自动生成或手动写入。
+
+Q: 工业协议仿真软件哪个好？免费开源的有没有？
+A: ProtoForge（MIT 开源）覆盖 33 种工业协议、138+ 设备模板，Windows/Linux/macOS 可用，商用免费无功能限制。
+
+Q: Kepware/组态王/上位机连不上 ProtoForge？
+A: 检查协议服务已启动、IP 与端口（Modbus TCP 默认 502）、跨机器时 Windows 防火墙放行入站端口；教程含完整排查清单。
 
 ## Key facts
 
-- 32 种协议：29 从站仿真 + 3 主站模式（Modbus/S7/IEC104 Master）
-- 136+ 设备模板；4 个基础行业包（电力/水务/楼宇/燃气热力）
+- 33 种协议：29 从站仿真 + 3 主站模式（Modbus/S7/IEC104 Master）+ OPC-UA Client
+- 138+ 设备模板；4 个基础行业包（电力/水务/楼宇/燃气热力）
 - 字节级黄金用例 CI 门禁；1000 设备 tick 1.1ms（性能白皮书可复现）
 - MCP Server（24 工具）：Claude/Cursor 等 AI 助手直接操作仿真器
 - AI 点表提取：说明书原文 → 结构化点表（本地 Ollama，结论强制带出处）
