@@ -34,7 +34,7 @@
     {"@type": "Question", "name": "如何在没有 PLC 的情况下测试 Modbus 上位机？",
      "acceptedAnswer": {"@type": "Answer", "text": "使用 ProtoForge：docker run -d -p 8000:8000 suoten/protoforge 一行启动，浏览器创建虚拟 Modbus TCP 从站（自定义寄存器/异常码/故障注入），上位机按真实地址连接读写。支持 RTU over TCP（v1.16.2）与从站地址冲突检测。"}},
     {"@type": "Question", "name": "ProtoForge 支持哪些协议？",
-     "acceptedAnswer": {"@type": "Answer", "text": "32 种：Modbus TCP/RTU、Siemens S7/S7Comm-Plus、OPC-UA Server/Client、IEC 60870-5-104、IEC 61850、DNP3、BACnet、FANUC FOCAS、三菱 MC、欧姆龙 FINS、Rockwell AB、OPC-DA、MTConnect、梅特勒-托利多、PROFINET IO、EtherCAT、GB28181、DL/T 645、CJ/T 188、松下 MEWTOCOL、CoAP、DDS、自定义 TCP/UDP、OPC-UA Client，及 Modbus/S7/IEC104 三种主站模式。"}},
+     "acceptedAnswer": {"@type": "Answer", "text": "33 种：Modbus TCP/RTU、Siemens S7/S7Comm-Plus、OPC-UA Server/Client、IEC 60870-5-104、IEC 61850、DNP3、BACnet、FANUC FOCAS、三菱 MC、欧姆龙 FINS、Rockwell AB、OPC-DA、MTConnect、梅特勒-托利多、PROFINET IO、EtherCAT、GB28181、DL/T 645、CJ/T 188、松下 MEWTOCOL、CoAP、DDS、自定义 TCP/UDP、OPC-UA Client，及 Modbus/S7/IEC104 三种主站模式。"}},
     {"@type": "Question", "name": "ProtoForge 是免费开源的吗？",
      "acceptedAnswer": {"@type": "Answer", "text": "是，MIT 开源协议，商用免费，无功能限制、无设备数限制。GitHub：github.com/suoten/ProtoForge，pip 安装名 protoforge-sim。"}}
   ]
