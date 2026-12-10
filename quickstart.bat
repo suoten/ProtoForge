@@ -223,6 +223,30 @@ if not errorlevel 1 (
 :env_done
 echo.
 
+REM Step 4.5: 端口预检 —— FIXED(用户实测: 旧实例还开着时重复启动 → Errno 10048
+REM 端口占用，服务启动失败)。先探测 /health：已在运行则提示直接用浏览器，
+REM 不再重复启动。
+set "PF_PORT=8000"
+if exist ".env" for /f "tokens=1,* delims==" %%a in ('findstr /B /C:"PROTOFORGE_PORT=" .env 2^>nul') do set "PF_PORT=%%b"
+echo       检查端口 %PF_PORT% 是否已有 ProtoForge 在运行 ...
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -UseBasicParsing -Uri ('http://127.0.0.1:' + %PF_PORT% + '/health') -TimeoutSec 2; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }"
+if not errorlevel 1 (
+    echo.
+    echo   [提示] 检测到 ProtoForge 已在运行（很可能是之前打开的另一个窗口）。
+    echo.
+    echo   无需重复启动 —— 浏览器直接访问 http://localhost:%PF_PORT% 即可。
+    echo   如要重启服务，请先关闭旧的服务窗口（或重启电脑）再运行本脚本。
+    echo.
+    echo   正在为您打开页面 ...
+    timeout /t 2 /nobreak >nul
+    start "" "http://localhost:%PF_PORT%"
+    echo.
+    pause
+    exit /b 0
+)
+echo       端口 %PF_PORT% 空闲，可以启动
+echo.
+
 REM Step 5: 数据库迁移 + 启动
 echo [5/5] 初始化数据库 ...
 
