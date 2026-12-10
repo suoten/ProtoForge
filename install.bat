@@ -63,7 +63,7 @@ if not errorlevel 1 (
     echo.
 )
 
-python protoforge\installer.py
+python protoforge\installer.py --no-start
 if %errorlevel% neq 0 (
     echo.
     echo   [ERROR] Installation or startup failed. Check the error messages above.
@@ -71,4 +71,21 @@ if %errorlevel% neq 0 (
     echo   ^(or the portable ProtoForge.exe if you have the portable package^).
     echo.
     pause
+    exit /b 1
 )
+
+REM FIXED(v1.18.1): 安装与运行分离——用户"跑半小时以为没安装完"。
+REM 服务改在独立窗口启动（窗口标题即"请勿关闭"提示），本窗口打印完成
+REM 信息 + 自动打开浏览器后自动退出。
+echo.
+echo   +--------------------------------------------------+
+echo   ^|  安装完成！服务正在新的窗口启动 ...               ^|
+echo   ^|  新窗口标题: ProtoForge 服务运行中（请勿关闭）    ^|
+echo   ^|  浏览器稍候将自动打开 http://localhost:8000       ^|
+echo   ^|  本窗口可以关闭了。                               ^|
+echo   +--------------------------------------------------+
+echo.
+start "ProtoForge 服务运行中（请勿关闭）——浏览器打开 http://localhost:8000" cmd /c quickstart.bat
+timeout /t 8 /nobreak >nul
+start "" "http://localhost:8000"
+exit /b 0

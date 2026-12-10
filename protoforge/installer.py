@@ -92,6 +92,15 @@ def _ensure_env_key(env_file: Path, key: str, default_value: str) -> None:
 
 
 def main():
+    # v1.18.1: install.bat 传 --no-start 时只安装不启动——服务改由 install.bat
+    # 用独立窗口启动（窗口标题即"请勿关闭"提示），安装窗口随后自动退出。
+    # 之前安装窗口同时承担安装与服务两个角色，用户"跑半小时以为没装完"。
+    import argparse
+    ap = argparse.ArgumentParser(description="ProtoForge 一键安装")
+    ap.add_argument("--no-start", action="store_true",
+                    help="只安装不启动服务（由调用方在独立窗口启动服务）")
+    args = ap.parse_args()
+
     os.chdir(str(PROJECT_DIR))
     print()
     print("  ProtoForge 一键安装并启动 (Windows)")
@@ -288,7 +297,10 @@ def main():
     print("  启动后浏览器打开上面的地址即可访问 Web 界面")
     print()
 
-    # Start server
+    # Start server（--no-start 时跳过，由 install.bat 在独立窗口启动）
+    if args.no_start:
+        print("  安装完成（--no-start：不在此窗口启动服务）")
+        return
     result = subprocess.run([str(venv_python), "-m", "protoforge.cli", "demo"])
     if result.returncode != 0:
         print()
