@@ -46,7 +46,13 @@ def _token() -> str:
 
 
 def _headers_gh() -> dict:
-    return {"Accept": "application/vnd.github+json", "User-Agent": "protoforge-sync"}
+    """GitHub API 请求头；GITHUB_TOKEN 存在时附带鉴权（匿名限流 60/h/ IP，
+    CI 共享出口 IP 极易触发 403）。"""
+    h = {"Accept": "application/vnd.github+json", "User-Agent": "protoforge-sync"}
+    tok = os.environ.get("GITHUB_TOKEN", "").strip()
+    if tok:
+        h["Authorization"] = f"Bearer {tok}"
+    return h
 
 
 def find_gitee_release(client: httpx.Client, repo: str, tag: str, token: str):
@@ -363,7 +369,11 @@ def main() -> int:
             gh_url = f"{GITHUB_API}/repos/{gh_repo}/releases/tags/v{tag}"
             resp = client.get(gh_url, headers=_headers_gh())
             if resp.status_code != 200:
-                print(f"! GitHub Release {args.tag} 不存在（HTTP {resp.status_code}）")
+                if resp.status_code == 403:
+                    print(f"! GitHub API 限流（403）：匿名请求 60 次/小时。"
+                          f"CI 中请给同步步骤传 GITHUB_TOKEN 环境变量。")
+                else:
+                    print(f"! GitHub Release {args.tag} 不存在（HTTP {resp.status_code}）")
                 return 1
             gh_release = resp.json()
             body = gh_release.get("body") or ""
@@ -378,6 +388,7 @@ def main() -> int:
                                               gh_release.get("name") or args.tag,
                                               body, asset_path, token)
                 print(f"  {result}")
+                print("✅ GITEE SYNC DONE:", args.tag)
                 return 0
             sync_one(client, gh_repo, gh_release, token)
             return 0
