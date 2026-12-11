@@ -5,7 +5,8 @@ Golden frames per DL/T 645-2007:
   request read data: C=0x11, DATA = DI0..DI3 (transmission order), each +0x33
   response: C=0x91, DATA = DI(4) + value BCD, each +0x33
   error: C=0xD1 (0x91|0x40), DATA = error code +0x33
-  checksum CS = sum(addr + 68 + C + L + DATA) & 0xFF
+  checksum CS = sum(68 + addr + 68 + C + L + DATA) & 0xFF
+                 （FIXED Issue#40: 校验和必须含帧首 0x68，与标准一致）
 """
 
 import asyncio
@@ -22,7 +23,8 @@ METER_ADDR_BYTES = bytes([0x01, 0x00, 0x00, 0x00, 0x00, 0x00])  # BCD little-end
 
 
 def cs(payload: bytes) -> int:
-    return sum(payload) & 0xFF
+    """标准校验和：帧首 0x68 起至数据末字节（payload 为不含帧首 68 的帧体）。"""
+    return (0x68 + sum(payload)) & 0xFF
 
 
 def read_data_frame(di_tx: bytes) -> bytes:
@@ -77,12 +79,12 @@ async def exchange(port, request: bytes) -> bytes:
 
 @pytest.mark.asyncio
 async def test_read_voltage_exact():
-    """DI 02010100 (A相电压) 220.5V -> sign(00)+BCD(05 22), C=0x91, all data +0x33."""
+    """DI 02010100 (A相电压) 220.5V -> BCD(05 22)，正值无符号字节 (Issue#40)。"""
     server, port = await start_server()
     try:
         # DI stored big-endian (DI3DI2DI1DI0)=02010100; wire transmission order reversed
         resp = await exchange(port, read_data_frame(bytes([0x00, 0x01, 0x01, 0x02])))
-        data = bytes([0x00, 0x01, 0x01, 0x02, 0x00, 0x05, 0x22])  # DI + sign + 2205 BCD LE
+        data = bytes([0x00, 0x01, 0x01, 0x02, 0x05, 0x22])  # DI + 2205 BCD LE（无符号字节）
         enc = bytes((b + 0x33) & 0xFF for b in data)
         body = METER_ADDR_BYTES + bytes([0x68, 0x91, len(enc)]) + enc
         expected = b"\x68" + body + bytes([cs(body)]) + b"\x16"
@@ -93,11 +95,11 @@ async def test_read_voltage_exact():
 
 @pytest.mark.asyncio
 async def test_read_energy_exact():
-    """DI 00010000 (组合有功总电能) 1234.56 kWh -> sign(00)+BCD(56 34 12 00)."""
+    """DI 00010000 (组合有功总电能) 1234.56 kWh -> BCD(56 34 12 00) 4 字节 (Issue#40)。"""
     server, port = await start_server()
     try:
         resp = await exchange(port, read_data_frame(bytes([0x00, 0x00, 0x01, 0x00])))
-        data = bytes([0x00, 0x00, 0x01, 0x00, 0x00, 0x56, 0x34, 0x12, 0x00])
+        data = bytes([0x00, 0x00, 0x01, 0x00, 0x56, 0x34, 0x12, 0x00])
         enc = bytes((b + 0x33) & 0xFF for b in data)
         body = METER_ADDR_BYTES + bytes([0x68, 0x91, len(enc)]) + enc
         expected = b"\x68" + body + bytes([cs(body)]) + b"\x16"
@@ -169,3 +171,62 @@ async def test_bad_checksum_gets_silence():
             pass
     finally:
         await teardown(server, writer)
+
+
+@pytest.mark.asyncio
+async def test_issue40_standard_checksum_frame_gets_answer():
+    """Issue#40-1: 标准 CS（含帧首 0x68）的标准帧必须得到应答。"""
+    server, port = await start_server()
+    try:
+        resp = await exchange(port, read_data_frame(bytes([0x00, 0x01, 0x01, 0x02])))
+        assert resp[0] == 0x68 and resp[7] == 0x68 and len(resp) > 10
+    finally:
+        await teardown(server)
+
+
+@pytest.mark.asyncio
+async def test_issue40_legacy_checksum_without_leading_0x68_gets_silence():
+    """Issue#40-1 反向回归：按旧约定（CS 不含帧首 0x68）构造的帧必须被静默丢弃。"""
+    server, port = await start_server()
+    try:
+        di_tx = bytes([0x00, 0x01, 0x01, 0x02])
+        data = bytes((b + 0x33) & 0xFF for b in di_tx)
+        body = METER_ADDR_BYTES + bytes([0x68, 0x11, len(data)]) + data
+        legacy_frame = b"\x68" + body + bytes([sum(body) & 0xFF]) + b"\x16"
+        reader, writer = await asyncio.open_connection(HOST, port)
+        writer.write(legacy_frame)
+        await writer.drain()
+        try:
+            await asyncio.wait_for(reader.read(1), timeout=0.6)
+            raise AssertionError("server answered a legacy-checksum frame (CS missing leading 0x68)")
+        except asyncio.TimeoutError:
+            pass
+    finally:
+        await teardown(server, writer)
+
+
+@pytest.mark.asyncio
+async def test_issue40_energy_response_is_di_plus_4_bytes():
+    """Issue#40-2: 正值电能应答数据 = DI(4) + 4 字节 BCD，总长 8 字节（L=8）。"""
+    server, port = await start_server()
+    try:
+        resp = await exchange(port, read_data_frame(bytes([0x00, 0x00, 0x01, 0x00])))
+        assert resp[9] == 8, f"energy response L must be 8, got {resp[9]}"
+    finally:
+        await teardown(server)
+
+
+@pytest.mark.asyncio
+async def test_issue40_negative_value_includes_0x80_sign():
+    """Issue#40-2 补充: 负值才加 0x80 符号字节（DI + 0x80 + 4 字节 BCD）。"""
+    server, port = await start_server()
+    try:
+        await server.sync_point_value("dev-645", "total_active_energy", -100.0)
+        resp = await exchange(port, read_data_frame(bytes([0x00, 0x00, 0x01, 0x00])))
+        # L=9: DI(4) + sign(1) + BCD(4)，数据段解密（-0x33）后第 4 字节为 0x80
+        assert resp[9] == 9, f"negative energy L must be 9, got {resp[9]}"
+        dec = bytes((b - 0x33) & 0xFF for b in resp[10:10 + 9])
+        assert dec[:4] == bytes([0x00, 0x00, 0x01, 0x00])  # DI 回显（传输序）
+        assert dec[4] == 0x80 and dec[5:] == bytes([0x00, 0x00, 0x01, 0x00])  # 符号 + 10000 BCD LE（100.00）
+    finally:
+        await teardown(server)

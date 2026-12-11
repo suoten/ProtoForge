@@ -115,6 +115,16 @@ def _calc_checksum(data: bytes) -> int:
     """DLT645 checksum: sum of all bytes mod 256."""
     return sum(data) & 0xFF
 
+
+def _frame_checksum(addr_bytes: bytes, ctrl: int, data_len: int, data: bytes) -> int:
+    """FIXED(Issue#40): DL/T 645-2007 校验和 = 帧首 68H 起至数据末字节的模 256 和。
+
+    旧实现漏了帧首 0x68（差 0x68），标准客户端按标准计算的 CS 校验不通过，
+    仿真器对标准帧"无响应"。
+    """
+    return _calc_checksum(
+        bytes([FRAME_START]) + addr_bytes + bytes([FRAME_START, ctrl, data_len]) + data)
+
 def _parse_meter_address(addr_bytes: bytes) -> str:
     """Parse 7-byte address field to 12-digit string.
 
@@ -187,6 +197,9 @@ def _format_data_value(value: Any, data_type: str = "float") -> bytes:
     """Format a value to DLT645 BCD data bytes.
 
     DLT645 uses BCD encoding for most data:
+    - FIXED(Issue#40): 正值不携带符号字节（标准数据 = DI + N 字节 BCD）；
+      仅负值在数据前加 1 字节 0x80 符号位（DL/T 645-2007 负值约定）。
+      旧实现恒定附加 0x00 符号字节，导致应答比标准多 1 字节。
     - Energy: XXXXXX.XX kWh (6 integer + 2 decimal, 4 bytes BCD)
     - Voltage: XXX.X V (3 integer + 1 decimal, 2 bytes BCD)
     - Current: XXXXXX.XX A (6 integer + 2 decimal, 4 bytes BCD)
@@ -203,15 +216,12 @@ def _format_data_value(value: Any, data_type: str = "float") -> bytes:
         # XXXXXX.XX → 4 bytes BCD, little-endian
         scaled = int(abs(v) * 100)
         bcd = _bcd_encode(scaled, 4)
-        # Add sign byte
-        sign = 0x00 if v >= 0 else 0x0A  # 0x0A = negative
-        return bytes([sign]) + bcd
+        return bytes([0x80]) + bcd if v < 0 else bcd
     elif data_type == "voltage":
         # XXX.X → 2 bytes BCD
         scaled = int(abs(v) * 10)
         bcd = _bcd_encode(scaled, 2)
-        sign = 0x00 if v >= 0 else 0x0A
-        return bytes([sign]) + bcd
+        return bytes([0x80]) + bcd if v < 0 else bcd
     elif data_type == "current":
         # XXXXXX.XX → 4 bytes BCD
         scaled = int(abs(v) * 100)
@@ -222,20 +232,17 @@ def _format_data_value(value: Any, data_type: str = "float") -> bytes:
         # XXXXXX.XX → 4 bytes BCD
         scaled = int(abs(v) * 100)
         bcd = _bcd_encode(scaled, 4)
-        sign = 0x00 if v >= 0 else 0x0A
-        return bytes([sign]) + bcd
+        return bytes([0x80]) + bcd if v < 0 else bcd
     elif data_type == "power_factor":
         # X.XXX → 2 bytes BCD
         scaled = int(abs(v) * 1000)
         bcd = _bcd_encode(scaled, 2)
-        sign = 0x00 if v >= 0 else 0x0A
-        return bytes([sign]) + bcd
+        return bytes([0x80]) + bcd if v < 0 else bcd
     elif data_type == "frequency":
         # XX.XX → 2 bytes BCD
         scaled = int(abs(v) * 100)
         bcd = _bcd_encode(scaled, 2)
-        sign = 0x00
-        return bytes([sign]) + bcd
+        return bcd  # 频率恒为正值，无符号字节
     elif data_type == "datetime":
         # YYMMDDWWHHmmss → 7 bytes BCD
         t = time.localtime(time.time())
@@ -521,9 +528,8 @@ class DLT645Server(ProtocolServer):
 
                     continue
 
-                # Verify checksum
-                frame_for_cs = addr_bytes + bytes([FRAME_START, ctrl, data_len]) + data
-                calc_cs = _calc_checksum(frame_for_cs)
+                # Verify checksum (FIXED Issue#40: 含帧首 0x68)
+                calc_cs = _frame_checksum(addr_bytes, ctrl, data_len, data)
                 if calc_cs != cs:
                     self.record_protocol_error(ProtocolErrorCategory.FRAME_PARSE,
                                                f"checksum mismatch: calc={calc_cs:#x} recv={cs:#x}")
@@ -667,8 +673,8 @@ class DLT645Server(ProtocolServer):
         frame.append(data_len)
         frame.extend(data)
         # Checksum
-        cs_data = addr_bytes + bytes([FRAME_START, resp_ctrl, data_len]) + data
-        frame.append(_calc_checksum(cs_data))
+        # FIXED(Issue#40): 校验和含帧首 0x68
+        frame.append(_frame_checksum(addr_bytes, resp_ctrl, data_len, data))
         frame.append(FRAME_END)
 
         self._log_debug("send", "response",
@@ -691,8 +697,8 @@ class DLT645Server(ProtocolServer):
         frame.append(resp_ctrl)
         frame.append(data_len)
         frame.extend(err_data)
-        cs_data = addr_bytes + bytes([FRAME_START, resp_ctrl, data_len]) + err_data
-        frame.append(_calc_checksum(cs_data))
+        # FIXED(Issue#40): 校验和含帧首 0x68
+        frame.append(_frame_checksum(addr_bytes, resp_ctrl, data_len, err_data))
         frame.append(FRAME_END)
 
         self._log_debug("send", "error",
@@ -718,8 +724,8 @@ class DLT645Server(ProtocolServer):
         frame.extend(enc_data)
         # Checksum uses the response address field
         resp_addr = _build_meter_address(self._broadcast_address)
-        cs_data = resp_addr + bytes([FRAME_START, resp_ctrl, data_len]) + enc_data
-        frame.append(_calc_checksum(cs_data))
+        # FIXED(Issue#40): 校验和含帧首 0x68
+        frame.append(_frame_checksum(resp_addr, resp_ctrl, data_len, enc_data))
         frame.append(FRAME_END)
 
         self._log_debug("send", "read_addr",
