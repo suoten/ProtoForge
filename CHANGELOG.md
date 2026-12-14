@@ -1627,7 +1627,7 @@ Docker 用户升级命令：`docker pull suoten/protoforge:1.4.1`（或 latest�
 - `protoforge demo` 未设置 `PROTOFORGE_ADMIN_PASSWORD` 时，默认密码改为 `admin`（与说明文档承诺一致）；此前会生成随机密码，导致按说明文档使用 `admin`/`admin` 登录的用户收到 401
 - Demo 启动时自动设置 `PROTOFORGE_RESET_ADMIN_PASSWORD=1`，旧数据库（密码为历史随机值）也会同步为 demo 默认密码；显式设置 `PROTOFORGE_RESET_ADMIN_PASSWORD=0` 可关闭
 - 非 demo 模式（`protoforge run`）行为不变：未配置时仍生成随机密码并在启动横幅打印，生产环境安全默认不受影响
-- 同步修正文档：README.md / README_EN.md / DEPLOYMENT.md（Docker 段密码说明），明确 demo 与生产模式的密码规则
+- 同步修正文档：README.md / README.md (EN) / DEPLOYMENT.md（Docker 段密码说明），明确 demo 与生产模式的密码规则
 
 ## v1.2.1 — 2026-09-14
 
@@ -1644,7 +1644,7 @@ Docker 用户升级命令：`docker pull suoten/protoforge:1.4.1`（或 latest�
 - Added protocol compliance documentation (standards followed + exception code mapping per protocol)
 - Added ARM/Raspberry Pi deployment guide with resource consumption benchmarks
 - Added open source vs enterprise feature comparison table
-- Updated README_EN.md with all corresponding English documentation
+- Updated README.md (EN) with all corresponding English documentation
 
 ## v1.2.0 — 2026-09-13
 
