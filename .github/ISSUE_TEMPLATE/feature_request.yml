@@ -1,0 +1,23 @@
+name: Feature Request / Protocol Support
+description: Suggest a feature or a new protocol
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request type
+      options: ["New protocol support", "New device template", "Existing feature improvement", "Other"]
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem you're trying to solve
+      description: "What testing scenario is blocked today? For new protocols: which standard (e.g. DL/T 645-2007, IEC 60870-5-103)?"
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Protocol standard docs, sample frame captures, vendor documentation — anything that helps implement and golden-test it.

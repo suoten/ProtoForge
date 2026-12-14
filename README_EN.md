@@ -31,14 +31,14 @@ ProtoForge is an open-source IoT protocol simulation and testing platform. No ha
 | 2 | **Simulator too well-behaved, breaks in production** | Test env always returns perfect values, real PLC disconnects/timeouts/returns error codes | 9 fault injection types: sensor stuck/drift/noise/failure, intermittent disconnect/delay/packet loss, device failure/actuator stuck |
 | 3 | **Testing is all manual, regression takes all afternoon** | Every code change: create device→start→read→verify manually | Automated test engine: 13 assertion types, variable extraction, test suites, HTML reports + trend analysis |
 | 4 | **Can't reproduce customer site issues** | Client says "data was wrong at 3pm yesterday", no recording, can only guess | Protocol recording & replay: record→replay→verify fix, with Gzip compression |
-| 5 | **New hires don't understand protocols, takes a week** | Address offset, function codes, byte order all confused | 4-language code examples (Python/C#/Java/Go) per protocol, 133 ready-to-use templates |
-| 6 | **Multi-protocol testing, takes a week to set up** | Testing Modbus+S7+MQTT simultaneously, find 3 different vendor devices | 28 protocols on one computer, Docker 30-second startup, generate 100 virtual devices with one click |
+| 5 | **New hires don't understand protocols, takes a week** | Address offset, function codes, byte order all confused | 4-language code examples (Python/C#/Java/Go) per protocol, 138+ ready-to-use templates |
+| 6 | **Multi-protocol testing, takes a week to set up** | Testing Modbus+S7+MQTT simultaneously, find 3 different vendor devices | 33 protocols on one computer, Docker 30-second startup, generate 100 virtual devices with one click |
 | 7 | **Protocol security can't be tested** | OPC-UA certs/TLS/GB28181 SRTP, can't touch production, no test env | Auto certificate generation, TLS encryption, SRTP support, test security freely |
 
 ## ✨ Features
 
-- **28 Industrial Protocols** — Modbus TCP/RTU, OPC-UA (Server/Client), MQTT, HTTP, GB28181, BACnet, Siemens S7/S7Comm-Plus, Mitsubishi MC, Omron FINS, Rockwell AB, OPC-DA, FANUC FOCAS, MTConnect, Mettler-Toledo, PROFINET IO, EtherCAT, IEC 60870-5-104, IEC 61850, CoAP, DDS, DLT/T 645, CJ/T 188, Panasonic MEWTOCOL, Custom TCP/UDP
-- **Wire-Level Golden Test Gate** — byte-exact golden frames across 25 of 28 protocols, verified against real sockets and enforced as a non-exemptable CI merge gate, so the simulator speaks the standard, not an approximation
+- **33 Industrial Protocols** — 29 slave simulations (Modbus TCP/RTU, OPC-UA (Server/Client), MQTT, HTTP, GB28181, BACnet, Siemens S7/S7Comm-Plus, Mitsubishi MC, Omron FINS, Rockwell AB, OPC-DA, FANUC FOCAS, MTConnect, Mettler-Toledo, PROFINET IO, EtherCAT, IEC 60870-5-104, IEC 61850, CoAP, DDS, DNP3, DLT/T 645, CJ/T 188, Panasonic MEWTOCOL, Custom TCP/UDP and more) + 3 master modes (Modbus Master, S7 Master, IEC 104 Master)
+- **Wire-Level Golden Test Gate** — byte-exact golden frames across 25 of 28 slave protocol cores + loopback integration for all 3 master modes, verified against real sockets and enforced as a non-exemptable CI merge gate, so the simulator speaks the standard, not an approximation
 - **Point-Table Import (v1.7.0)** — paste or upload a customer point table (Excel/CSV); auto-detects 15 vendor addressing dialects (Siemens DB/Mitsubishi D/Omron DM/Modbus 4xxxx/DLT645...), flags conflicts for review, then creates the device in one click
 - **Alarm Behavior Models (v1.8.0)** — alarm storm (burst/sustained), chattering and millisecond-resolution SOE event sequences for testing SCADA alarm systems; official demo scenarios (boiler/line/pump station) ship in `examples/scenarios/`; sensor drift now supports day-granularity aging
 - **Desktop Edition (v1.6.0)** — `protoforge desktop` or double-click the portable exe: starts the server and auto-opens the UI, optional system tray with new-version notifications; data lives next to the executable (unzip and go)
@@ -407,9 +407,9 @@ Your acquisition program differentiates devices by `slave_id` — identical to r
 
 | Feature | ProtoForge | Modbus Slave/Poll | Kepware | Node-RED Mock | Real PLC |
 | ------- | ---------- | ----------------- | ------- | ------------- | -------- |
-| **Protocols** | 28 | Modbus only | 150+ (paid drivers) | MQTT/HTTP only | Single brand |
+| **Protocols** | 33 | Modbus only | 150+ (paid drivers) | MQTT/HTTP only | Single brand |
 | **Open Source** | ✅ MIT | ❌ Paid | ❌ Commercial | ✅ DIY | ❌ |
-| **Multi-protocol simultaneous** | ✅ 28 at once | ❌ | ✅ (paid) | ❌ | ❌ |
+| **Multi-protocol simultaneous** | ✅ 33 at once | ❌ | ✅ (paid) | ❌ | ❌ |
 | **Web UI** | ✅ Out of box | ❌ Desktop | ✅ | ❌ | Brand-specific |
 | **Device Templates** | ✅ 133+ | ❌ Manual | ✅ | ❌ | — |
 | **Batch Device Generation** | ✅ 100 with one click | ❌ | ✅ (paid) | ❌ | ❌ |
@@ -505,7 +505,7 @@ docker run -d --name protoforge \
 
 | Project | Description | Repositories |
 | ------- | ----------- | ------------ |
-| [ProtoForge](https://github.com/suoten/ProtoForge) | This project — simulate 28 kinds of industrial devices on one machine | [Gitee](https://gitee.com/suoten/ProtoForge) · [GitHub](https://github.com/suoten/ProtoForge) |
+| [ProtoForge](https://github.com/suoten/ProtoForge) | This project — simulate 33 kinds of industrial devices on one machine | [Gitee](https://gitee.com/suoten/ProtoForge) · [GitHub](https://github.com/suoten/ProtoForge) |
 | [EdgeLiteGateway](https://github.com/suoten/EdgeLiteGateway) | Lightweight IoT edge gateway with 22 industrial protocols built-in | [Gitee](https://gitee.com/suoten/EdgeLiteGateway) · [GitHub](https://github.com/suoten/EdgeLiteGateway) |
 | [EdgeLiteGateway-Go](https://github.com/suoten/EdgeLiteGateway-Go) | Go implementation of the EdgeLite industrial gateway | [Gitee](https://gitee.com/suoten/EdgeLiteGateway-Go) · [GitHub](https://github.com/suoten/EdgeLiteGateway-Go) |
 | [GBDoctor](https://github.com/suoten/GBDoctor) | GB28181 video surveillance access diagnostic tool | [Gitee](https://gitee.com/suoten/GBDoctor) · [GitHub](https://github.com/suoten/GBDoctor) |
