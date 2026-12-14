@@ -2,7 +2,7 @@
 
 **IoT Protocol Simulation & Testing Platform**
 
-[![Python](https://flat.badgen.net/badge/Python/3.10+/blue)](https://python.org) [![FastAPI](https://flat.badgen.net/badge/FastAPI/0.115+/green)](https://fastapi.tiangolo.com) [![Vue3](https://flat.badgen.net/badge/Vue/3.x/brightgreen)](https://vuejs.org) [![Naive UI](https://flat.badgen.net/badge/Naive_UI/2.x/5f25d4)](https://naiveui.com) [![License](https://flat.badgen.net/badge/License/MIT/yellow)](LICENSE) [![QQ Group](https://flat.badgen.net/badge/QQ%20Group/866599071/eb1923)](https://qm.qq.com/q/ProtoForge) [![中文文档](https://flat.badgen.net/badge/%E4%B8%AD%E6%96%87%E6%96%87%E6%A1%A3/README_zh--CN.md/green)](README_zh-CN.md)
+[![Python](https://flat.badgen.net/badge/Python/3.10+/blue)](https://python.org) [![FastAPI](https://flat.badgen.net/badge/FastAPI/0.115+/green)](https://fastapi.tiangolo.com) [![Vue3](https://flat.badgen.net/badge/Vue/3.x/brightgreen)](https://vuejs.org) [![Naive UI](https://flat.badgen.net/badge/Naive_UI/2.x/5f25d4)](https://naiveui.com) [![License](https://flat.badgen.net/badge/License/MIT/yellow)](LICENSE) [![中文文档](https://flat.badgen.net/badge/%E4%B8%AD%E6%96%87%E6%96%87%E6%A1%A3/README_zh--CN.md/green)](README_zh-CN.md)
 
 **Join Code: ProtoForge** — Chinese-speaking community (main user base)
 
@@ -499,7 +499,9 @@ docker run -d --name protoforge \
 
 ## 🤝 Support
 
-**QQ Group: 866599071** — Join code: **ProtoForge**
+- 📧 **Email**: `suoten@163.com` — support customers get priority response
+- 💬 **GitHub Discussions**: questions, ideas, protocol requests
+- 🇨🇳 **Chinese community**: QQ Group **866599071** (join code: ProtoForge) — see [README_zh-CN.md](README_zh-CN.md)
 
 ---
 
@@ -517,21 +519,19 @@ docker run -d --name protoforge \
 
 ---
 
-## 🏢 Enterprise Service & Professional Support
+## 🏢 Commercial Support & Services
 
-> ProtoForge open-source is free forever. If your team needs deeper support, we offer:
+> ProtoForge open-source is free forever (MIT) — no feature gates, no unlock limits. Paid plans buy response-time guarantees and the author's time, never software features:
 
-| Service | Description | Reference Price | Use Case |
-|---------|-------------|------|----------|
-| 🔧 **Protocol Debug Service** | Expert assistance for protocol integration testing | From ¥3,000 / engagement | Pre-launch testing |
-| 🏭 **Vendor Protocol Assurance** | Device-specific simulation regression: passing simulation + byte-level golden test suite delivered | ¥20k–50k / project | Device & gateway vendors |
-| 🎨 **Custom Protocol Development** | Custom non-standard protocols, private extensions | ¥20k–50k / project | When standard protocols aren't enough |
-| 🚀 **Private Deployment** | ProtoForge + EdgeLite private deployment & training | ¥30k–80k / package | Enterprise intranet |
-| ⚡ **Paid Fast-Track** | Priority fix/delivery channel outside the public roadmap | From ¥1,000 / item | Delivery blocked, can't wait |
-| 📊 **Enterprise License** | SSO/LDAP, multi-tenant, audit log, SLA support | On inquiry | Production-grade use |
-| 🎓 **Technical Training** | Industrial protocol training + ProtoForge hands-on | From ¥5,000 / day | Team skill building |
+| Plan | What's included | Price |
+|------|-----------------|-------|
+| 🚦 **Starter Support** | Email support with 48-hour response · all 33 protocol cores & web UI · deployment help · upgrade guidance | **$990 / year** |
+| 🏭 **Business Support** | Everything in Starter with 24-hour priority response · one 2-hour remote onboarding session · covers ProtoForge + EdgeLiteGateway · upgrade compatibility assurance | **$2,490 / year** |
+| 🎨 **Custom Development** | Protocol adaptation · device templates · OEM pre-installation · CI/CD integration · conformance pre-test consulting | **from $150 / hour** |
 
-> 💬 Contact: QQ Group **866599071** ([join link](https://qm.qq.com/q/ProtoForge), group owner) or email `suoten@163.com`
+> 💳 Checkout & details: [Services page](https://protoforge-sim-spui.zai.site/services-en.html) · 📧 `suoten@163.com`
+>
+> 🎁 **Launch offer**: the first three Business Support customers get 50% off year one, in exchange for an anonymized case study.
 
 ---
 
