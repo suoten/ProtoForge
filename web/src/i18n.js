@@ -4770,7 +4770,21 @@ clickToCopyId: 'Click to copy Device ID',
   }
 }
 
-const currentLocale = ref(localStorage.getItem('locale') || 'zh')
+// 首次访问按浏览器语言自动选择（出海适配）；用户手动切换后以 localStorage 为准。
+// 用 navigator.language 而非 IP 归属地：无隐私合规负担、不受代理/VPN 干扰。
+// 判定规则：zh* → 中文；en* → 英文；其他语种 → 英文（海外默认）。
+function detectDefaultLocale() {
+  const saved = localStorage.getItem('locale')
+  if (saved) return saved
+  const langs = navigator.languages || [navigator.language || 'zh-CN']
+  for (const l of langs) {
+    if (/^en/i.test(l)) return 'en'
+    if (/^zh/i.test(l)) return 'zh'
+  }
+  return 'en'
+}
+
+const currentLocale = ref(detectDefaultLocale())
 
 export function t(key, params) {
   const keys = key.split('.')
