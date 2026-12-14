@@ -20,6 +20,8 @@ ProtoForge is an open-source IoT protocol simulation and testing platform. No ha
 
 **Simply put: Install it, click a few buttons, and get real-time simulated device data.**
 > ⚠️ **Official repo notice**: The only official repository of ProtoForge is [suoten/ProtoForge](https://github.com/suoten/ProtoForge). Other same-name or renamed repos on GitHub (e.g. sim-foundry) are third-party snapshots of an old version — **no updates, no new protocols, no support**. Always use this repository for the latest release.
+>
+> 💼 **Commercial Support**: ProtoForge is MIT-licensed — free forever, commercial use included, no feature gates. For teams running it in production, the author offers optional paid support: **Starter $990/yr** (email, 48 h response) · **Business $2,490/yr** (24 h priority + onboarding session, covers EdgeLiteGateway) · **Custom Development from $150/h**. First three Business customers get 50% off year one (anonymized case study in exchange). Details: [Services page](https://protoforge-sim-spui.zai.site/services-en.html)
 
 ## 🔥 Real Developer Pain Points
 
