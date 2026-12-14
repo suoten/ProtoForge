@@ -1,0 +1,62 @@
+name: Sync Gitee (code mirror + Chinese README)
+
+# 平台即语言策略的自动化执行器（2026-12-14）：
+#   GitHub = 英文默认（README.md），Gitee = 中文首页（README_zh-CN.md 覆写）。
+# 任意会话/任何人 push 到 master 后自动执行：
+#   1) 同一 commit 镜像推送到 Gitee（此时 Gitee README 为英文）；
+#   2) API 覆写 Gitee README.md 为中文版（scripts/sync_gitee_readme.py）。
+# 每日定时重申一次中文版——防止 Gitee 侧"强制同步"自动镜像把英文版盖回来。
+# 前置要求：GitHub 仓库 Secrets 配置 GITEE_TOKEN（私人令牌，scope: projects）；
+#           未配置时各步骤优雅跳过，不影响 GitHub 侧。
+# 依赖的正式 release 附件同步仍走 desktop-release.yml（tag 触发）。
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+  schedule:
+    - cron: '0 21 * * *' # UTC 21:00 = 北京时间次日 05:00，每日重申
+
+jobs:
+  sync-gitee:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check GITEE_TOKEN configured
+        id: token
+        run: |
+          if [ -z "${{ secrets.GITEE_TOKEN }}" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "! 未配置 GITEE_TOKEN secret，跳过同步（仓库 Settings → Secrets → Actions 添加）"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.configured == 'true'
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        if: steps.token.outputs.configured == 'true'
+        with:
+          python-version: '3.11'
+
+      - name: Install deps
+        if: steps.token.outputs.configured == 'true'
+        run: pip install httpx
+
+      - name: Mirror code to Gitee (same commit)
+        if: steps.token.outputs.configured == 'true'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          git config user.name "suoten"
+          git config user.email "suoten@163.com"
+          git remote add gitee "https://suoten:${GITEE_TOKEN}@gitee.com/suoten/ProtoForge.git"
+          git push gitee "HEAD:refs/heads/master" --follow-tags
+
+      - name: Override Gitee README with Chinese version
+        if: steps.token.outputs.configured == 'true'
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: python scripts/sync_gitee_readme.py --branch master
