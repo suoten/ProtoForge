@@ -16,16 +16,25 @@
 
 ---
 
+## 💼 Commercial Editions & Services
+
+> The open-source edition (MIT) is free forever — commercial use included, and already-open capabilities are never gated. Three official paid options on top, all delivered personally by the author:
+
+| Product | Price | What you get | Buy / Contact |
+|---|---|---|---|
+| 🧩 **Desktop Pro** | **¥499/year** (early-bird) | For control engineers & integrators: visual Frame Doctor panel (field-level decode + failure-rule library), Modbus TCP capture proxy (MITM transparent forwarding + per-frame decode + latency annotation + one-click commissioning report), vendor presets (KEPServerEX AB CIP / Inovance H5U / ThingsBoard Telemetry), data safe across upgrades, Pro VIP group + priority email support (48 h target) | [Afdian · Desktop Pro](https://ifdian.net/a/protoforge) |
+| 🔥 **48 h Rescue / Expedited Protocol** | **¥1,500–5,000 per case** (overseas $500–1,500; invoice & contract available) | Deadline emergencies: the author personally locates comms faults via capture within 48 h (Inovance implicit I/O, SL651, Kepware errors…), or expedited custom/cold protocol development — work continues until resolved | [suoten@163.com](mailto:suoten@163.com) (subject: "Rescue") |
+| 🏢 **Team CI License** | **$4,800/year** (¥28,000–35,000 in China) | Test / R&D teams: embed the 33-protocol simulator into your daily CI pipeline or a shared team point-table instance — multi-instance concurrency, unlimited runs, deployment support included | [suoten@163.com](mailto:suoten@163.com) (subject: "Team CI") |
+
+Enterprise annual support (Starter $990/yr · Business $2,490/yr · Custom development from $150/h): [services & contact](https://protoforge-sim-spui.zai.site/services-en.html). ⚠️ ProtoForge open-source is free forever — **except the official Desktop Pro above, anyone charging "software license fees" in the name of ProtoForge is not affiliated with this project.**
+
+---
+
 ## What is ProtoForge?
 
 ProtoForge is an open-source IoT protocol simulation and testing platform. No hardware required — simulate PLCs, sensors, cameras, and other industrial devices right on your computer to test whether your SCADA, gateway, or data acquisition systems communicate correctly.
 
 **Simply put: Install it, click a few buttons, and get real-time simulated device data.**
-> ⚠️ **Official repo notice**: The only official repository of ProtoForge is [suoten/ProtoForge](https://github.com/suoten/ProtoForge). Other same-name or renamed repos on GitHub (e.g. sim-foundry) are third-party snapshots of an old version — **no updates, no new protocols, no support**. Always use this repository for the latest release.
->
-> 💼 **Commercial Support**: ProtoForge is MIT-licensed — free forever, commercial use included, no feature gates. For teams running it in production, the author offers optional paid support: **Starter $990/yr** (email, 48 h response) · **Business $2,490/yr** (24 h priority + onboarding session, covers EdgeLiteGateway) · **Custom Development from $150/h**. First three Business customers get 50% off year one (anonymized case study in exchange). Details: [Services page](https://protoforge-sim-spui.zai.site/services-en.html)
-
-> 🧩 **Community vs Desktop Pro**: the open-source edition stays free forever (MIT) — all 33+ protocol cores and the single-frame decode API are never gated. **Desktop Pro (¥499/year)** is a subscription add-on for control engineers & integrators: visual Frame Doctor panel (field-level decode + failure-rule library: 0/1-based offset, float32 byte-order compare), Modbus TCP capture proxy (MITM transparent forwarding + per-frame decode + latency annotation + one-click Markdown commissioning report), vendor presets (KEPServerEX AB CIP / Inovance H5U / ThingsBoard Telemetry), data fixed in the user profile (upgrades never lose device config), Pro VIP group + priority email support (48 h target). Details & purchase: [Afdian · Desktop Pro](https://ifdian.net/a/protoforge).
 
 ## 🔥 Real Developer Pain Points
 
