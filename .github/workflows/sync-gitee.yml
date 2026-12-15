@@ -53,13 +53,20 @@ jobs:
           git config user.name "suoten"
           git config user.email "suoten@163.com"
           git remote add gitee "https://suoten:${GITEE_TOKEN}@gitee.com/suoten/ProtoForge.git"
-          # --force：中文首页覆写会在 Gitee 侧产生 GitHub 历史没有的独立 commit，
-          # 普通 push 因此 non-fast-forward 被拒（12-14/12-15 两次 failure 的根因）。
-          # 镜像语义 = 以 GitHub 为准；下一步 API 覆写随后重申中文首页。
-          git push gitee "HEAD:refs/heads/master" --force --follow-tags
+          # --force：中文首页覆写会在 Gitee 侧产生 GitHub 历史没有的独立 commit。
+          # Gitee 对刚被强推过的 ref 通告可能滞后（CAS 报 incorrect old value provided），
+          # 先 fetch 拿到真实指针，失败则等通告收敛后重试。
+          ok=0
+          for i in 1 2 3; do
+            git fetch gitee master || true
+            if git push gitee "HEAD:refs/heads/master" --force --follow-tags; then ok=1; break; fi
+            echo "! 第 $i/3 次镜像推送被拒，20 秒后重试"
+            sleep 20
+          done
+          [ "$ok" = "1" ] || { echo "! 三次镜像推送均失败（不阻塞下方首页覆写）"; exit 1; }
 
       - name: Override Gitee README with Chinese version
-        if: steps.token.outputs.configured == 'true'
+        if: always() && steps.token.outputs.configured == 'true'
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: python scripts/sync_gitee_readme.py --branch master
