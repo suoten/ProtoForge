@@ -25,6 +25,8 @@ ProtoForge is an open-source IoT protocol simulation and testing platform. No ha
 >
 > 💼 **Commercial Support**: ProtoForge is MIT-licensed — free forever, commercial use included, no feature gates. For teams running it in production, the author offers optional paid support: **Starter $990/yr** (email, 48 h response) · **Business $2,490/yr** (24 h priority + onboarding session, covers EdgeLiteGateway) · **Custom Development from $150/h**. First three Business customers get 50% off year one (anonymized case study in exchange). Details: [Services page](https://protoforge-sim-spui.zai.site/services-en.html)
 
+> 🧩 **Community vs Desktop Pro**: the open-source edition stays free forever (MIT) — all 33+ protocol cores and the single-frame decode API are never gated. **Desktop Pro (¥499/year)** is a subscription add-on for control engineers & integrators: visual Frame Doctor panel (field-level decode + failure-rule library: 0/1-based offset, float32 byte-order compare), Modbus TCP capture proxy (MITM transparent forwarding + per-frame decode + latency annotation + one-click Markdown commissioning report), vendor presets (KEPServerEX AB CIP / Inovance H5U / ThingsBoard Telemetry), data fixed in the user profile (upgrades never lose device config), Pro VIP group + priority email support (48 h target). Details & purchase: [Afdian · Desktop Pro](https://ifdian.net/a/protoforge).
+
 ## 🔥 Real Developer Pain Points
 
 | # | Pain Point | How Bad Is It | ProtoForge Solution |
