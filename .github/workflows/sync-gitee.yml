@@ -53,7 +53,10 @@ jobs:
           git config user.name "suoten"
           git config user.email "suoten@163.com"
           git remote add gitee "https://suoten:${GITEE_TOKEN}@gitee.com/suoten/ProtoForge.git"
-          git push gitee "HEAD:refs/heads/master" --follow-tags
+          # --force：中文首页覆写会在 Gitee 侧产生 GitHub 历史没有的独立 commit，
+          # 普通 push 因此 non-fast-forward 被拒（12-14/12-15 两次 failure 的根因）。
+          # 镜像语义 = 以 GitHub 为准；下一步 API 覆写随后重申中文首页。
+          git push gitee "HEAD:refs/heads/master" --force --follow-tags
 
       - name: Override Gitee README with Chinese version
         if: steps.token.outputs.configured == 'true'
