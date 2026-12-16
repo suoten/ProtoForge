@@ -114,9 +114,12 @@ def setup_exception_handlers(app) -> None:
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(_request: Request, exc: HTTPException):
+        # detail 透传：前端弹窗读 e.response.data.detail 展示具体原因（此前只回
+        # message 字段，前端兜底成 "Request failed with status code xxx" 通用文案）
         return JSONResponse(
             status_code=exc.status_code,
-            content=APIResponse.error(message=str(exc.detail), code=exc.status_code),
+            content=APIResponse.error(message=str(exc.detail), code=exc.status_code,
+                                      detail=str(exc.detail)),
         )
 
     @app.exception_handler(ProtoForgeException)

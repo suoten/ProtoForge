@@ -24,6 +24,16 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 
+def _ai_unavailable(result: dict[str, Any]) -> HTTPException:
+    """LLM 不可用/失败 → 502，detail 带完整配置指引（前端弹窗直接展示）。"""
+    msg = str(result.get("error", "LLM 解析失败"))
+    hint = str(result.get("hint", "")).strip()
+    if hint:
+        msg += f"　→　{hint}"
+    return HTTPException(status_code=502, detail=msg,
+                         headers={"X-ProtoForge-AI-Hint": hint})
+
+
 def _do_extract(body: dict[str, Any]) -> dict[str, Any]:
     text = str(body.get("text", "")).strip()
     if not text:
@@ -33,8 +43,7 @@ def _do_extract(body: dict[str, Any]) -> dict[str, Any]:
                             detail=f"text 超长（>{MAX_TEXT_CHARS} 字符），请先分段")
     result = extract_device_config(text, protocol_hint=str(body.get("protocol_hint", "")))
     if not result.get("ok"):
-        raise HTTPException(status_code=502, detail=result.get("error", "LLM 解析失败"),
-                            headers={"X-ProtoForge-AI-Hint": str(result.get("hint", ""))})
+        raise _ai_unavailable(result)
     return result
 
 
@@ -69,8 +78,7 @@ async def analyze_logs(body: dict[str, Any],
 
     result = analyze_debug_logs(entries, question=str(body.get("question", "")))
     if not result.get("ok"):
-        raise HTTPException(status_code=502, detail=result.get("error", "LLM 分析失败"),
-                            headers={"X-ProtoForge-AI-Hint": str(result.get("hint", ""))})
+        raise _ai_unavailable(result)
     return result
 
 
