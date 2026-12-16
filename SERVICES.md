@@ -38,7 +38,7 @@ All plans are invoiced in USD. **Contract, PO and NDA are supported.** Payment b
 Everything in Starter, plus:
 
 - **24-business-hour** priority first response
-- One **2-hour remote onboarding session** (screen sharing, recorded on request)
+- One **2-hour guided onboarding session** — screen sharing plus written chat, no voice or video call needed; recording on request
 - Covers **ProtoForge + EdgeLiteGateway** under a single agreement
 - Upgrade compatibility assurance: we test your scenario against new releases before you roll them out
 - Direct line to the maintainer for release-blocking issues
@@ -102,6 +102,9 @@ Yes, a mutual NDA before any technical discussion.
 
 **Is the source code auditable?**
 Yes — [github.com/suoten/ProtoForge](https://github.com/suoten/ProtoForge), MIT licensed.
+
+**Are voice or video calls required?**
+No. Support, onboarding and reviews are handled in writing and by screen sharing. No voice or video call is required at any point in the engagement.
 
 **What is not covered?**
 Third-party products (PLCs, gateways, SCADA platforms) that are not part of ProtoForge, and on-site travel. Remote work only.
