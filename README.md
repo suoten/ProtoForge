@@ -26,7 +26,7 @@
 | 🔥 **48 h Rescue / Expedited Protocol** | **¥1,500–5,000 per case** (overseas $500–1,500; invoice & contract available) | Deadline emergencies: the author personally locates comms faults via capture within 48 h (Inovance implicit I/O, SL651, Kepware errors…), or expedited custom/cold protocol development — work continues until resolved | [suoten@163.com](mailto:suoten@163.com) (subject: "Rescue") |
 | 🏢 **Team CI License** | **$4,800/year** (¥28,000–35,000 in China) | Test / R&D teams: embed the 33-protocol simulator into your daily CI pipeline or a shared team point-table instance — multi-instance concurrency, unlimited runs, deployment support included | [suoten@163.com](mailto:suoten@163.com) (subject: "Team CI") |
 
-Enterprise annual support (Starter $990/yr · Business $2,490/yr · Custom development from $150/h): [services & contact](https://protoforge-sim-spui.zai.site/services-en.html). ⚠️ ProtoForge open-source is free forever — **except the official Desktop Pro above, anyone charging "software license fees" in the name of ProtoForge is not affiliated with this project.**
+Enterprise annual support (Starter $990/yr · Business $2,490/yr · Custom development from $150/h): [services & contact](SERVICES.md). ⚠️ ProtoForge open-source is free forever — **except the official Desktop Pro above, anyone charging "software license fees" in the name of ProtoForge is not affiliated with this project.**
 
 ---
 
@@ -540,7 +540,7 @@ docker run -d --name protoforge \
 | 🏭 **Business Support** | Everything in Starter with 24-hour priority response · one 2-hour remote onboarding session · covers ProtoForge + EdgeLiteGateway · upgrade compatibility assurance | **$2,490 / year** |
 | 🎨 **Custom Development** | Protocol adaptation · device templates · OEM pre-installation · CI/CD integration · conformance pre-test consulting | **from $150 / hour** |
 
-> 💳 Checkout & details: [Services page](https://protoforge-sim-spui.zai.site/services-en.html) · 📧 `suoten@163.com`
+> 💳 Checkout & details: [Services page](SERVICES.md) · 📧 `suoten@163.com`
 >
 > 🎁 **Launch offer**: the first three Business Support customers get 50% off year one, in exchange for an anonymized case study.
 
