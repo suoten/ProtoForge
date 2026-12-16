@@ -537,7 +537,7 @@ docker run -d --name protoforge \
 | Plan | What's included | Price |
 |------|-----------------|-------|
 | 🚦 **Starter Support** | Email support with 48-hour response · all 33 protocol cores & web UI · deployment help · upgrade guidance | **$990 / year** |
-| 🏭 **Business Support** | Everything in Starter with 24-hour priority response · one 2-hour remote onboarding session · covers ProtoForge + EdgeLiteGateway · upgrade compatibility assurance | **$2,490 / year** |
+| 🏭 **Business Support** | Everything in Starter with 24-hour priority response · one 2-hour guided onboarding session (screen share + text chat, no calls) · covers ProtoForge + EdgeLiteGateway · upgrade compatibility assurance | **$2,490 / year** |
 | 🎨 **Custom Development** | Protocol adaptation · device templates · OEM pre-installation · CI/CD integration · conformance pre-test consulting | **from $150 / hour** |
 
 > 💳 Checkout & details: [Services page](SERVICES.md) · 📧 `suoten@163.com`
