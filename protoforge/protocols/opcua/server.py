@@ -238,6 +238,7 @@ class OpcUaServer(ProtocolServer):
         # FIXED(v1.6.23): 地址即路径 —— 地址标识符含 '/' 时自动创建分级文件夹节点
         self._device_folder_cache: dict[tuple, Any] = {}
         self._point_types: dict[str, str] = {}  # FIXED: 存储每个点位的数据类型
+        self._resolved_node_ids: dict[str, str] = {}  # 实际创建的 NodeId（"device.point" -> "ns=i;s=..."），供界面一键复制
         self._device_namespaces: dict[str, str] = {}
         self._point_qualities: dict[str, int] = {}  # 点位质量码: key="{device_id}.{point_name}" → QualityCode int
         self._endpoint = "opc.tcp://0.0.0.0:4840/protoforge"
@@ -257,6 +258,11 @@ class OpcUaServer(ProtocolServer):
     def requested_port(self) -> int:
         """返回用户配置的端口"""
         return self._requested_port
+
+    def get_resolved_node_ids(self, device_id: str) -> dict[str, str]:
+        """返回设备各点位实际创建的 NodeId（"point_name" -> "ns=i;s=..."；设备未启动时为空表）。"""
+        prefix = f"{device_id}."
+        return {k[len(prefix):]: v for k, v in self._resolved_node_ids.items() if k.startswith(prefix)}
 
     @staticmethod
     def _get_local_ip() -> str:
@@ -492,6 +498,7 @@ class OpcUaServer(ProtocolServer):
                 for point_name in list(point_nodes.keys()):
                     point_node_key = f"{device_id}.{point_name}"
                     self._point_nodes.pop(point_node_key, None)
+                    self._resolved_node_ids.pop(point_node_key, None)
         await self._clear_default_device_async(device_id)
         # 节点删除操作（网络IO）在锁外执行，避免持锁时间过长
         if nodes:
@@ -867,6 +874,11 @@ class OpcUaServer(ProtocolServer):
                     logger.debug("OPC-UA historize_node_data_change failed (point=%s): %s", point.name, hist_err)
                 point_nodes[point.name] = node
                 self._point_nodes[f"{config.id}.{point.name}"] = node
+                # 登记"设备创建后客户端真正该访问的 NodeId"（含 fallback 路径），界面一键复制用
+                try:
+                    self._resolved_node_ids[f"{config.id}.{point.name}"] = node.nodeid.to_string()
+                except Exception:
+                    self._resolved_node_ids[f"{config.id}.{point.name}"] = str(getattr(node, "nodeid", point.address))
                 self._point_types[f"{config.id}.{point.name}"] = point.data_type.value
                 # FIX: 记录实际创建的 NodeId，方便用户排查
                 actual_nid = node.nodeid

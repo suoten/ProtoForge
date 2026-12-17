@@ -230,6 +230,7 @@ export default {
     return { points: [], protocol_active: false }
   }),
   getDeviceConnectionGuide: (id) => d(api.get(`/devices/${id}/connection-guide`)),
+  getResolvedAddresses: (id) => d(api.get(`/devices/${id}/resolved-addresses`)),
   writeDevicePoint: (id, point, value) => d(api.put(`/devices/${id}/points/${point}`, { value })),
 resetDevicePoint: (id, point) => d(api.post(`/devices/${id}/points/${point}/reset`)),
 resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),

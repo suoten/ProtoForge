@@ -788,6 +788,69 @@ async def get_device(device_id: str, _user: dict[str, Any] = Depends(require_vie
         raise HTTPException(status_code=404, detail=str(e)) from e
 
 
+@router.get("/devices/{device_id}/resolved-addresses")
+async def get_resolved_addresses(device_id: str, _user: dict[str, Any] = Depends(require_viewer)):
+    """各点位在客户端侧实际要访问的地址。
+
+    Modbus → 寄存器区 + 0/1 基址双记法（4x100 / 40001，兼容上位机两种习惯）；
+    OPC-UA → 设备启动后实际创建的 NodeId（解决"连上了却不知道读哪个 NodeId"的首分钟卡点）。
+    """
+    engine = _get_engine()
+    try:
+        device = engine.get_device(device_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    instance = engine.get_device_instance(device_id)
+    points = list(instance.config.points) if instance else list(device.points)
+    protocol = str(device.protocol)
+    results: list[dict[str, Any]] = []
+    if protocol.startswith("modbus"):
+        from protoforge.protocols.modbus._common import parse_modbus_address, point_area, point_reg_count
+        for p in points:
+            entry: dict[str, Any] = {"name": p.name, "address": str(getattr(p, "address", "") or p.name)}
+            try:
+                reg_no, area = parse_modbus_address(entry["address"])
+                if area == "auto":
+                    # 裸数字地址按数据类型判区（与 server 存储规则一致）：bool → 线圈，其余 → 保持寄存器
+                    area = point_area(p)
+                prefix = {"holding": "4", "input": "3", "coil": "0", "discrete": "1"}.get(area)
+                if prefix:
+                    width = point_reg_count(p) if hasattr(p, "data_type") else 1
+                    entry["area"] = area
+                    entry["register"] = f"{prefix}x{reg_no}"
+                    # 1 基 5 位记法：保持 40001-49999 / 输入 30001-39999 / 线圈 00001-09999 / 离散 10001-19999
+                    entry["register_one_based"] = f"{prefix}{reg_no + 1:04d}"
+                    if width > 1:
+                        entry["register_span"] = f"{prefix}x{reg_no}~{prefix}x{reg_no + width - 1}"
+                        entry["register_one_based_span"] = f"{prefix}{reg_no + 1:04d}~{prefix}{reg_no + width:04d}"
+                    # display：0 基 / 1 基双记法，兼容上位机两种习惯
+                    if width > 1:
+                        entry["display"] = (f"{entry['register_span']}（1 基 {entry['register_one_based_span']}，"
+                                            f"{area}，占 {width} 个寄存器）")
+                    else:
+                        entry["display"] = f"{entry['register']}（1 基 {entry['register_one_based']}，{area}）"
+                else:
+                    entry["display"] = entry["address"]
+            except Exception:
+                entry["display"] = entry["address"]  # 非标准地址写法：原样展示
+            results.append(entry)
+    elif protocol == "opcua":
+        server = engine._protocol_servers.get("opcua") if hasattr(engine, "_protocol_servers") else None
+        resolved = server.get_resolved_node_ids(device_id) if server is not None and hasattr(server, "get_resolved_node_ids") else {}
+        for p in points:
+            addr = str(getattr(p, "address", "") or p.name)
+            nid = resolved.get(p.name)
+            if not nid:
+                # 设备未启动时的静态推断：与 start_device 的唯一化规则一致
+                nid = addr if addr.startswith("ns=") else f"ns=2;s={device_id}.{p.name}"
+            results.append({"name": p.name, "node_id": nid, "display": nid})
+    else:
+        for p in points:
+            addr = str(getattr(p, "address", "") or p.name)
+            results.append({"name": p.name, "address": addr, "display": addr})
+    return {"protocol": protocol, "points": results}
+
+
 @router.get("/devices/{device_id}/config")
 async def get_device_config(device_id: str, _user: dict[str, Any] = Depends(require_viewer)):
     engine = _get_engine()

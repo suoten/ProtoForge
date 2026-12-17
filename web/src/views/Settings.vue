@@ -13,6 +13,12 @@
             <n-form-item :label="t('settings.logLevel')">
               <n-select v-model:value="form.log_level" :options="logLevelOptions" :placeholder="t('common.selectPlaceholder')" style="width: 200px" />
             </n-form-item>
+            <n-form-item :label="t('settings.tickInterval')">
+              <n-input-number v-model:value="form.tick_interval" :min="0.05" :max="60" :step="0.1" style="width: 200px">
+                <template #suffix>{{ t('settings.tickIntervalUnit') }}</template>
+              </n-input-number>
+              <n-text depth="3" style="font-size: 12px; margin-left: 12px">{{ t('settings.tickIntervalHint') }}</n-text>
+            </n-form-item>
             <n-form-item :label="t('settings.corsOrigin')">
               <n-input v-model:value="form.cors_origins" :placeholder="t('settings.corsPlaceholder')" />
             </n-form-item>
@@ -290,6 +296,7 @@ const form = ref({
   log_level: 'info',
   cors_origins: '*',
   demo_mode: false,
+  tick_interval: 1.0,
   edgelite_url: '',
   edgelite_username: '',  // FIXED: removed hardcoded 'admin' default
   edgelite_password: '',
@@ -376,6 +383,7 @@ async function loadSettings() {
       log_level: data.log_level || 'info',
       cors_origins: data.cors_origins || '*',
       demo_mode: data.demo_mode || false,
+      tick_interval: data.tick_interval ?? 1.0,
       edgelite_url: data.edgelite_url || '',
       edgelite_username: data.edgelite_username || '',  // FIXED: removed hardcoded 'admin' fallback
       edgelite_password: data.edgelite_password || '',
@@ -403,6 +411,9 @@ async function saveSettings() {
     message.success(t('settings.settingsSaved'))
     // FIXED(v1.4.1): 协议端口变更需重启对应协议服务才生效，明确提示避免"改了没反应"
     const changed = res?.changed || {}
+    if (changed.tick_interval !== undefined) {
+      message.info(t('settings.tickIntervalApplied', { value: changed.tick_interval }), { duration: 6000 })
+    }
     const portProtocols = Object.keys(changed).filter(k => k.endsWith('_port'))
     if (portProtocols.length) {
       const names = portProtocols.map(k => getProtocolLabel(k.slice(0, -5))).join(', ')

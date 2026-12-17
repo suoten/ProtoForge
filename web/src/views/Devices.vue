@@ -542,6 +542,16 @@
               <n-data-table v-if="detailData.state?.history?.length" :columns="stateHistoryColumns" :data="detailData.state.history" :bordered="false" size="small" :max-height="200" />
             </n-card>
 
+            <!-- 客户端访问地址（实际寄存器记法 / NodeId） -->
+            <n-card size="small" :title="t('devices.resolvedAddresses')">
+              <n-space align="center" size="small" style="margin-bottom:8px">
+                <n-button size="tiny" type="primary" secondary @click="copyResolvedAddresses" :disabled="resolvedAddresses.length === 0">{{ t('devices.copyResolvedAddresses') }}</n-button>
+                <n-text depth="3" style="font-size:12px">{{ t('devices.resolvedAddressesHint') }}</n-text>
+              </n-space>
+              <n-data-table v-if="resolvedAddresses.length > 0" :columns="resolvedAddressColumns" :data="resolvedAddresses" :bordered="false" size="small" :max-height="240" />
+              <n-text v-else depth="3" style="font-size:12px">{{ t('devices.noResolvedAddresses') }}</n-text>
+            </n-card>
+
             <!-- 故障注入 -->
             <n-card size="small" :title="t('devices.faultInjection')">
               <n-space align="center" wrap size="small" style="margin-bottom:8px">
@@ -2150,11 +2160,34 @@ async function batchVerifyPipeline() {
 }
 
 // 设备详情
+const resolvedAddresses = ref([])
+const resolvedAddressColumns = computed(() => [
+  { title: t('devices.pointName'), key: 'name', width: 160, ellipsis: { tooltip: true } },
+  { title: t('devices.clientAddress'), key: 'display', render: (row) => h(NText, { code: true }, { default: () => row.display }) },
+])
+async function loadResolvedAddresses(id) {
+  resolvedAddresses.value = []
+  try {
+    const res = await api.getResolvedAddresses(id)
+    resolvedAddresses.value = (res.points || []).map(p => ({ name: p.name, display: p.display || p.address || p.node_id || '' }))
+  } catch { /* 地址解析失败不打扰用户，卡片显示为空 */ }
+}
+async function copyResolvedAddresses() {
+  if (resolvedAddresses.value.length === 0) return
+  const text = resolvedAddresses.value.map(r => `${r.name}\t${r.display}`).join('\n')
+  try {
+    await navigator.clipboard.writeText(text)
+    message.success(t('devices.copiedAddresses'))
+  } catch {
+    message.error(t('devices.copyAddressesFailed'))
+  }
+}
 async function openDeviceDetail(id) {
   detailDeviceId.value = id
   showDetailModal.value = true
   detailData.value = null
   detailLoading.value = true
+  loadResolvedAddresses(id)
   stateEventValue.value = ''
   stateReasonValue.value = ''
   try {
