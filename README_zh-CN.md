@@ -1873,6 +1873,12 @@ ProtoForge 严格遵循工业协议标准，确保你的采集程序对接真实
 
 > 💡 **设备状态→异常码映射**：ProtoForge 仿真设备的运行状态（stop/error/starting/stopping/maintenance/program）会自动映射为对应协议的异常码，就像真实设备在故障时会返回错误一样。例如 Modbus 设备处于 `error` 状态时返回异常码 `0x04` (Slave Device Failure)。
 
+### 互操作实测矩阵（第三方客户端实机验证）
+
+> 不止「支持协议」，还逐项实测过「独立第三方客户端 ↔ ProtoForge 服务器」，**只标真实测过的组合**。
+> 一条命令复跑：`python -X utf8 scripts/interop_check.py`（全部端口 OS 自动分配）。
+> 实测结果见 **[docs/interop-matrix.md](docs/interop-matrix.md)**：pymodbus 3.12 × Modbus TCP（3/3 ✅）· asyncua 2.2 × OPC UA（3/3 ✅）· amqtt × MQTT（2/2 ✅）· python-snap7 × S7（连接 ✅，块读取兼容修复中）
+
 ***
 
 <details>
@@ -2203,6 +2209,27 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 
 
 </details>
+
+## 🛣 Roadmap
+
+> 完整路线图公开：[docs/ROADMAP.md](docs/ROADMAP.md)，Issues 打 👍 投票；企业需求可走付费加急通道优先排期。
+
+**本迭代刚落地**
+
+- ✅ 协议端口 `port=0` OS 自动分配（CI 并行测试不抢端口）
+- ✅ tick_interval 亚秒级高频数据（0.05~60 秒，保存即热更新无需重启）
+- ✅ 设备详情「客户端访问地址」一键复制（Modbus 0/1 基双记法 + OPC UA 实际 NodeId，对接零猜测）
+- ✅ GB28181 录像查询与回放（RecordInfo + MANSRTSP 播控），附真实 wvp + ZLMediaKit 容器化回归
+- ✅ 互操作实测矩阵（第三方客户端实机验证，一条命令复跑）
+
+**排队中（按需求热度排期）**
+
+- 🔜 Modbus DTU 反向连接 + 注册/心跳包（4G DTU 免公网 IP 直连）
+- 🔜 点表线性缩放（raw×k+b）+ 位枚举 Value Map
+- 🔜 IEC 104 M_IT_TB_1（带 CP56Time2a 时标的累积量遥测）
+- 🔜 S7 块上传/下载（含 python-snap7 兼容修复）
+
+**协议心愿单（哪个先做看你的 👍）**：MQTT Sparkplug B · Beckhoff ADS · Atlas Copco Open Protocol · DL/T 698.45 · GDW 1376.1 · SL 651-2014 —— 去 [Issues](https://github.com/suoten/ProtoForge/issues) 留下你的场景，附脱敏报文/点表优先排期。
 
 ## 🔗 相关项目
 
