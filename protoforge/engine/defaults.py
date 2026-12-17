@@ -210,6 +210,12 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "description": "Beckhoff TwinCAT ADS/AMS Protocol - standard software interface of Beckhoff PLCs, AMS router over TCP 48898, compatible with pyads/TwinCAT clients: ReadDeviceInfo/ReadState/Read/Write/ReadWrite + symbol handle management (symname to handle, then read/write by handle), little-endian encoding per data type",
         "icon": "🟠",
     },
+    # v1.19.0 MQTT Sparkplug B：EoN 拨出型（无监听端口，同主站模式惯例不进端口表）
+    "sparkplug": {
+        "display_name": "Sparkplug B",
+        "description": "MQTT Sparkplug B (Eclipse Tahu) - Edge of Network (EoN) node simulation, dials out to an MQTT broker (EMQX/Mosquitto/built-in) and publishes Sparkplug B protobuf payloads: NBIRTH (bdSeq + metrics, seq=0), periodic NDATA, NDEATH via MQTT will, rebirth command response, DCMD command write-back to points",
+        "icon": "📡",
+    },
 }
 
 PROTOCOL_DEVICE_CONFIG = {
@@ -361,6 +367,10 @@ PROTOCOL_DEVICE_CONFIG = {
     "ads": [
         {"key": "ads_port", "label": "AMS Target Port", "type": "number", "default": 851, "min": 1, "max": 65535, "description": "AMS target port presented by this PLC runtime (TwinCAT3 runtime=851; pyads connect(netid, 851))"},
         {"key": "device_name", "label": "Device Name (ReadDeviceInfo)", "type": "string", "default": "ProtoForge ADS Simulator", "description": "Device name returned by the ADS ReadDeviceInfo command"},
+    ],
+    "sparkplug": [
+        {"key": "edge_node_id", "label": "Edge Node ID", "type": "string", "default": "", "description": "Sparkplug edge node id used in topics (spBv1.0/{group}/.../{edge}); leave empty to use the device id"},
+        {"key": "publish_interval", "label": "Publish Interval (s)", "type": "number", "default": 5, "min": 0.5, "max": 3600, "description": "NDATA publish cycle in seconds (0.5-3600)"},
     ],
 }
 

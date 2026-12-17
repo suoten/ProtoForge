@@ -29,6 +29,7 @@ export const protocolLabels = {
   custom_udp: '自定义UDP',
   s7plus: 'S7Comm-Plus',
   ads: 'Beckhoff ADS',
+  sparkplug: 'Sparkplug B',
 }
 
 export const protocolColors = {
@@ -62,6 +63,7 @@ export const protocolColors = {
   custom_udp: '#9ca3af',
   s7plus: '#be185d',
   ads: '#f97316',
+  sparkplug: '#d946ef',
 }
 
 export const protocolTagTypes = {
@@ -94,6 +96,7 @@ export const protocolTagTypes = {
   custom_udp: 'default',
   s7plus: 'error',
   ads: 'warning',
+  sparkplug: 'danger',
 }
 
 export const protocolModes = {
@@ -126,6 +129,7 @@ export const protocolModes = {
   custom_udp: 'Server',
   s7plus: 'Server',
   ads: 'Server',
+  sparkplug: 'Client',
 }
 
 export const defaultPorts = {

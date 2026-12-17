@@ -36,6 +36,8 @@ _PROTOCOL_CLASSES: dict[str, str] = {
     "dnp3_master": "protoforge.protocols.dnp3:Dnp3MasterServer",
     # v1.19.0 Beckhoff ADS：倍福 TwinCAT AMS/ADS 协议（pyads 客户端联调）
     "ads": "protoforge.protocols.ads:AdsServer",
+    # v1.19.0 MQTT Sparkplug B：Eclipse Tahu EoN 节点（NBIRTH/NDATA/NDEATH/DCMD）
+    "sparkplug": "protoforge.protocols.sparkplug:SparkplugServer",
     # v1.9.0 主站模式：主动拨出连接真实从站（Master/Client 侧）
     "modbus_master": "protoforge.protocols.master.modbus_master:ModbusMasterServer",
     "s7_master": "protoforge.protocols.master.s7_master:S7MasterServer",

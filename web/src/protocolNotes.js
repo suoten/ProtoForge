@@ -238,6 +238,20 @@ export const PROTOCOL_NOTES = {
       ],
     },
   },
+  sparkplug: {
+    items: {
+      zh: [
+        '「broker_host」是要拨出连接的 MQTT Broker 地址（EMQX/Mosquitto/内置 Broker 或阿里云 IoT），不是本机监听地址——本协议没有监听端口',
+        '主题结构 spBv1.0/{group_id}/NBIRTH|NDATA|NDEATH|NCMD|DCMD/{edge_node_id}：Ignition 等主机应用把 group_id 与 edge_node_id 配对即可；NBIRTH/NDATA 载荷为 Sparkplug B protobuf 二进制（MQTTX 里显示为 hex，用 Sparkplug 感知工具或 Ignition 消费）',
+        '设备停止 = Broker 自动代发 NDEATH（MQTT Will）；上位机可发 NCMD rebirth 重新声明，DCMD 直接写点位值',
+      ],
+      en: [
+        '"broker_host" is the MQTT broker to dial out to (EMQX/Mosquitto/built-in broker or Aliyun IoT), NOT a local bind address — this protocol has no listening port',
+        'Topic layout spBv1.0/{group_id}/NBIRTH|NDATA|NDEATH|NCMD|DCMD/{edge_node_id}: pair group_id and edge_node_id in Ignition or other host apps; NBIRTH/NDATA payloads are Sparkplug B protobuf binary (shown as hex in MQTTX; consume with a Sparkplug-aware tool or Ignition)',
+        'Stopping the device = broker publishes NDEATH via MQTT will; the host app can send NCMD rebirth to re-announce, and DCMD writes point values back',
+      ],
+    },
+  },
 }
 
 /** 设备数据外送（协议外）通用提示：连接引导中说明转发能力 */
