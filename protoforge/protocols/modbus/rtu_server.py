@@ -10,6 +10,7 @@ import time
 from typing import Any
 
 from protoforge.models.device import DeviceConfig, PointConfig, PointValue
+from protoforge.observability.messages import desc
 from protoforge.protocols.base import ProtocolErrorCategory, ProtocolServer, ProtocolStatus
 from protoforge.protocols.modbus._common import (
     WRITE_FC_AREA_MAP,
@@ -134,6 +135,12 @@ class ModbusRtuServer(ProtocolServer):
                             detail={"mode": "tcp_bridge", "port": tcp_bridge_port})
             return
 
+        if mode == "dtu_client":
+            # DTU 反向外呼模式：作为 TCP 客户端主动连接透传云/主站平台（免公网 IP），
+            # 连接成功后发送注册包，此后 RTU 帧双向透传（平台=主站请求 → 本地从站应答）。
+            self._start_dtu_client(config)
+            return
+
         # FIXED(Issue#36): 串口模式——真正打开并占用串口。
         # 旧实现因 pymodbus 3.13 OldAPI 失效而静默回退 TCP bridge（串口永不
         # 被打开，用户在串口监视工具里看到 COM 口"空闲"）。现改为自持串口
@@ -171,6 +178,143 @@ class ModbusRtuServer(ProtocolServer):
             self._status = ProtocolStatus.ERROR
             logger.exception("Failed to start Modbus RTU server: %s", e)
             raise
+
+    def _start_dtu_client(self, config: dict[str, Any]) -> None:
+        """校验 DTU 反向外呼配置并启动外呼循环（start() 的 dtu_client 分支）。"""
+        server_host = str(config.get("server_host", "")).strip()
+        if not server_host:
+            raise ValueError("dtu_client mode requires 'server_host' (透传云/主站平台地址)")
+        try:
+            server_port = int(config.get("server_port", 0))
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"dtu_client mode requires integer 'server_port', got {config.get('server_port')!r}"
+            ) from None
+        if not 1 <= server_port <= 65535:
+            raise ValueError(f"dtu_client 'server_port' must be 1-65535, got {server_port}")
+        reg_format = str(config.get("registration_format", "hex")).lower()
+        hb_format = str(config.get("heartbeat_format", "hex")).lower()
+        self._dtu_registration = self._decode_dtu_packet(
+            config.get("registration_packet", ""), reg_format, "registration_packet")
+        self._dtu_heartbeat = self._decode_dtu_packet(
+            config.get("heartbeat_packet", ""), hb_format, "heartbeat_packet")
+        try:
+            self._dtu_heartbeat_interval = float(config.get("heartbeat_interval", 30))
+            self._dtu_reconnect_interval = float(config.get("reconnect_interval", 5))
+        except (TypeError, ValueError):
+            raise ValueError("dtu_client 'heartbeat_interval'/'reconnect_interval' must be numbers") from None
+        if self._dtu_heartbeat_interval < 0:
+            raise ValueError("dtu_client 'heartbeat_interval' must be >= 0 (0 = disabled)")
+        if self._dtu_reconnect_interval < 1:
+            raise ValueError("dtu_client 'reconnect_interval' must be >= 1 second")
+        self._dtu_host = server_host
+        self._dtu_port = server_port
+        self._dtu_writer: asyncio.StreamWriter | None = None
+
+        self._server_task = asyncio.create_task(self._serve_dtu_client())
+        self._server_task.add_done_callback(self._on_server_task_done)
+        self._status = ProtocolStatus.RUNNING
+        logger.info(
+            "Modbus RTU DTU client mode: dialing out to %s:%d (registration=%d bytes, heartbeat=%ss)",
+            server_host, server_port, len(self._dtu_registration), self._dtu_heartbeat_interval,
+        )
+        self._log_debug("system", "server_start",
+                        f"Modbus DTU client starting: target {server_host}:{server_port}",
+                        detail={"mode": "dtu_client", "server_host": server_host,
+                                "server_port": server_port,
+                                "registration_bytes": len(self._dtu_registration),
+                                "heartbeat_interval": self._dtu_heartbeat_interval})
+
+    @staticmethod
+    def _decode_dtu_packet(raw: Any, fmt: str, field: str) -> bytes:
+        """DTU 注册包/心跳包解码：hex 形如 '3C3C3132'，ascii 支持 \\r \\n \\t 转义。"""
+        if raw is None or str(raw).strip() == "":
+            return b""
+        text = str(raw).strip()
+        if fmt == "ascii":
+            return (text.replace("\\r", "\r").replace("\\n", "\n")
+                        .replace("\\t", "\t").encode("utf-8"))
+        if fmt == "hex":
+            cleaned = text.replace(" ", "").replace(":", "").replace(",", "")
+            try:
+                return bytes.fromhex(cleaned)
+            except ValueError as e:
+                raise ValueError(
+                    f"dtu_client '{field}' is not valid hex ({e}); "
+                    f"e.g. '3C3C3132333E3E', or set '{field.replace('packet', 'format')}' = ascii"
+                ) from e
+        raise ValueError(f"dtu_client format must be 'hex' or 'ascii' (got '{fmt}')")
+
+    async def _serve_dtu_client(self) -> None:
+        """DTU 反向外呼主循环：连接平台 → 发注册包 → RTU 帧透传应答 → 心跳保活 → 断线重连。"""
+        heartbeat_enabled = self._dtu_heartbeat_interval > 0 and bool(self._dtu_heartbeat)
+        while True:
+            writer: asyncio.StreamWriter | None = None
+            try:
+                reader, writer = await asyncio.open_connection(self._dtu_host, self._dtu_port)
+                self._dtu_writer = writer
+                peer = f"{self._dtu_host}:{self._dtu_port}"
+                self._log_debug("out", "dtu_connected", f"DTU connected to {peer}")
+                if self._dtu_registration:
+                    writer.write(self._dtu_registration)
+                    await writer.drain()
+                    self._log_debug("out", "dtu_registered",
+                                    f"DTU registration packet sent ({len(self._dtu_registration)} bytes)",
+                                    detail=self._dtu_registration.hex().upper())
+                buf = bytearray()
+                last_hb = time.monotonic()
+                while True:
+                    if heartbeat_enabled:
+                        remaining = self._dtu_heartbeat_interval - (time.monotonic() - last_hb)
+                        timeout: float | None = max(0.05, min(remaining, 120))
+                    else:
+                        timeout = None
+                    try:
+                        chunk = await asyncio.wait_for(reader.read(4096), timeout=timeout)
+                    except asyncio.TimeoutError:
+                        chunk = None
+                    if chunk == b"":
+                        break  # 平台关闭连接 → 走重连
+                    if chunk:
+                        buf.extend(chunk)
+                        # 平台侧下发的注册 ACK 等非 Modbus 字节由 CRC 兜底逐字节
+                        # 消化并重新同步（不计入协议错误统计）
+                        while True:
+                            frame = self._extract_rtu_frame(buf, record_crc_errors=False)
+                            if frame is None:
+                                break
+                            addr, resp_pdu = frame
+                            if addr != 0 and resp_pdu is not None:
+                                resp_frame = bytes([addr]) + resp_pdu
+                                resp_frame += struct.pack("<H", crc16_modbus(resp_frame))
+                                writer.write(resp_frame)
+                                await writer.drain()
+                                self._log_debug("out", "rtu_response",
+                                                f"RTU response to platform (slave={addr}, {len(resp_frame)} bytes)")
+                    if heartbeat_enabled and (time.monotonic() - last_hb) >= self._dtu_heartbeat_interval:
+                        writer.write(self._dtu_heartbeat)
+                        await writer.drain()
+                        last_hb = time.monotonic()
+                        self._log_debug("out", "dtu_heartbeat",
+                                        f"DTU heartbeat sent ({len(self._dtu_heartbeat)} bytes)")
+                    if not chunk:
+                        await asyncio.sleep(0.01)
+                self._log_debug("out", "dtu_disconnected",
+                                "DTU connection closed by platform; reconnecting")
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                logger.debug("Modbus DTU connection to %s:%d error: %s",
+                             self._dtu_host, self._dtu_port, e)
+                self._log_debug("out", "dtu_disconnected",
+                                f"DTU connection lost: {type(e).__name__}: {e}; "
+                                f"retrying in {self._dtu_reconnect_interval:.0f}s")
+            finally:
+                self._dtu_writer = None
+                if writer is not None:
+                    with contextlib.suppress(Exception):
+                        writer.close()
+            await asyncio.sleep(self._dtu_reconnect_interval)
 
     def _open_serial(self) -> None:
         """打开串口（真正占用 COM 口）。测试可覆写/patch 此方法注入假串口。"""
@@ -239,10 +383,13 @@ class ModbusRtuServer(ProtocolServer):
             self._status = ProtocolStatus.ERROR
             self.record_protocol_error(ProtocolErrorCategory.NETWORK, str(e))
 
-    def _extract_rtu_frame(self, buf: bytearray) -> tuple[int, bytes | None] | None:
+    def _extract_rtu_frame(self, buf: bytearray,
+                           record_crc_errors: bool = True) -> tuple[int, bytes | None] | None:
         """从缓冲中提取一个完整 RTU 帧：[addr][fc][data...][crc16 lo hi]。
 
         返回 (addr, PDU响应或None) 并消耗缓冲；帧不完整返回 None（保留缓冲）。
+        record_crc_errors=False 用于 DTU 透传流（平台注册 ACK 等非 Modbus
+        字节靠 CRC 逐字节重新同步，不污染协议错误统计）。
         """
         if len(buf) < 4:
             return None
@@ -270,7 +417,8 @@ class ModbusRtuServer(ProtocolServer):
         if crc16_modbus(frame[:-2]) != recv_crc:
             # CRC 不符：丢弃首字节（字节流错位恢复），等待重同步
             logger.debug("Modbus RTU frame CRC mismatch, resync (addr=%s fc=%s)", addr, fc)
-            self.record_protocol_error(ProtocolErrorCategory.FRAME_PARSE, "RTU CRC mismatch")
+            if record_crc_errors:
+                self.record_protocol_error(ProtocolErrorCategory.FRAME_PARSE, "RTU CRC mismatch")
             buf.pop(0)
             return None
         del buf[:expect]
@@ -690,6 +838,12 @@ class ModbusRtuServer(ProtocolServer):
                     ser.close()
                 except Exception as e:
                     logger.debug("Modbus RTU serial close error: %s", e)
+            # DTU 反向外呼：关闭到平台的 socket
+            dtu_writer = getattr(self, "_dtu_writer", None)
+            self._dtu_writer = None
+            if dtu_writer is not None:
+                with contextlib.suppress(Exception):
+                    dtu_writer.close()
             self._status = ProtocolStatus.STOPPED
             logger.info("Modbus RTU server stopped")
             self._log_debug("system", "server_stop", "Modbus RTU service stopped")
@@ -788,7 +942,7 @@ class ModbusRtuServer(ProtocolServer):
                 # FIXED(用户反馈): 暴露 TCP 桥接模式 —— 此前能力存在但 UI 无处配置，
                 # 只能通过 API 手工传 protocol_config（用户问"支持 modbus rtu over tcp 嘛"）
                 "mode": {"type": "string", "default": "serial",
-                         "description": "serial = 串口 RTU 从站；tcp_bridge = RTU over TCP 以太网桥接（数据与串口模式相同）"},
+                         "description": desc("modbus_rtu.mode")},
                 "tcp_bridge_port": {"type": "integer", "default": 5021,
                                     "description": "TCP bridge listen port (mode=tcp_bridge 时生效；客户端以 Modbus TCP/MBAP 帧连接)"},
                 "port": {"type": "string", "default": "/dev/ttyUSB0", "description": "Serial port path (Linux: /dev/ttyUSB0, Windows: COM1)"},
@@ -796,6 +950,23 @@ class ModbusRtuServer(ProtocolServer):
                 "parity": {"type": "string", "default": "N", "description": "Parity (N/E/O)"},
                 "stopbits": {"type": "integer", "default": 1, "description": "Stop bits"},
                 "bytesize": {"type": "integer", "default": 8, "description": "Data bits"},
+                # DTU 反向外呼（v1.19）：4G DTU 免公网 IP 直连仿真器
+                "server_host": {"type": "string", "default": "",
+                                "description": desc("modbus_rtu.dtu.server_host")},
+                "server_port": {"type": "integer", "default": 0,
+                                "description": desc("modbus_rtu.dtu.server_port")},
+                "registration_packet": {"type": "string", "default": "",
+                                        "description": desc("modbus_rtu.dtu.registration_packet")},
+                "registration_format": {"type": "string", "default": "hex",
+                                        "description": desc("modbus_rtu.dtu.registration_format")},
+                "heartbeat_packet": {"type": "string", "default": "",
+                                     "description": desc("modbus_rtu.dtu.heartbeat_packet")},
+                "heartbeat_format": {"type": "string", "default": "hex",
+                                     "description": desc("modbus_rtu.dtu.heartbeat_format")},
+                "heartbeat_interval": {"type": "number", "default": 30,
+                                       "description": desc("modbus_rtu.dtu.heartbeat_interval")},
+                "reconnect_interval": {"type": "number", "default": 5,
+                                       "description": desc("modbus_rtu.dtu.reconnect_interval")},
             },
         }
 
