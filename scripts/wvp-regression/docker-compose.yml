@@ -1,0 +1,96 @@
+name: wvp-regression
+# A5 联调回归栈：wvp-GB28181-pro v2.7.4(release jar) + ZLMediaKit + MySQL + Redis
+#
+# 网络布局（关键）：
+#   polaris-wvp 使用 network_mode: "service:polaris-media" 与 ZLM 共享网络命名空间，
+#   因此 wvp 内 127.0.0.1:80 = ZLM API、SDP 写 127.0.0.1:10003；
+#   宿主机 ProtoForge 收到 SDP 后直接发 RTP 到 127.0.0.1:10003（端口映射挂在 polaris-media 上）。
+#   所有对外端口都挂在 polaris-media 上。
+services:
+  mysql:
+    image: mysql:8
+    restart: unless-stopped
+    environment:
+      TZ: "Asia/Shanghai"
+      MYSQL_ROOT_PASSWORD: "12345678"
+      MYSQL_DATABASE: "wvp"
+    volumes:
+      - ./mysql-init/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql
+      - ./data/mysql:/var/lib/mysql
+    healthcheck:
+      # 首次初始化期间临时服务器不开放 TCP，只有初始化完成后的正式服务器才可通过 TCP+密码验证
+      test: ["CMD", "mysql", "-uroot", "-p12345678", "-h", "127.0.0.1", "-e", "SELECT 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    networks: [media-net]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks: [media-net]
+
+  polaris-media:
+    image: zlmediakit/zlmediakit:master
+    restart: unless-stopped
+    ports:
+      - "18978:18978"       # wvp 页面/接口（wvp 共享本网络命名空间）
+      - "18000:8000"        # ProtoForge 页面/接口（--profile with-sim 时，避开宿主机 8000）
+      - "8116:8116/tcp"     # SIP 信令
+      - "8116:8116/udp"
+      # 注：本机 10001 已被其他栈占用；GB28181 回归只需 RTP 10003 与 HTTP
+      - "10003:10003/tcp"   # ZLM RTP 单端口收流（SDP 127.0.0.1 直发）
+      - "10003:10003/udp"
+      - "19080:80"          # ZLM HTTP（浏览器看流/手动核对用）
+    volumes:
+      - ./media/config.ini:/conf/config.ini
+      - ./data/video:/opt/media/bin/www/record
+      - ./logs/media:/opt/media/log
+    command: ["MediaServer", "-c", "/conf/config.ini", "-l", "0"]
+    networks: [media-net]
+
+  polaris-wvp:
+    image: eclipse-temurin:21-jre-alpine
+    container_name: polaris-wvp
+    restart: unless-stopped
+    working_dir: /opt/wvp
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      polaris-media:
+        condition: service_started
+    network_mode: "service:polaris-media"   # 与 ZLM 共享 127.0.0.1
+    environment:
+      TZ: "Asia/Shanghai"
+      JAVA_OPTS: "-Xms256m -Xmx1024m"
+    entrypoint: ["sh", "-c", "until nc -z mysql 3306 2>/dev/null; do echo waiting-mysql; sleep 3; done; exec java $$JAVA_OPTS -jar wvp-pro.jar"]
+    volumes:
+      - ./wvp:/opt/wvp                      # wvp-pro.jar + static/（从 release zip 解出）
+      - ./wvp-config/application.yml:/opt/wvp/application.yml   # wvp 自动加载工作目录的 application.yml
+      - ./logs/wvp:/opt/wvp/logs
+
+  # 可选：全容器化模式（docker compose --profile with-sim up -d --build）
+  # 适用于 Linux 服务器（如 protoforge 云主机）：ProtoForge 与 wvp/ZLM 同网络命名空间，
+  # SIP 与 RTP 全部走 127.0.0.1，无需宿主机/容器地址转换。
+  protoforge:
+    profiles: ["with-sim"]
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: protoforge-dev:gb28181
+    container_name: polaris-protoforge
+    restart: unless-stopped
+    depends_on: [polaris-media]
+    network_mode: "service:polaris-media"
+    environment:
+      TZ: "Asia/Shanghai"
+      PROTOFORGE_ADMIN_PASSWORD: "admin"
+    volumes:
+      - ./data/protoforge:/app/data
+
+networks:
+  media-net:
+    driver: bridge

@@ -57,6 +57,14 @@ class GB28181Device:
         self._video_width = 352  # FIXED-P0: 视频流参数，可从模板配置覆盖
         self._video_height = 288
         self._video_fps = 25
+        # NVR 多通道：channels=[{device_id,name,status,video_width,...}]；空列表=单通道设备（自身即通道）
+        self.channels: list[dict[str, Any]] = []
+        self.channel_map: dict[str, dict[str, Any]] = {}
+        self.record_hours = 24
+        # 回放会话状态（INVITE 时记录，ACK/MANSRTSP 控制时使用）
+        self._invite_session = "Play"
+        self._invite_channel_id = ""
+        self._invite_video: tuple[int, int, int] = (352, 288, 25)
 
     def make_register_request(self) -> str:
         self.call_id = uuid.uuid4().hex[:16]
@@ -77,9 +85,80 @@ class GB28181Device:
             f"Content-Length: 0\r\n\r\n"
         )
 
+    def setup_channels(self, channels_config: list[dict[str, Any]] | None,
+                       channel_count: int | None, domain_code: str = "3402000000") -> None:
+        """解析通道配置：显式 channels 列表优先，否则按 channel_count 自动生成。
+
+        自动生成 ID 规则：{域码10位}{类型码132}{7位序号}；域码默认取 server_id 前 10 位。
+        """
+        self.channels = []
+        self.channel_map = {}
+        if channels_config:
+            for i, ch in enumerate(channels_config, start=1):
+                entry = {
+                    "device_id": str(ch.get("device_id") or f"{domain_code}132{i:07d}"),
+                    "name": str(ch.get("name") or f"Channel-{i}"),
+                    "status": str(ch.get("status") or "ON").upper(),
+                    "video_width": int(ch.get("video_width") or self._video_width),
+                    "video_height": int(ch.get("video_height") or self._video_height),
+                    "video_fps": int(ch.get("video_fps") or self._video_fps),
+                }
+                self.channels.append(entry)
+                self.channel_map[entry["device_id"]] = entry
+        elif channel_count and channel_count > 0:
+            generated = [
+                {"device_id": f"{domain_code}132{i:07d}", "name": f"Channel-{i}",
+                 "status": "ON", "video_width": self._video_width,
+                 "video_height": self._video_height, "video_fps": self._video_fps}
+                for i in range(1, channel_count + 1)
+            ]
+            self.channels = generated
+            self.channel_map = {c["device_id"]: c for c in generated}
+
+    def find_channel(self, channel_id: str) -> dict[str, Any] | None:
+        return self.channel_map.get(channel_id)
+
     def make_catalog_response(self, sn: str, device_name: str = "ProtoForge-Camera",
                                manufacturer: str = "ProtoForge", model: str = "PF-CAM-100",
-                               civil_code: str = "340200") -> str:
+                               civil_code: str = "340200",
+                               channels: list[dict[str, Any]] | None = None) -> str:
+        if channels:
+            # NVR 多通道模式：目录返回全部子通道，条目携带 ParentID 指向本设备
+            num = len(channels)
+            items = []
+            for ch in channels:
+                items.append(
+                    f'<Item>\r\n'
+                    f'<DeviceID>{ch["device_id"]}</DeviceID>\r\n'
+                    f'<Name>{ch.get("name", "Channel")}</Name>\r\n'
+                    f'<Manufacturer>{manufacturer}</Manufacturer>\r\n'
+                    f'<Model>{model}</Model>\r\n'
+                    f'<Owner>Owner</Owner>\r\n'
+                    f'<CivilCode>{civil_code}</CivilCode>\r\n'
+                    f'<Block>Block</Block>\r\n'
+                    f'<Address>Address</Address>\r\n'
+                    f'<Parental>1</Parental>\r\n'
+                    f'<ParentID>{self.device_id}</ParentID>\r\n'
+                    f'<SafetyWay>0</SafetyWay>\r\n'
+                    f'<RegisterWay>1</RegisterWay>\r\n'
+                    f'<Secrecy>0</Secrecy>\r\n'
+                    f'<Status>{ch.get("status", "ON")}</Status>\r\n'
+                    f'<Longitude>0.0</Longitude>\r\n'
+                    f'<Latitude>0.0</Latitude>\r\n'
+                    f'</Item>'
+                )
+            xml_body = (
+                f'<?xml version="1.0" encoding="GB2312"?>\r\n'
+                f'<Response>\r\n'
+                f'<CmdType>Catalog</CmdType>\r\n'
+                f'<SN>{sn}</SN>\r\n'
+                f'<DeviceID>{self.device_id}</DeviceID>\r\n'
+                f'<SumNum>{num}</SumNum>\r\n'
+                f'<DeviceList Num="{num}">\r\n' + "\r\n".join(items) + '\r\n</DeviceList>\r\n'
+                f'</Response>'
+            )
+            return xml_body
+        # 单通道模式：保持历史行为（目录返回设备自身）
         xml_body = (
             f'<?xml version="1.0" encoding="GB2312"?>\r\n'
             f'<Response>\r\n'
@@ -122,19 +201,59 @@ class GB28181Device:
         )
         return xml_body
 
+    def make_record_info_response(self, sn: str, channel_id: str,
+                                   channel_name: str = "Channel",
+                                   start: str = "", end: str = "") -> str:
+        """生成 RecordInfo 响应：在查询时间范围内返回一段录像（模拟）。
+
+        时间格式遵循 GB/T 28181：YYYY-MM-DDTHH:MM:SS。
+        """
+        start = start or f"{time.strftime('%Y-%m-%d')}T00:00:00"
+        end = end or time.strftime("%Y-%m-%dT%H:%M:%S")
+        xml_body = (
+            f'<?xml version="1.0" encoding="GB2312"?>\r\n'
+            f'<Response>\r\n'
+            f'<CmdType>RecordInfo</CmdType>\r\n'
+            f'<SN>{sn}</SN>\r\n'
+            f'<DeviceID>{channel_id}</DeviceID>\r\n'
+            f'<Name>{channel_name}</Name>\r\n'
+            f'<SumNum>1</SumNum>\r\n'
+            f'<RecordList Num="1">\r\n'
+            f'<Item>\r\n'
+            f'<DeviceID>{channel_id}</DeviceID>\r\n'
+            f'<Name>{channel_name}</Name>\r\n'
+            f'<FilePath>{channel_id}/{start}.mp4</FilePath>\r\n'
+            f'<Address>ProtoForge</Address>\r\n'
+            f'<StartTime>{start}</StartTime>\r\n'
+            f'<EndTime>{end}</EndTime>\r\n'
+            f'<Secrecy>0</Secrecy>\r\n'
+            f'<Type>time</Type>\r\n'
+            f'</Item>\r\n'
+            f'</RecordList>\r\n'
+            f'</Response>'
+        )
+        return xml_body
+
     def make_sdp_answer(self, media_ip: str, media_port: int, ssrc: str,
                         stream_type: str = "Play",
                         srtp_enabled: bool = False,
                         srtp_crypto_suite: str = "AES_CM_128_HMAC_SHA1_80",
-                        srtp_key_salt: str = "") -> str:
+                        srtp_key_salt: str = "",
+                        session: str = "",
+                        time_range: tuple[int, int] | None = None) -> str:
         ssrc_full = ssrc if len(ssrc) == 10 else f"0{ssrc}"
         proto = "RTP/SAVP" if srtp_enabled else "RTP/AVP"
+        # 回放时 SDP 携带真实时间范围（t=），实时点播保持 t=0 0
+        if session == "Playback" and time_range:
+            t_line = f"t={time_range[0]} {time_range[1]}\r\n"
+        else:
+            t_line = "t=0 0\r\n"
         sdp = (
             f"v=0\r\n"
             f"o=- 0 0 IN IP4 {media_ip}\r\n"
-            f"s={stream_type}\r\n"
+            f"s={session or stream_type}\r\n"
             f"c=IN IP4 {media_ip}\r\n"
-            f"t=0 0\r\n"
+            f"{t_line}"
             f"m=video {media_port} {proto} 96 97 98\r\n"
         )
         if srtp_enabled and srtp_key_salt:
@@ -389,6 +508,11 @@ class GB28181Server(ProtocolServer):
         gb_device._video_width = proto_config.get("video_width", 352)  # FIXED-P0: 从模板配置读取视频流参数
         gb_device._video_height = proto_config.get("video_height", 288)
         gb_device._video_fps = proto_config.get("video_fps", 25)
+        # NVR 多通道：显式 channels 列表优先，否则按 channel_count 自动生成（ID: 域码+132+7位序号）
+        domain_code = proto_config.get("domain_code") or (str(gb_device_id)[:10] or "3402000000")
+        gb_device.setup_channels(proto_config.get("channels"), proto_config.get("channel_count"),
+                                 domain_code=str(domain_code))
+        gb_device.record_hours = int(proto_config.get("record_hours", 24))
         async with self._gb_devices_lock:  # FIXED-P0: 保护_gb_devices并发写入
             self._gb_devices[device_config.id] = gb_device
 
@@ -401,10 +525,28 @@ class GB28181Server(ProtocolServer):
         self._log_debug("system", "device_created",
                         f"Device created: {device_config.name} (GB ID={gb_device_id})",
                         device_id=device_config.id,
-                        detail={"gb_id": gb_device_id, "server": f"{sip_server_addr}:{sip_server_port}"})
-        logger.info("GB28181 device created: %s (gb_id=%s, server=%s:%d)",
-                     device_config.id, gb_device_id, sip_server_addr, sip_server_port)
+                        detail={"gb_id": gb_device_id, "server": f"{sip_server_addr}:{sip_server_port}",
+                                "channels": len(gb_device.channels) if gb_device.channels else 1})
+        logger.info("GB28181 device created: %s (gb_id=%s, server=%s:%d, channels=%d)",
+                     device_config.id, gb_device_id, sip_server_addr, sip_server_port,
+                     len(gb_device.channels) if gb_device.channels else 1)
         return device_config.id
+
+    async def set_channel_status(self, device_id: str, channel_id: str, status: str) -> bool:
+        """运行时切换 NVR 子通道在线状态（ON/OFF，Catalog 下次查询生效）。"""
+        async with self._gb_devices_lock:
+            gb = self._gb_devices.get(device_id)
+        if not gb:
+            return False
+        ch = gb.find_channel(channel_id)
+        if not ch:
+            return False
+        ch["status"] = str(status).upper()
+        self._log_debug("system", "channel_status_changed",
+                        f"Channel {channel_id} status -> {ch['status']}",
+                        device_id=device_id,
+                        detail={"channel": channel_id, "status": ch["status"]})
+        return True
 
     async def remove_device(self, device_id: str) -> None:
         async with self._gb_devices_lock:  # FIXED-P0: 保护_gb_devices并发读写
@@ -461,6 +603,9 @@ class GB28181Server(ProtocolServer):
                 "video_width": {"type": "integer", "default": 352, "description": desc("video_width", "Video width (pixels)")},  # FIXED-P0
                 "video_height": {"type": "integer", "default": 288, "description": desc("video_height", "Video height (pixels)")},  # FIXED-P0
                 "video_fps": {"type": "integer", "default": 25, "description": desc("video_fps", "Video frame rate (fps)")},  # FIXED-P0
+                "channels": {"type": "array", "description": desc("gb28181_channels", "NVR sub-channel list [{device_id,name,status,video_width,video_height,video_fps}], overrides channel_count")},
+                "channel_count": {"type": "integer", "default": 0, "description": desc("gb28181_channel_count", "Auto-generate N channels (ID = domain + 132 + 7-digit seq)")},
+                "record_hours": {"type": "integer", "default": 24, "description": desc("gb28181_record_hours", "Recorded hours reported in RecordInfo queries")},
             },
         }
 
@@ -525,11 +670,24 @@ class GB28181Server(ProtocolServer):
             logger.debug("Keepalive send failed for %s: %s", gb_device.device_id, e)
 
     def _parse_sdp(self, sdp: str) -> dict[str, Any]:
-        result = {"media_ip": "", "media_port": 0, "media_type": ""}
+        result = {"media_ip": "", "media_port": 0, "media_type": "",
+                  "session": "Play", "time_start": 0, "time_end": 0, "owner": ""}
         lines = sdp.strip().split("\r\n")
         conn_addr = ""
         for line in lines:
-            if line.startswith("c=IN IP4 "):
+            if line.startswith("s="):
+                result["session"] = line[2:].strip() or "Play"
+            elif line.startswith("u="):
+                result["owner"] = line[2:].strip()
+            elif line.startswith("t="):
+                parts = line[2:].strip().split()
+                if len(parts) >= 2:
+                    try:
+                        result["time_start"] = int(float(parts[0]))
+                        result["time_end"] = int(float(parts[1]))
+                    except ValueError as e:
+                        logger.debug("GB28181 SDP t= parse error: %s", e)
+            elif line.startswith("c=IN IP4 "):
                 conn_addr = line[9:].strip().split("/")[0]
             elif line.startswith("m=video "):
                 parts = line.split()
@@ -588,6 +746,11 @@ class GB28181Server(ProtocolServer):
         body_start = message.find("\r\n\r\n")
         if body_start == -1:
             return
+        headers = message[:body_start]
+        # GB/T 28181 回放控制走 MANSRTSP（Content-Type: Application/MANSRTSP）
+        if "mansrtsp" in headers.lower():
+            self._handle_playback_control(message, headers, addr)
+            return
         body = message[body_start + 4:]
         try:
             root = ET.fromstring(body)
@@ -613,11 +776,26 @@ class GB28181Server(ProtocolServer):
                             detail={"cmd": cmd_type, "sn": sn, "gb_id": device_id})
 
             if cmd_type == "Catalog":
-                response_body = gb_device.make_catalog_response(sn)  # 使用默认参数
+                # NVR 多通道设备返回全部子通道；单通道设备保持历史行为
+                response_body = gb_device.make_catalog_response(sn, channels=gb_device.channels or None)
                 self._send_response(message, response_body, addr)
                 self._log_debug("out", "sip_catalog_response",
                                 msg("gb28181", "catalog_response_sent"),
-                                device_id=pf_id)
+                                device_id=pf_id,
+                                detail={"channels": len(gb_device.channels) if gb_device.channels else 1})
+            elif cmd_type == "RecordInfo":
+                # 录像检索：按查询的通道 ID + 时间范围返回一段模拟录像
+                channel_id = device_id or gb_device.device_id
+                channel = gb_device.find_channel(channel_id) or {"name": "Channel"}
+                start = (root.findtext("StartTime", "") or "").replace(" ", "T")
+                end = (root.findtext("EndTime", "") or "").replace(" ", "T")
+                response_body = gb_device.make_record_info_response(
+                    sn, channel_id, channel.get("name", "Channel"), start, end)
+                self._send_response(message, response_body, addr)
+                self._log_debug("out", "sip_recordinfo_response",
+                                f"RecordInfo response sent (channel={channel_id}, {start} ~ {end})",
+                                device_id=pf_id,
+                                detail={"channel": channel_id, "start": start, "end": end})
             elif cmd_type == "Keepalive":
                 response_body = gb_device.make_heartbeat_response(sn)
                 self._send_response(message, response_body, addr)
@@ -646,6 +824,92 @@ class GB28181Server(ProtocolServer):
                                 device_id=pf_id)
         except ET.ParseError:
             self._log_debug("in", "sip_xml_error", msg("gb28181", "xml_parse_failed"))
+
+    def _resolve_target(self, target_id: str) -> tuple["GB28181Device | None", dict[str, Any] | None]:
+        """按 INVITE To 头的 ID 解析目标：先精确匹配设备自身，再查 NVR 子通道。"""
+        for _did, dev in dict(self._gb_devices).items():
+            if dev.device_id == target_id:
+                return dev, None
+        for _did, dev in dict(self._gb_devices).items():
+            ch = dev.find_channel(target_id)
+            if ch:
+                return dev, ch
+        return None, None
+
+    @staticmethod
+    def parse_mansrtsp_command(body: str) -> dict[str, Any]:
+        """解析 MANSRTSP 回放控制体：返回 {command, scale, range}。
+
+        首行形如 ``PAUSE MANSRTSP/1.0``；SCALE/Range 在后续行（如 ``Scale: 4.0``、
+        ``Range: npt=100.0-``）。
+        """
+        lines = [ln.strip() for ln in body.split("\r\n") if ln.strip()]
+        command = lines[0].split()[0].upper() if lines else ""
+        scale: float | None = None
+        rng = ""
+        for ln in lines[1:]:
+            up = ln.upper()
+            if up.startswith("SCALE"):
+                try:
+                    scale = float(ln.split()[-1])
+                except (ValueError, IndexError):
+                    scale = None
+            elif up.startswith("RANGE"):
+                rng = ln
+        return {"command": command, "scale": scale, "range": rng}
+
+    def _handle_playback_control(self, message: str, headers: str, addr: tuple) -> None:
+        """处理回放控制（MANSRTSP）：PAUSE / RESUME / PLAY / SCALE。"""
+        body_start = message.find("\r\n\r\n")
+        body = message[body_start + 4:] if body_start != -1 else ""
+        info = self.parse_mansrtsp_command(body)
+        command = info["command"]
+
+        call_id = ""
+        for line in headers.split("\r\n"):
+            if line.startswith("Call-ID:"):
+                call_id = line.split(":", 1)[1].strip()
+                break
+
+        # 回放控制信令在点播对话框内：用 Call-ID 找到当前回放流
+        target = None
+        for gb_device in dict(self._gb_devices).values():
+            if gb_device._invite_call_id and call_id == gb_device._invite_call_id:
+                target = gb_device
+                break
+        if not target or not target.rtp_streamer:
+            self._log_debug("in", "mansrtsp_no_stream",
+                            f"MANSRTSP {command or '(empty)'} but no active playback stream",
+                            detail={"call_id": call_id[:24]})
+            return
+
+        streamer = target.rtp_streamer
+        pf_id = target._protoforge_device_id
+        if command == "PAUSE":
+            streamer.pause()
+        elif command in ("RESUME", "PLAY"):
+            streamer.resume()
+            if info["range"]:
+                # 拖动（Range npt=...）：模拟器仅记录，不重建时间轴
+                self._log_debug("in", "mansrtsp_range",
+                                f"Playback seek requested: {info['range'][:80]}",
+                                device_id=pf_id)
+        elif command == "SCALE":
+            if info["scale"]:
+                streamer.set_scale(info["scale"])
+        else:
+            self._log_debug("in", "mansrtsp_unknown", f"Unknown MANSRTSP command: {command}",
+                            device_id=pf_id)
+            return
+
+        response = (
+            f"SIP/2.0 200 OK\r\n{headers}\r\nContent-Length: 0\r\n\r\n"
+        )
+        if self._transport:
+            self._transport.sendto(response.encode("utf-8"), addr)
+        self._log_debug("out", "mansrtsp_ok", f"MANSRTSP {command} acknowledged",
+                        device_id=pf_id,
+                        detail={"command": command, "scale": info["scale"]})
 
     def _handle_200_ok(self, message: str, addr: tuple) -> None:
         call_id = ""
@@ -737,31 +1001,43 @@ class GB28181Server(ProtocolServer):
             trying = f"SIP/2.0 100 Trying\r\n{via}\r\n{from_header}\r\n{to_header}\r\n{call_id}\r\n{cseq}\r\nContent-Length: 0\r\n\r\n"
             self._transport.sendto(trying.encode("utf-8"), addr)
 
-        gb_device = None
-        # FIXED-P0: 使用快照迭代，避免与 remove_device 并发修改字典时 RuntimeError
-        for _did, dev in dict(self._gb_devices).items():
-            if dev.device_id == device_id:
-                gb_device = dev
-                break
+        gb_device, channel = self._resolve_target(device_id)
         if not gb_device:
             self._log_debug("in", "sip_invite_no_device",
-                            f"INVITE but no matching device: {device_id}")
+                            f"INVITE but no matching device/channel: {device_id}")
             return
 
         pf_id = gb_device._protoforge_device_id
 
         body_start = message.find("\r\n\r\n")
-        sdp_info = {"media_ip": addr[0], "media_port": 0}
+        sdp_info = {"media_ip": addr[0], "media_port": 0,
+                    "session": "Play", "time_start": 0, "time_end": 0}
         if body_start != -1:
             sdp = message[body_start + 4:]
             sdp_info = self._parse_sdp(sdp)
             if not sdp_info["media_ip"]:
                 sdp_info["media_ip"] = addr[0]
 
+        # 回放 INVITE：s=Playback + t=起止时间（epoch 秒）
+        session = sdp_info.get("session", "Play") or "Play"
+        time_range: tuple[int, int] | None = None
+        if session.lower() == "playback" and sdp_info.get("time_start"):
+            time_range = (sdp_info["time_start"], sdp_info["time_end"])
+
+        # 通道级媒体参数覆盖（NVR 模式下按通道取，否则用设备默认值）
+        if channel:
+            video_w = int(channel.get("video_width") or gb_device._video_width)
+            video_h = int(channel.get("video_height") or gb_device._video_height)
+            video_fps = int(channel.get("video_fps") or gb_device._video_fps)
+        else:
+            video_w, video_h, video_fps = gb_device._video_width, gb_device._video_height, gb_device._video_fps
+
         self._log_debug("in", "sip_invite",
-                        f"INVITE (video request) received from {addr[0]}:{addr[1]}",
+                        f"INVITE ({session}, target={device_id}) received from {addr[0]}:{addr[1]}",
                         device_id=pf_id,
-                        detail={"gb_id": device_id,
+                        detail={"gb_id": gb_device.device_id,
+                                "channel": device_id,
+                                "session": session,
                                 "media_addr": f"{sdp_info['media_ip']}:{sdp_info['media_port']}"})
 
         media_ip = self._host if self._host != "0.0.0.0" else "127.0.0.1"
@@ -797,6 +1073,8 @@ class GB28181Server(ProtocolServer):
             srtp_enabled=getattr(self, '_srtp_enabled', False),
             srtp_crypto_suite=getattr(self, '_srtp_crypto_suite', 'AES_CM_128_HMAC_SHA1_80'),
             srtp_key_salt=srtp_key_salt_b64,
+            session=session,
+            time_range=time_range,
         )
         sdp_bytes = sdp_body.encode("utf-8")
 
@@ -818,6 +1096,9 @@ class GB28181Server(ProtocolServer):
         gb_device._invite_media_ip = sdp_info["media_ip"]
         gb_device._invite_media_port = sdp_info["media_port"]
         gb_device._local_media_port = media_port  # FIXED-P0: 记录本地端口用于BYE时释放
+        gb_device._invite_session = session
+        gb_device._invite_channel_id = device_id
+        gb_device._invite_video = (video_w, video_h, video_fps)
         if srtp_context:
             gb_device._srtp_context = srtp_context  # type: ignore[attr-defined]
 
@@ -857,15 +1138,17 @@ class GB28181Server(ProtocolServer):
                         except (ValueError, IndexError):
                             ssrc = 0
                         ssrc = ssrc % 0x3FFFFFFF
+                        w, h, fps = getattr(gb_device, "_invite_video",
+                                            (gb_device._video_width, gb_device._video_height, gb_device._video_fps))
                         streamer = RtpStreamer(
                             dest_ip=dest_ip,
                             dest_port=dest_port,
                             ssrc=ssrc,
-                            width=gb_device._video_width,
-                            height=gb_device._video_height,
-                            fps=gb_device._video_fps,
+                            width=w,
+                            height=h,
+                            fps=fps,
                             srtp_context=getattr(gb_device, '_srtp_context', None),
-                            gop_size=gb_device._video_fps,  # FIXED-P1: GOP间隔=1秒帧数
+                            gop_size=fps,  # FIXED-P1: GOP间隔=1秒帧数
                         )
                         streamer.set_debug_callback(
                             lambda direction, msg_type, summary, detail=None, did=pf_id:
@@ -881,8 +1164,15 @@ class GB28181Server(ProtocolServer):
                                         device_id=pf_id,
                                         detail={"dest": f"{dest_ip}:{dest_port}",
                                                 "ssrc": ssrc,
-                                                "resolution": "352x288",
-                                                "fps": 25})
+                                                "resolution": f"{w}x{h}",
+                                                "fps": fps,
+                                                "session": getattr(gb_device, "_invite_session", "Play")})
+                        if getattr(gb_device, "_invite_session", "Play").lower() == "playback":
+                            # 回放为模拟流：时间范围已在 INVITE/SDP 应答中回带
+                            self._log_debug("out", "rtp_playback_start",
+                                            f"Playback stream simulated (channel={gb_device._invite_channel_id})",
+                                            device_id=pf_id,
+                                            detail={"channel": gb_device._invite_channel_id})
                     except Exception as e:
                         logger.debug("_handle_ack: ignored exception: %s", e)
                         self._log_debug("out", "rtp_stream_error",

@@ -381,6 +381,8 @@ class RtpStreamer:
         self._rtp_timestamp = 0
         self._transport: asyncio.DatagramTransport | None = None
         self._running = False
+        self._paused = False
+        self._scale = 1.0
         self._task: asyncio.Task[None] | None = None
         self._h264_iframe = generate_h264_iframe(width, height)
         self._h264_pframe = generate_h264_pframe(width, height)  # FIXED-P1: 预生成P帧
@@ -446,11 +448,38 @@ class RtpStreamer:
                   f"RTP视频流停止 (共推送{self._frame_count}帧)",
                   {"total_frames": self._frame_count})
 
+    def pause(self) -> None:
+        """暂停发流（MANSRTSP PAUSE）。RTP 序列/时间戳保持，恢复后继续。"""
+        self._paused = True
+        self._log("out", "rtp_pause", f"RTP stream paused (frame_count={self._frame_count})",
+                  {"frames": self._frame_count})
+
+    def resume(self) -> None:
+        """恢复发流（MANSRTSP RESUME/PLAY）。"""
+        self._paused = False
+        self._log("out", "rtp_resume", f"RTP stream resumed (frame_count={self._frame_count})",
+                  {"frames": self._frame_count})
+
+    def set_scale(self, scale: float) -> None:
+        """回放倍速（MANSRTSP SCALE，限制在 0.0625x~16x）。"""
+        if scale <= 0:
+            return
+        self._scale = max(0.0625, min(16.0, scale))
+        self._log("out", "rtp_scale", f"RTP playback scale -> {self._scale}x",
+                  {"scale": self._scale})
+
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
     async def _stream_loop(self) -> None:
-        frame_interval = 1.0 / self._fps
         timestamp_increment = 90000 // self._fps
         try:
             while self._running:
+                if self._paused:  # MANSRTSP PAUSE：挂起发流，帧计数/时间戳不推进
+                    await asyncio.sleep(0.05)
+                    continue
+                frame_interval = 1.0 / (self._fps * self._scale)  # 循环内计算，支持 SCALE 倍速
                 pts = self._frame_count / self._fps
                 is_key_frame = (self._frame_count % self._gop_size == 0)  # FIXED-P1: 按GOP间隔发送I帧
                 h264_data = self._h264_iframe if is_key_frame else self._h264_pframe

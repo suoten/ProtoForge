@@ -208,3 +208,10 @@ xiaopai-discuss/
 
 # 运营交付物（内部，不入库）
 deliverables/
+
+# wvp 联调回归本地产物（scripts/wvp-regression，源文件已入库、大件不入库）
+scripts/wvp-regression/dist/
+scripts/wvp-regression/wvp/
+scripts/wvp-regression/data/
+scripts/wvp-regression/logs/
+scripts/wvp-regression/__pycache__/

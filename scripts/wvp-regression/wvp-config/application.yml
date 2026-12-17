@@ -1,0 +1,61 @@
+# wvp v2.7.4 联调回归配置 —— 基于官方 release application.yml 修改
+# 与 docker-compose.yml 联动：mysql/redis 走服务名；ZLM 走共享网络命名空间的 127.0.0.1
+spring:
+  mvc:
+    async:
+      request-timeout: 20000
+  thymeleaf:
+    cache: false
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 100MB
+  cache:
+    type: redis
+  data:
+    redis:
+      host: redis
+      port: 6379
+      database: 7
+      password:
+      timeout: 10000
+  datasource:
+    type: com.zaxxer.hikari.HikariDataSource
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://mysql:3306/wvp?useUnicode=true&characterEncoding=UTF8&rewriteBatchedStatements=true&serverTimezone=PRC&useSSL=false&allowMultiQueries=true&allowPublicKeyRetrieval=true
+    username: root
+    password: 12345678
+
+server:
+  port: 18978
+  ssl:
+    enabled: false
+
+# GB28181 平台侧（与 ProtoForge 设备配置对齐）
+sip:
+  ip: 0.0.0.0
+  port: 8116
+  domain: 3402000000
+  id: 34020000002000000001
+  password: wvp_sip_password
+  alarm: false
+
+# ZLM 默认节点：共享网络命名空间，wvp 内 127.0.0.1 即 ZLM
+media:
+  id: polaris
+  ip: 127.0.0.1
+  http-port: 80
+  secret: regression-local-test-secret
+  rtp:
+    # 单端口模式：ssrc 区分每路流（ZLM [rtp_proxy] port=10003）
+    enable: false
+    port-range: 30000,30500
+    send-port-range: 40001,40500
+
+user-settings:
+  play-timeout: 180000
+  auto-apply-play: true
+  record-push-live: true
+  record-sip: true
+  stream-on-demand: true
+  disable-date-header: false
