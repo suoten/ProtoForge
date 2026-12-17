@@ -291,6 +291,13 @@ def _validate_setting(key: str, value: Any) -> str | None:
         valid_levels = {"debug", "info", "warning", "error", "critical"}
         if str(value).lower() not in valid_levels:
             return f"Log level must be one of {', '.join(valid_levels)}, got: {value}"  # FIXED: hardcoded Chinese
+    if key == "tick_interval":
+        try:
+            v = float(value)
+        except (TypeError, ValueError):
+            return f"tick_interval must be a number, got: {value}"  # FIXED: hardcoded Chinese
+        if v <= 0 or v > 60:
+            return "tick_interval must be > 0 and <= 60 seconds (0.05~0.5 for high-frequency data)"  # FIXED: hardcoded Chinese
     if key == "host" and value and (not isinstance(value, str) or not value.strip()):
         return "Host address cannot be empty"  # FIXED: hardcoded Chinese
     return None
@@ -320,7 +327,7 @@ class ConfigValidationError(Exception):
 # 不再从函数源码反解）。新增可运行时更新的设置项时在此登记。
 UPDATABLE_SETTINGS_KEYS = frozenset({
     "host", "port", "db_path", "demo_mode",
-    "log_level", "cors_origins",
+    "log_level", "cors_origins", "tick_interval",
     "influxdb_url", "influxdb_token", "influxdb_org", "influxdb_bucket",
     "edgelite_url", "edgelite_username", "edgelite_password",
     "protoforge_public_host",
@@ -417,6 +424,7 @@ def get_all_settings_dict() -> dict[str, Any]:
         "db_path": s.db_path,
         "demo_mode": s.demo_mode,
         "log_level": s.log_level,
+        "tick_interval": s.tick_interval,
         "cors_origins": s.cors_origins,
         "influxdb_url": s.influxdb_url,
         "influxdb_token": "***" if s.influxdb_token else "",

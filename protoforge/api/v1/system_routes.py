@@ -117,6 +117,19 @@ async def update_settings(updates: dict[str, Any], _user: dict[str, Any] = Depen
         from protoforge.config import update_settings as _update_settings
         changed = _update_settings(filtered)
 
+        # tick_interval 热更新：立即重建引擎 tick 循环（高频数据生成场景无需重启）
+        if "tick_interval" in filtered:
+            try:
+                from protoforge.api.v1._helpers import _get_engine
+                engine = _get_engine()
+                await engine.set_tick_interval(filtered["tick_interval"])
+            except HTTPException:
+                raise
+            except ValueError as e:
+                raise HTTPException(status_code=422, detail=str(e)) from e
+            except Exception as e:
+                logger.warning("Failed to hot-reload tick interval: %s", e)
+
         # 热更新 IntegrationManager：当 EdgeLite 连接配置变更时，自动重新配置并重连
         edgelite_keys = {"edgelite_url", "edgelite_username", "edgelite_password"}
         if edgelite_keys & set(filtered.keys()):

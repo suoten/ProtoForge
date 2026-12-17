@@ -96,11 +96,16 @@ async def start_all_protocols(request: Request, _user: dict[str, Any] = Depends(
             log_bus.emit(name, "system", "", "protocol_start", f"Protocol {name} started on port {actual_port}", config)
             entry: dict[str, Any] = {"ok": True, "name": name}
             if port_changed:
+                req_port = config_original_port if config_original_port is not None else original_port
+                if req_port == 0:
+                    _msg = f"Port auto-assigned by OS: {actual_port} (port=0 requested)"
+                else:
+                    _msg = f"Port {req_port} is in use, automatically switched to {actual_port}"
                 entry["port_warning"] = {
                     "protocol": name,
-                    "original_port": config_original_port or original_port,
+                    "original_port": req_port,
                     "actual_port": actual_port,
-                    "message": f"Port {config_original_port or original_port} is in use, automatically switched to {actual_port}",
+                    "message": _msg,
                 }
             return entry
         except Exception as e:
@@ -189,10 +194,14 @@ async def start_protocol(protocol_name: str, request: Request, config: dict[str,
         result = {"status": "ok"}
 
         if port_changed:
+            req_port = config_original_port if config_original_port is not None else original_port
             result["port_changed"] = True
-            result["original_port"] = config_original_port or original_port
+            result["original_port"] = req_port
             result["actual_port"] = actual_port
-            result["message"] = f"Port {config_original_port or original_port} is in use, automatically switched to {actual_port}"
+            if req_port == 0:
+                result["message"] = f"Port auto-assigned by OS: {actual_port} (port=0 requested)"
+            else:
+                result["message"] = f"Port {req_port} is in use, automatically switched to {actual_port}"
 
         return result
 

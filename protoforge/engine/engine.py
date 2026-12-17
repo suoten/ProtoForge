@@ -454,44 +454,60 @@ class SimulationEngine:
 
         # 引擎层端口检测：启动前检查端口是否被占用
         if "port" in config and isinstance(config["port"], int):
-            if config["port"] < 1 or config["port"] > 65535:
-                raise ValueError(f"Invalid port {config['port']}, must be between 1 and 65535")
             host = config.get("host", "0.0.0.0")
             # FIXED-P0: GB28181/BACnet 使用 UDP，需要用 SOCK_DGRAM 检测端口
             port_protocol = "udp" if protocol_name in ("gb28181", "bacnet") else "tcp"
-            # FIXED(v1.4.1): 特权端口预检 —— Linux/Docker 下绑定 <1024 端口需要 root 或
-            # CAP_NET_BIND_SERVICE（如 S7 默认端口 102）。此前 PermissionError 被 _is_port_in_use
-            # 误判为"端口被占用"，自动换端口又连续撞上 103..1023 的权限墙，最终报
-            # "No free port found"（API 503），用户无法理解。这里用测试 socket 提前探测，
-            # 区分"权限不足"与"真被占用"，给出可操作提示。
-            if host and not _is_serial_path(host) and config["port"] < 1024:
+            # port=0（CI 并行测试场景）：由操作系统分配空闲端口，启动后从 config 读实际端口
+            if config["port"] == 0:
+                if _is_serial_path(host):
+                    raise ValueError("port=0 (auto-assign) is not supported for serial devices")
                 af = socket.AF_INET6 if ":" in str(host) else socket.AF_INET
                 sock_type = socket.SOCK_DGRAM if port_protocol == "udp" else socket.SOCK_STREAM
-                try:
-                    with socket.socket(af, sock_type) as probe:
-                        probe.bind((str(host) or "0.0.0.0", config["port"]))
-                except PermissionError as perm_err:
-                    raise RuntimeError(
-                        f"Port {config['port']} is a privileged port (<1024) and binding it was denied. "
-                        f"On Linux/Docker it requires root or CAP_NET_BIND_SERVICE; on Windows it may be "
-                        f"a system-reserved port range. Fixes: run the Docker container with "
-                        f"--cap-add NET_BIND_SERVICE, or change the protocol port to >= 1024 (e.g. 1102) "
-                        f"in advanced config and point clients to the new port. "
-                        f"(特权端口（<1024）绑定被拒绝：Linux/Docker 需 root 或 --cap-add NET_BIND_SERVICE；"
-                        f"也可在高级配置中把端口改为 1024 以上，客户端同步修改)"
-                    ) from perm_err
-                except OSError:
-                    pass  # 其他绑定错误（如端口真的被占用）交由下方占用检测处理
-            if host and not _is_serial_path(host) and _is_port_in_use(config["port"], host, port_protocol):
-                original_port = config["port"]
-                new_port = _find_free_port(original_port + 1, host, protocol=port_protocol)
-                logger.warning(
-                    "Port %d is in use for %s, auto-switching to %d",
-                    original_port, protocol_name, new_port,
-                )
-                config["port"] = new_port
+                with socket.socket(af, sock_type) as probe:
+                    probe.bind((str(host) or "0.0.0.0", 0))
+                    config["port"] = probe.getsockname()[1]
                 config["_port_changed"] = True
-                config["_original_port"] = original_port
+                config["_original_port"] = 0
+                logger.info(
+                    "Port 0 requested for %s: OS auto-assigned %d",
+                    protocol_name, config["port"],
+                )
+            elif config["port"] < 1 or config["port"] > 65535:
+                raise ValueError(f"Invalid port {config['port']}, must be 0 (auto-assign) or between 1 and 65535")
+            else:
+                # FIXED(v1.4.1): 特权端口预检 —— Linux/Docker 下绑定 <1024 端口需要 root 或
+                # CAP_NET_BIND_SERVICE（如 S7 默认端口 102）。此前 PermissionError 被 _is_port_in_use
+                # 误判为"端口被占用"，自动换端口又连续撞上 103..1023 的权限墙，最终报
+                # "No free port found"（API 503），用户无法理解。这里用测试 socket 提前探测，
+                # 区分"权限不足"与"真被占用"，给出可操作提示。
+                if host and not _is_serial_path(host) and config["port"] < 1024:
+                    af = socket.AF_INET6 if ":" in str(host) else socket.AF_INET
+                    sock_type = socket.SOCK_DGRAM if port_protocol == "udp" else socket.SOCK_STREAM
+                    try:
+                        with socket.socket(af, sock_type) as probe:
+                            probe.bind((str(host) or "0.0.0.0", config["port"]))
+                    except PermissionError as perm_err:
+                        raise RuntimeError(
+                            f"Port {config['port']} is a privileged port (<1024) and binding it was denied. "
+                            f"On Linux/Docker it requires root or CAP_NET_BIND_SERVICE; on Windows it may be "
+                            f"a system-reserved port range. Fixes: run the Docker container with "
+                            f"--cap-add NET_BIND_SERVICE, or change the protocol port to >= 1024 (e.g. 1102) "
+                            f"in advanced config and point clients to the new port. "
+                            f"(特权端口（<1024）绑定被拒绝：Linux/Docker 需 root 或 --cap-add NET_BIND_SERVICE；"
+                            f"也可在高级配置中把端口改为 1024 以上，客户端同步修改)"
+                        ) from perm_err
+                    except OSError:
+                        pass  # 其他绑定错误（如端口真的被占用）交由下方占用检测处理
+                if host and not _is_serial_path(host) and _is_port_in_use(config["port"], host, port_protocol):
+                    original_port = config["port"]
+                    new_port = _find_free_port(original_port + 1, host, protocol=port_protocol)
+                    logger.warning(
+                        "Port %d is in use for %s, auto-switching to %d",
+                        original_port, protocol_name, new_port,
+                    )
+                    config["port"] = new_port
+                    config["_port_changed"] = True
+                    config["_original_port"] = original_port
 
         for attempt in range(1, self._MAX_START_RETRIES + 1):
             try:
@@ -1213,6 +1229,23 @@ class SimulationEngine:
         self._running = True
         self._tick_task = asyncio.create_task(self._tick_loop())
         logger.info("Simulation engine started")
+
+    async def set_tick_interval(self, interval: float) -> None:
+        """运行中热更新数据生成 tick 周期（秒）——API 修改设置后立即生效，无需重启。
+
+        :param interval: 新的 tick 周期，必须 > 0（高频数据生成可设 0.05~0.5）
+        """
+        interval = float(interval)
+        if interval <= 0:
+            raise ValueError(f"tick_interval must be positive, got {interval}")
+        self._tick_interval = interval
+        if self._tick_task and not self._tick_task.done():
+            self._tick_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._tick_task
+        if self._running:
+            self._tick_task = asyncio.create_task(self._tick_loop())
+        logger.info("Tick interval updated to %.3fs (hot-reload)", interval)
 
     async def stop(self) -> None:
         self._running = False
