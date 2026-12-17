@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from protoforge.protocols.gb28181.server import GB28181Device, GB28181Server
@@ -187,6 +189,144 @@ def test_gb28181_rtp_pause_resume_scale():
     assert not streamer.paused
     streamer.set_scale(4.0)
     streamer.set_scale(-1)  # 非法值被忽略，不抛异常
+
+
+def test_gb28181_sdp_answer_download_range():
+    """SDP 应答在下载（s=Download）时同样回带真实时间范围（v1.19.0 历史媒体下载）"""
+    device = GB28181Device(
+        device_id="34020000001320000001",
+        server_id="34020000002000000001",
+        host="127.0.0.1",
+        port=5061,
+    )
+    sdp = device.make_sdp_answer("192.168.1.10", 15000, "0000000001",
+                                 session="Download", time_range=(1704067200, 1704070800))
+    assert "s=Download" in sdp
+    assert "t=1704067200 1704070800" in sdp
+
+
+def test_gb28181_mansrtsp_play_with_scale():
+    """下载倍速经 INFO MANSRTSP PLAY + Scale 下发（GB28181 历史媒体下载惯例）"""
+    info = GB28181Server.parse_mansrtsp_command("PLAY MANSRTSP/1.0\r\nScale: 4.0\r\n")
+    assert info["command"] == "PLAY"
+    assert info["scale"] == 4.0
+
+
+def test_gb28181_invite_download_e2e():
+    """s=Download INVITE 全链路：UDP INVITE（multipart/mixed: SDP + MANSRTSP 下载倍速）
+    → 100 Trying → 200 OK（SDP 应答回带 s=Download + t= 时间范围，倍速记录到会话）。
+
+    本机（Windows + Python 3.11）实测两种 UDP 陷阱：ProactorEventLoop 的 datagram
+    endpoint 收不到环回包；blocking socket 客户端收 asyncio 服务器的回复存在丢包。
+    故测试期间切到 SelectorEventLoop，客户端用 asyncio datagram endpoint 收发，
+    端口探测用 TCP socket（结束后恢复原事件循环策略）。
+    """
+    import socket
+
+    from protoforge.models.device import DeviceConfig
+
+    async def scenario():
+        server = GB28181Server()
+        probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)  # TCP 探测端口，避免 UDP 探测残留系统状态
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        await server.start({"host": "127.0.0.1", "port": port})
+        try:
+            for _ in range(50):  # 等 UDP transport 就绪（sendto 早于绑定会丢包）
+                if server._transport is not None:
+                    break
+                await asyncio.sleep(0.1)
+            await server.create_device(DeviceConfig(
+                id="cam-dl",
+                name="Download Camera",
+                protocol="gb28181",
+                points=[],
+                protocol_config={"device_id": "34020000001320000001",
+                                 "sip_server_addr": "", "sip_server_port": port},
+            ))
+            await asyncio.sleep(0.1)
+
+            sdp = (
+                "v=0\r\n"
+                "o=34020000002000000001 0 0 IN IP4 192.168.1.10\r\n"
+                "s=Download\r\n"
+                "u=34020000001320000001\r\n"
+                "c=IN IP4 192.168.1.10\r\n"
+                "t=1704067200 1704070800\r\n"
+                "m=video 15000 RTP/AVP 96 97 98\r\n"
+            )
+            body = (
+                "--gb Boundary\r\n"
+                "Content-Type: Application/SDP\r\n\r\n"
+                + sdp +
+                "--gb Boundary\r\n"
+                "Content-Type: Application/MANSRTSP\r\n\r\n"
+                "PLAY MANSRTSP/1.0\r\nScale: 4.0\r\n"
+                "--gb Boundary--\r\n"
+            )
+            invite = (
+                "INVITE sip:34020000001320000001@34020000002000000001 SIP/2.0\r\n"
+                "Via: SIP/2.0/UDP 192.168.1.10:5060;rport;branch=z9hG4bKdl001\r\n"
+                "From: <sip:34020000002000000001@34020000002000000001>;tag=dlfrom\r\n"
+                "To: <sip:34020000001320000001@34020000002000000001>\r\n"
+                "Call-ID: dl-call-1\r\n"
+                "CSeq: 20 INVITE\r\n"
+                "Content-Type: multipart/mixed;boundary=gb Boundary\r\n"
+                f"Content-Length: {len(body.encode('utf-8'))}\r\n\r\n"
+                + body
+            )
+
+            class _SipClient(asyncio.DatagramProtocol):
+                def __init__(self):
+                    self.transport = None
+                    self.queue = asyncio.Queue()
+
+                def connection_made(self, transport):
+                    self.transport = transport
+
+                def datagram_received(self, data, addr):
+                    self.queue.put_nowait(data)
+
+                def error_received(self, exc):
+                    pass
+
+            loop = asyncio.get_running_loop()
+            client = _SipClient()
+            client_transport, _ = await loop.create_datagram_endpoint(
+                lambda: client, local_addr=("127.0.0.1", 0))
+            client_transport.sendto(invite.encode("utf-8"), ("127.0.0.1", port))
+
+            # 100 Trying -> 200 OK
+            responses = []
+            try:
+                for _ in range(2):
+                    data = await asyncio.wait_for(client.queue.get(), timeout=5)
+                    responses.append(data.decode("utf-8", errors="replace"))
+            finally:
+                client_transport.close()
+
+            ok = next((r for r in responses if r.startswith("SIP/2.0 200 OK")), None)
+            assert ok, f"no 200 OK: {[r.splitlines()[0] for r in responses]}"
+            assert "s=Download" in ok
+            assert "t=1704067200 1704070800" in ok
+            assert "m=video" in ok
+
+            gb = server._gb_devices["cam-dl"]
+            assert gb._invite_session == "Download"
+            assert gb._invite_scale == 4.0  # multipart/mixed 中的 MANSRTSP 下载倍速
+        finally:
+            await asyncio.wait_for(server.stop(), timeout=10)
+
+    policy = asyncio.get_event_loop_policy()
+    try:
+        if hasattr(asyncio, "WindowsSelectorEventLoopPolicy"):
+            asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+        asyncio.run(scenario())
+    finally:
+        asyncio.set_event_loop_policy(policy)
+
+
 
 
 def test_gb28181_setup_channels_defaults():

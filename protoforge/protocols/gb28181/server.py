@@ -243,8 +243,8 @@ class GB28181Device:
                         time_range: tuple[int, int] | None = None) -> str:
         ssrc_full = ssrc if len(ssrc) == 10 else f"0{ssrc}"
         proto = "RTP/SAVP" if srtp_enabled else "RTP/AVP"
-        # 回放时 SDP 携带真实时间范围（t=），实时点播保持 t=0 0
-        if session == "Playback" and time_range:
+        # 回放/下载时 SDP 携带真实时间范围（t=），实时点播保持 t=0 0
+        if session and session.lower() in ("playback", "download") and time_range:
             t_line = f"t={time_range[0]} {time_range[1]}\r\n"
         else:
             t_line = "t=0 0\r\n"
@@ -719,6 +719,7 @@ class GB28181Server(ProtocolServer):
         try:
             message = data.decode("utf-8", errors="replace")
             first_line = message.split("\r\n")[0]
+            logger.info("Inbound SIP from %s:%d: %s", addr[0], addr[1], first_line[:100])
             self._log_debug("in", "sip_recv",
                             f"SIP message received from {addr[0]}:{addr[1]}: {first_line[:80]}",
                             detail={"from": f"{addr[0]}:{addr[1]}",
@@ -765,9 +766,12 @@ class GB28181Server(ProtocolServer):
                     gb_device = dev
                     break
             if not gb_device:
+                logger.info("MESSAGE %s for unknown device %s, ignored", cmd_type, device_id)
                 self._log_debug("in", "sip_message_unknown",
                                 f"Unknown device MESSAGE: {cmd_type}, DeviceID={device_id}")
                 return
+            logger.info("Received %s query from %s:%d (SN=%s, DeviceID=%s)",
+                        cmd_type, addr[0], addr[1], sn, device_id)
 
             pf_id = gb_device._protoforge_device_id
             self._log_debug("in", f"sip_{cmd_type.lower()}",
@@ -894,6 +898,9 @@ class GB28181Server(ProtocolServer):
                 self._log_debug("in", "mansrtsp_range",
                                 f"Playback seek requested: {info['range'][:80]}",
                                 device_id=pf_id)
+            if info["scale"]:
+                # 下载/倍速：PLAY MANSRTSP/1.0 + Scale: x.x（GB28181 历史媒体下载用 INFO 下发倍速）
+                streamer.set_scale(info["scale"])
         elif command == "SCALE":
             if info["scale"]:
                 streamer.set_scale(info["scale"])
@@ -1018,11 +1025,23 @@ class GB28181Server(ProtocolServer):
             if not sdp_info["media_ip"]:
                 sdp_info["media_ip"] = addr[0]
 
-        # 回放 INVITE：s=Playback + t=起止时间（epoch 秒）
+        # 回放/下载 INVITE：s=Playback / s=Download + t=起止时间（epoch 秒）
         session = sdp_info.get("session", "Play") or "Play"
         time_range: tuple[int, int] | None = None
-        if session.lower() == "playback" and sdp_info.get("time_start"):
+        if session.lower() in ("playback", "download") and sdp_info.get("time_start"):
             time_range = (sdp_info["time_start"], sdp_info["time_end"])
+
+        # 下载 INVITE 的消息体可能携带 MANSRTSP 下载倍速（multipart/mixed 或 SDP+MANSRTSP 拼接）：
+        # 扫描 body 中的 Scale 行，记录为本次会话的下载倍速
+        invite_scale: float | None = None
+        if session.lower() == "download":
+            m_scale = re.search(r"Scale:\s*([0-9.]+)", message[body_start + 4:] if body_start != -1 else message,
+                                re.IGNORECASE)
+            if m_scale:
+                try:
+                    invite_scale = float(m_scale.group(1))
+                except ValueError:
+                    invite_scale = None
 
         # 通道级媒体参数覆盖（NVR 模式下按通道取，否则用设备默认值）
         if channel:
@@ -1099,6 +1118,7 @@ class GB28181Server(ProtocolServer):
         gb_device._invite_session = session
         gb_device._invite_channel_id = device_id
         gb_device._invite_video = (video_w, video_h, video_fps)
+        gb_device._invite_scale = invite_scale  # 下载倍速（s=Download 时由 MANSRTSP Scale 携带）
         if srtp_context:
             gb_device._srtp_context = srtp_context  # type: ignore[attr-defined]
 
@@ -1107,8 +1127,11 @@ class GB28181Server(ProtocolServer):
                         device_id=pf_id,
                         detail={"media": f"{media_ip}:{media_port}",
                                 "ssrc": ssrc,
-                                "waiting_ack": True})
-        logger.info("Sent INVITE 200 OK with SDP for %s (media: %s:%d)", device_id, media_ip, media_port)
+                                "waiting_ack": True,
+                                **({"download_scale": invite_scale} if invite_scale is not None else {})})
+        logger.info("Sent INVITE 200 OK with SDP for %s (media: %s:%d, session=%s%s)",
+                    device_id, media_ip, media_port, session,
+                    f", download_scale={invite_scale}" if invite_scale is not None else "")
 
     def _handle_ack(self, message: str, addr: tuple) -> None:
         lines = message.split("\r\n")
@@ -1167,12 +1190,18 @@ class GB28181Server(ProtocolServer):
                                                 "resolution": f"{w}x{h}",
                                                 "fps": fps,
                                                 "session": getattr(gb_device, "_invite_session", "Play")})
-                        if getattr(gb_device, "_invite_session", "Play").lower() == "playback":
-                            # 回放为模拟流：时间范围已在 INVITE/SDP 应答中回带
+                        invite_session = getattr(gb_device, "_invite_session", "Play").lower()
+                        if invite_session in ("playback", "download"):
+                            # 回放/下载为模拟流：时间范围已在 INVITE/SDP 应答中回带
                             self._log_debug("out", "rtp_playback_start",
-                                            f"Playback stream simulated (channel={gb_device._invite_channel_id})",
+                                            f"{invite_session.capitalize()} stream simulated "
+                                            f"(channel={gb_device._invite_channel_id}"
+                                            + (f", scale={gb_device._invite_scale}" if getattr(gb_device, '_invite_scale', None) else "")
+                                            + ")",
                                             device_id=pf_id,
-                                            detail={"channel": gb_device._invite_channel_id})
+                                            detail={"channel": gb_device._invite_channel_id,
+                                                    "session": invite_session,
+                                                    **({"scale": gb_device._invite_scale} if getattr(gb_device, '_invite_scale', None) else {})})
                     except Exception as e:
                         logger.debug("_handle_ack: ignored exception: %s", e)
                         self._log_debug("out", "rtp_stream_error",
@@ -1257,6 +1286,7 @@ class GB28181Server(ProtocolServer):
                 cseq = line
 
         body_bytes = body.encode("gb2312", errors="replace")
+        local_host = self._host if self._host != "0.0.0.0" else "127.0.0.1"
         response = (
             f"SIP/2.0 200 OK\r\n"
             f"{via}\r\n"
@@ -1264,11 +1294,15 @@ class GB28181Server(ProtocolServer):
             f"{to_header};tag={uuid.uuid4().hex[:8]}\r\n"
             f"{call_id}\r\n"
             f"{cseq}\r\n"
-            f"Contact: <sip:{self._server_id}@{self._host}:{self._port}>\r\n"
+            f"Contact: <sip:{self._server_id}@{local_host}:{self._port}>\r\n"
             f"Content-Type: Application/MANSCDP+xml\r\n"
             f"Content-Length: {len(body_bytes)}\r\n\r\n"
         )
-        self._transport.sendto(response.encode("utf-8") + body_bytes, addr)
+        try:
+            self._transport.sendto(response.encode("utf-8") + body_bytes, addr)
+            logger.info("Response 200 OK (%s bytes) sent to %s:%d", len(body_bytes), addr[0], addr[1])
+        except Exception as e:
+            logger.warning("Failed to send SIP response to %s:%d: %s", addr[0], addr[1], e)
 
 
 class _SIPProtocolHandler(asyncio.DatagramProtocol):

@@ -200,9 +200,11 @@ export const PROTOCOL_NOTES = {
     items: {
       zh: [
         '仿真设备会主动向你配置的 SIP 平台发起 REGISTER 注册：平台国标编号、域、SIP 密码三项必须与平台侧完全一致',
+        '平台侧可向设备发起 INVITE：实时点播用 s=Play，历史媒体用 s=Playback（回放）/ s=Download（下载）并在 SDP t= 中携带起止时间；下载倍速通过 INVITE 的 multipart/mixed 消息体携带 MANSRTSP（PLAY + Scale: N.N）或后续 INFO 下发，设备 200 OK 应答回带相同时间范围并按 SDP 端口发送 RTP 流，PAUSE/RESUME/SCALE 可用 INFO 控制',
       ],
       en: [
         'The simulated device actively sends REGISTER to your configured SIP platform: the platform GB ID, domain and SIP password must exactly match the platform side',
+        'The platform can send INVITE to the device: s=Play for live view, s=Playback / s=Download for historical media with the time range in SDP t=; download speed is carried by multipart/mixed MANSRTSP (PLAY + Scale: N.N) inside the INVITE body or by a later INFO; the 200 OK answer echoes the same time range and RTP streams to the SDP port, with PAUSE/RESUME/SCALE controlled via INFO',
       ],
     },
   },

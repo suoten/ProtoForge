@@ -47,6 +47,13 @@
 |---|---|---|---|
 | pyads（read_by_name / write_by_name / get_handle / release_handle） | ReadDeviceInfo/ReadState/Read/Write/ReadWrite 全流程，符号名→句柄→按句柄读写→释放 | ✅ 帧级实现（v1.19.0，待 pyads 实测回报） | AMS 34 字节头 + 0xF003/0xF005/0xF006 索引组，线级 mini AMS client 回归 9 例（bool/int16/32/float/string 编码、只读 1803、未知符号 1810）；**请用 pyads 连 `netid=127.0.0.1.1.1, port=851`（TCP 48898）实测并回报** |
 
+## GB/T 28181（SIP）
+
+| 客户端 | 能力范围 | 状态 | 验证来源 |
+|---|---|---|---|
+| 国标平台（WVP-pro 等，SIP over UDP） | 设备侧 REGISTER/Catalog/Keepalive/实时点播 INVITE → RTP 流 | ✅ 帧级实现 | 信令层 E2E 回归（注册、多通道目录、INVITE 应答）；**欢迎用真实平台联调并回报** |
+| 历史媒体回放/下载（issue #41 B2/B3） | INVITE s=Playback / s=Download + SDP t= 时间范围（应答回带真实范围）；multipart/mixed 消息体携带 MANSRTSP 下载倍速；INFO PAUSE/RESUME/SCALE 控制与 RecordInfo 录像检索 | ✅ 帧级实现（v1.19.0，待真实平台回报） | 信令层 E2E：s=Download INVITE → 100 Trying → 200 OK（回带 s=Download + t= + Scale 记录到会话） |
+
 ## 明确不支持
 
 | 场景 | 原因 |
