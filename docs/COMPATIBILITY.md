@@ -35,7 +35,7 @@
 | 自定义节点/多级命名空间 | `ns=2;s=…`、地址含 `/` 自动分层（v1.6.23+） | ✅ | 真实联调 |
 | HslCommunication | HTTP REST GET/PUT（JSON body & URL 参数） | ✅ | v1.6.28 修复后验证 |
 | EdgeLite Go 采集客户端 | FOCAS (Ethernet) 帧级协议 | ✅ | 自研驱动实测 |
-| FANUC 官方 fwlib32 客户端 | FOCAS | ⚠️ 待实测 | 线协议为 FANUC 私有，各家实现有差异，欢迎提供真实客户端验证 |
+| FANUC 官方 fwlib32 客户端（硬件网关） | FOCAS | ❌ 不兼容（v1.18.1 实测） | 用户实测：硬件网关连官方 FOCAS 模拟器正常、连本仿真器采集不到数据。当前 FANUC 仿真实现为 EdgeLite DBP 协议（帧级 ✅）+ 简化 FOCAS 帧，函数码表与官方 FOCAS 线缆协议不一致。修复需真实报文对齐：协议高级配置 `raw_frames=true` 后让网关连一次，抓 RX 帧发群 |
 | 哈斯 NGC 采集端 | MTConnect (`/current` `/sample` `/probe`) | ⚠️ 待实测 | 已提供对接步骤，等真实客户端回报 |
 
 ## 明确不支持
