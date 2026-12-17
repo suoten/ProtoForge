@@ -16,7 +16,6 @@ from protoforge.api.v1.data_closure_routes import router as _data_closure_router
 from protoforge.api.v1.compliance_routes import router as _compliance_router
 from protoforge.api.v1.diagnostics_routes import router as _diagnostics_router
 from protoforge.api.v1.device_routes import router as _device_router
-from protoforge.api.v1.diagnosis_routes import router as _diagnosis_router
 from protoforge.api.v1.edgelite_routes import router as _edgelite_router
 from protoforge.api.v1.fault_routes import router as _fault_router
 from protoforge.api.v1.forward_routes import router as _forward_router
@@ -34,7 +33,6 @@ from protoforge.api.v1.webhook_routes import router as _webhook_router
 
 router.include_router(_protocol_router)
 router.include_router(_device_router)
-router.include_router(_diagnosis_router)
 router.include_router(_scenario_router)
 router.include_router(_template_router)
 router.include_router(_log_router)
