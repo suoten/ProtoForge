@@ -36,7 +36,7 @@ services:
     restart: unless-stopped
     ports:
       - "18978:18978"       # wvp 页面/接口（wvp 共享本网络命名空间）
-      - "18000:8000"        # ProtoForge 页面/接口（--profile with-sim 时，避开宿主机 8000）
+      - "18000:8010"        # ProtoForge 页面/接口（--profile with-sim 时；容器内用 8010 避开 ZLM WebRTC 8000）
       - "8116:8116/tcp"     # SIP 信令
       - "8116:8116/udp"
       # 注：本机 10001 已被其他栈占用；GB28181 回归只需 RTP 10003 与 HTTP
@@ -88,6 +88,8 @@ services:
     environment:
       TZ: "Asia/Shanghai"
       PROTOFORGE_ADMIN_PASSWORD: "admin"
+    # 容器内 8010：共享命名空间中 ZLM WebRTC 占用 8000
+    entrypoint: ["sh", "-c", "alembic upgrade head && python -m protoforge.cli run --port 8010"]
     volumes:
       - ./data/protoforge:/app/data
 

@@ -199,6 +199,10 @@ export default {
   diagnoseProtocol: (name) => d(api.post(`/diagnostics/protocol/${name}`)),
   diagnoseOutbound: (host, port) => d(api.post('/diagnostics/outbound', { host, port })),
   listNics: () => d(api.get('/diagnostics/nics')).then(r => r.addresses || []),
+
+  // 工控报文免费诊断（免登录漏斗入口）
+  diagnoseFrame: (payload) => d(api.post('/diagnosis/frame', payload)),
+  diagnosePcap: (formData) => d(api.post('/diagnosis/pcap', formData, { timeout: 120000 })),
   versionCheck: () => d(api.get('/system/version-check')),
 
   // 一键升级（v1.17.0）：状态机 / 下载 / 应用 / 跳过版本
