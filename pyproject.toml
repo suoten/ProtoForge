@@ -43,6 +43,7 @@ classifiers = [
 dependencies = [
     "fastapi>=0.110.0",
     "uvicorn[standard]>=0.29.0",
+    "python-multipart>=0.0.9",  # FIXED: API 存在 Form/File 路由，FastAPI 启动时强校验 multipart（容器镜像此前缺此依赖导致启动失败）
     "pydantic>=2.6.0",
     "pydantic-settings>=2.2.0",
     "pymodbus>=3.6.0,<3.13",  # FIXED(Issue#8): pymodbus 3.13+ breaks ModbusServerContext/ModbusSequentialDataBlock API

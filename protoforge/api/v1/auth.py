@@ -76,6 +76,8 @@ _PUBLIC_PREFIXES = (
     "/api/v1/auth/login",
     "/api/v1/auth/register",
     "/api/v1/auth/refresh",
+    # 工控报文免费诊断（引流漏斗入口）：匿名可访问，滥用由全局限流 + 输入上限兜底
+    "/api/v1/diagnosis",
 )
 
 

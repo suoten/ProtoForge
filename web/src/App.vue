@@ -2,7 +2,12 @@
   <n-config-provider :locale="naiveLocale" :date-locale="naiveDateLocale">
   <n-message-provider>
     <n-dialog-provider>
-      <div v-if="!loggedIn" class="login-wrapper">
+      <!-- FIXED(免费诊断漏斗): meta.public 路由（/diagnosis、/services）未登录时直接渲染页面，
+           不被登录屏挡住；登录后仍走完整布局 -->
+      <div v-if="!loggedIn && isPublicRoute" class="public-wrapper">
+        <router-view />
+      </div>
+      <div v-else-if="!loggedIn" class="login-wrapper">
         <Login @login-success="onLogin" />
       </div>
       <n-layout v-else has-sider class="app-layout">
@@ -136,6 +141,7 @@ const naiveDateLocale = computed(() => locale.value === 'zh' ? dateZhCN : dateEn
 
 setNotifyFunction((type, msg) => discreteMessage[type]?.(msg, { duration: 4000 }), t)
 const loggedIn = ref(false)
+const isPublicRoute = computed(() => route.meta?.public === true)
 const collapsed = ref(localStorage.getItem('sider_collapsed') === 'true')
 // FIXED: 侧边栏底部版本号（与登录页/设置页共用 version.js 缓存）
 const appVersion = ref('')
@@ -160,7 +166,8 @@ const breadcrumbs = computed(() => {
     '/marketplace': [{ label: t('nav.marketplace'), path: '/marketplace' }],
     '/testing': [{ label: t('nav.testing'), path: '/testing' }],
 '/test-plans': [{ label: t('nav.testPlans'), path: '/test-plans' }],
-'/compliance': [{ label: t('nav.compliance'), path: '/compliance' }],
+    '/compliance': [{ label: t('nav.compliance'), path: '/compliance' }],
+    '/diagnosis': [{ label: t('nav.diagnosis'), path: '/diagnosis' }],
     '/logs': [{ label: t('nav.logs'), path: '/logs' }],
     '/integration': [{ label: t('nav.integration'), path: '/integration' }],
     '/forward': [{ label: t('nav.forward'), path: '/forward' }],
@@ -191,6 +198,7 @@ watch(() => route.path, (path) => {
     '/testing': 'Testing - ProtoForge',
 '/test-plans': 'Test Plans - ProtoForge',
 '/compliance': 'Compliance - ProtoForge',
+    '/diagnosis': 'Diagnosis - ProtoForge',
     '/logs': 'Logs - ProtoForge',
     '/integration': 'Integration - ProtoForge',
     '/forward': 'Forward - ProtoForge',
@@ -219,6 +227,7 @@ const menuOptions = computed(() => [
       { label: t('nav.dashboard'), key: '/', icon: svgIcon('M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M9 22V12h6v10') },
       { label: t('nav.devices'), key: '/devices', icon: svgIcon('M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z') },
       { label: t('nav.protocols'), key: '/protocols', icon: svgIcon('M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5') },
+      { label: t('nav.diagnosis'), key: '/diagnosis', icon: svgIcon('M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35') },
     ]
   },
   {
@@ -610,6 +619,11 @@ body {
   align-items: center;
   justify-content: center;
   background: linear-gradient(135deg, var(--pf-login-gradient-start) 0%, var(--pf-login-gradient-end) 100%);
+}
+
+.public-wrapper {
+  min-height: 100vh;
+  background: var(--pf-bg, #f5f7fa);
 }
 
 .n-menu .n-menu-item-content::before {
