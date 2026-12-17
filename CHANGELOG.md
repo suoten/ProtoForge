@@ -1,5 +1,35 @@
 # Changelog
 
+## v1.18.2 — 2026-12-17
+
+### ✨ 修复 — FANUC 官方 fwlib32 客户端兼容：实现 FOCAS1/Ethernet 原生线缆协议
+
+用户实测（issue #40 同类的硬件兼容缺口）：硬件网关连 Win7 官方 FOCAS 模拟器
+可通讯、连 ProtoForge 采集不到数据。根因：此前 FANUC 仿真实现为 EdgeLite
+DBP 协议 + 简化 FOCAS 帧（函数码表与官方协议不一致），官方 fwlib32 库客户端
+无法识别。
+
+按公开逆向实现（pyfanuc github.com/elovalvo/pyfanuc 真机验证 /
+pyfocas github.com/ift-tuwien/pyfocas）重写原生协议栈：
+
+- **帧格式**：`A0A0A0A0` 同步前缀 + version/ftype/length 10 字节帧头
+  （连接 0101→0102、数据 2101→2102、断开 0201→0202），替换此前错误的
+  FANC 魔数帧
+- **命令块协议**：请求子块 `[c1,c2,c3][v1..v5 i32][extra]`，应答子块
+  `[cmd 回显][error][errdetail][len][data]`——修复首版把 dlen 放在偏移 10
+  被客户端按保留字段读走、数据长度恒为 0 的问题（正是"采集不到数据"
+  的直接原因）
+- **支持的命令码**（真机采集高频集）：cnc_statinfo(0x19)、cnc_rdprgnum(0x1c)、
+  cnc_actf(0x24)、cnc_acts(0x25)、cnc_rdposition(0x26，含 ABS/REL/机器/剩余
+  坐标系与全轴/单轴)、cnc_rdalarm 位域(0x1a)、cnc_rdsysinfo(0x18)、
+  cnc_rdseqnum(0x1d)、日期时间(0x45)；未知命令返回 EW_FUNC 优雅降级
+- EdgeLite DBP 协议路径保持不变（帧级兼容不受影响）
+- 新增帧级测试 8 例（连接/断开/各命令码/未知命令/完整采集轮询序列），
+  既有 5 例无回归；COMPATIBILITY.md 状态更新为"帧级实现 ✅ 待真机验证"
+
+**升级说明**：使用官方 FOCAS 库的硬件网关/采集程序现在可直连
+（端口 8193），请实测回报兼容性。
+
 ## v1.18.1 — 2026-12-11
 
 ### 🐛 修复 — DL/T 645-2007 标准兼容性（GitHub issue #40，rainteen 报告）

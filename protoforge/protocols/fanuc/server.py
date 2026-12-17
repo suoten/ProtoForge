@@ -111,6 +111,20 @@ class FanucServer(ProtocolServer):
     FOCAS_HEADER_SIZE = 10
     DBP_MAGIC = b"DBP\x00"
 
+    # FIXED(官方 fwlib32 兼容): 真实 FOCAS1/Ethernet 线缆协议常量。
+    # 逆向依据: pyfanuc (github.com/elovalvo/pyfanuc, 真机验证) / pyfocas
+    # (github.com/ift-tuwien/pyfocas) 公开实现。帧头 10 字节:
+    #   A0A0A0A0 | fvers u16 BE | ftype u16 BE | len u16 BE | payload
+    # ftype: 0x0101 连接请求 / 0x0102 连接应答 / 0x2101 数据请求 /
+    #        0x2102 数据应答 / 0x0201 断开请求 / 0x0202 断开应答
+    _SYNC = b"\xa0\xa0\xa0\xa0"
+    _FTYPE_OPEN_REQ = 0x0101
+    _FTYPE_OPEN_RESP = 0x0102
+    _FTYPE_VAR_REQ = 0x2101
+    _FTYPE_VAR_RESP = 0x2102
+    _FTYPE_CLS_REQ = 0x0201
+    _FTYPE_CLS_RESP = 0x0202
+
     def __init__(self):
         super().__init__()
         self._behaviors: dict[str, FanucDeviceBehavior] = {}
@@ -233,6 +247,11 @@ class FanucServer(ProtocolServer):
         if len(data) < self.FOCAS_HEADER_SIZE:
             return None
 
+        # FIXED(官方 fwlib32 兼容): A0 同步前缀 = 官方 FOCAS 库真实帧
+        # （fwlib32 硬件网关即此格式），必须最先识别。
+        if data[:4] == self._SYNC:
+            return self._process_focas_native(data)
+
         # FIXED: DBP 数据块协议（EdgeLite Go 版 FOCAS/Ethernet 客户端使用）。
         # 帧格式： "DBP\0" | 数据长度(uint32 LE) | 载荷
         # 载荷：   dummy(uint16 LE) | body长度(uint16 LE) | 命令码/返回码(uint16 LE) | 数据长度(uint16 LE) | 数据
@@ -264,6 +283,144 @@ class FanucServer(ProtocolServer):
     DBP_CMD_RD_SEQ_NUM = 0x0082   # cnc_rdseqnum 顺序号
     DBP_CMD_RD_PARAM = 0x0027     # cnc_rdparam 参数（加工计数/运行/切削时间）
     DBP_CMD_RD_TOOL_NUM = 0x015D  # cnc_rdtoolnum 当前刀号
+
+    # ------------------------------------------------------------------
+    # Native FOCAS1/Ethernet（官方 fwlib32 客户端线缆协议，FIXED Issue#40 类
+    # 兼容缺口）。逆向依据: pyfanuc / pyfocas 公开实现。
+    # 请求帧:  A0A0A0A0 | 00 01 | ftype | len | payload
+    #   连接:   ftype=0x0101, payload="00 02"（FRAME_DST）
+    #   断开:   ftype=0x0201, payload 空
+    #   数据:   ftype=0x2101, payload = count u16 BE + 子块×n
+    #     子块 = [块长 u16 BE(=2+6+20+extra)] [c1,c2,c3 u16 BE] [v1..v5 i32 BE] [extra]
+    # 应答帧:  A0A0A0A0 | 00 01 | 0x0102/0x0202/0x2102 | len | payload
+    #   数据应答 payload = count u16 BE + 子块×n
+    #     子块 = [块长 u16 BE(=14+dlen)] [c1,c2,c3 回显] [error i16] [errdetail i16] [dlen u16] [data]
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _encode_focas8(value: float) -> bytes:
+        """FOCAS 8 字节数值编码: i32 BE + 00 02 00 00（基数 2 / 指数 0）。
+
+        pyfanuc._decode8: value = int32(b[0:4]) / b[5] ** b[7]。
+        """
+        return struct.pack(">i", int(value)) + b"\x00\x02\x00\x00"
+
+    def _native_frame(self, ftype: int, payload: bytes) -> bytes:
+        return self._SYNC + struct.pack(">HHH", 1, ftype, len(payload)) + payload
+
+    def _native_sub_response(self, cmd: bytes, error: int, data: bytes) -> bytes:
+        """构造数据应答子块。
+
+        pyfanuc 解析口径: cmd@0(6B) error@6 errdetail@8 保留@10 len@12 data@14。
+        （首版把 dlen 放在偏移 10，客户端按保留字段读走，数据长度恒为 0——
+        正是"网关采集不到数据"的直接原因之一。）
+        """
+        return (struct.pack(">H", 16 + len(data)) + cmd
+                + struct.pack(">hhHH", error, 0, 0, len(data)) + data)
+
+    def _process_focas_native(self, data: bytes) -> bytes:
+        """处理官方 FOCAS1/Ethernet 帧（缓冲区内可含多个连续帧，逐帧应答拼接）。"""
+        out = bytearray()
+        pos = 0
+        while pos + 10 <= len(data):
+            if data[pos:pos + 4] != self._SYNC:
+                break
+            ftype, plen = struct.unpack(">HH", data[pos + 6:pos + 10])
+            if plen > 1 << 16 or pos + 10 + plen > len(data):
+                break  # 半包：等待下一次读取（请求帧很小，实际不会出现）
+            payload = data[pos + 10:pos + 10 + plen]
+            pos += 10 + plen
+
+            if ftype == self._FTYPE_OPEN_REQ:
+                # 连接握手：客户端只校验应答 ftype == 0x0102
+                out += self._native_frame(self._FTYPE_OPEN_RESP, payload)
+            elif ftype == self._FTYPE_CLS_REQ:
+                out += self._native_frame(self._FTYPE_CLS_RESP, b"")
+            elif ftype == self._FTYPE_VAR_REQ:
+                out += self._native_var_response(payload)
+            # 其他 ftype：忽略（不发应答，等待客户端超时重试）
+        return bytes(out)
+
+    def _native_var_response(self, payload: bytes) -> bytes:
+        """处理数据请求（0x2101）：逐子块分派到设备行为，组装 0x2102 应答。"""
+        behavior = self._dbp_device()
+        st = behavior._cnc_status if behavior else {}
+        if len(payload) < 2:
+            return self._native_frame(self._FTYPE_VAR_RESP, b"\x00\x00")
+        count = struct.unpack(">H", payload[0:2])[0]
+        pos = 2
+        subs = bytearray(struct.pack(">H", 0))  # 占位，最后回填真实 count
+        n = 0
+        while pos + 2 <= len(payload) and n < count:
+            sub_len = struct.unpack(">H", payload[pos:pos + 2])[0]
+            if sub_len < 28 or pos + sub_len > len(payload):
+                break
+            sub = payload[pos + 2:pos + sub_len]
+            pos += sub_len
+            n += 1
+            c1, c2, c3 = struct.unpack(">HHH", sub[0:6])
+            v1, v2 = struct.unpack(">ii", sub[6:14])
+
+            if c1 != 1:
+                # 仅实现 NC 数据区（c1=1）；PMC(c1=2) 等返回 EW_FUNC
+                subs += self._native_sub_response(sub[0:6], 1, b"")
+                continue
+
+            if c3 == 0x18:
+                # sysinfo 18B: addinfo maxaxis cnctype mttype series version axes
+                axes_n = len(st.get("absolute_pos", [0.0] * 5))
+                data = struct.pack(
+                    ">HH2s2s4s4s2s", 0, axes_n, b" 0", b"MM",
+                    b"0i-D", b"1.00", ("%02d" % axes_n).encode())
+            elif c3 == 0x19:
+                # statinfo 14B: aut run motion mstb emergency alarm edit
+                running = int(st.get("execution", 1)) == 1
+                alarm = int(st.get("alarm", 0))
+                data = struct.pack(
+                    ">HHHHHHH",
+                    1,                              # aut: 自动方式
+                    3 if running else 0,            # run
+                    int(st.get("motion", 0)) if running else 0,
+                    0, 0,                           # mstb / emergency
+                    1 if alarm > 0 else 0,          # alarm
+                    0)                              # edit
+            elif c3 == 0x1c:
+                # prognum: run i32 + main i32
+                prog = self._program_number(behavior)
+                data = struct.pack(">ii", prog, prog)
+            elif c3 == 0x24:
+                data = self._encode_focas8(float(st.get("feed_rate", 500)))
+            elif c3 == 0x25:
+                data = self._encode_focas8(float(st.get("spindle_speed", 3000)))
+            elif c3 == 0x26:
+                # 坐标: v1=坐标系(4=ABS 6=REL 1=机器 7=剩余 8=SKIP), v2=轴(-1=全部)
+                kind = {4: "absolute_pos", 6: "relative_pos",
+                        1: "machine_pos", 7: "distance_pos"}.get(v1)
+                positions = st.get(kind, [0.0]) if kind else [0.0]
+                if v2 >= 0:
+                    positions = [positions[v2]] if 0 <= v2 < len(positions) else [0.0]
+                data = b"".join(self._encode_focas8(float(v)) for v in positions)
+            elif c3 == 0x1a:
+                data = struct.pack(">I", int(st.get("alarm", 0)))
+            elif c3 == 0x1d:
+                data = struct.pack(">i", int(st.get("sequence_number", 0)))
+            elif c3 == 0x45:
+                # 日期(v1=0)/时间(v1=1)：12B，getdate 取前 6B，gettime 取后 6B
+                import time as _time
+                t = _time.localtime()
+                data = struct.pack(
+                    ">HHHHHH",
+                    t.tm_year % 100, t.tm_mon, t.tm_mday,
+                    t.tm_hour, t.tm_min, t.tm_sec)
+            else:
+                # 未实现命令 → EW_FUNC(1)，客户端按"无数据"优雅降级
+                subs += self._native_sub_response(sub[0:6], 1, b"")
+                continue
+
+            subs += self._native_sub_response(sub[0:6], 0, data)
+
+        subs = struct.pack(">H", n) + subs[2:]
+        return self._native_frame(self._FTYPE_VAR_RESP, bytes(subs))
 
     def _process_dbp(self, data: bytes) -> bytes | None:
         if len(data) < 8:
