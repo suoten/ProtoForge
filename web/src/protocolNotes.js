@@ -242,6 +242,20 @@ export const PROTOCOL_NOTES = {
       ],
     },
   },
+  sl651: {
+    items: {
+      zh: [
+        '本协议为「遥测站（RTU）」模拟：设备主动拨出 TCP 连接你配置的中心站（center_host/center_port），按周期发送测试报（01H 链路维持）与加报（32H 数据上报），断线自动重连；本协议没有监听端口',
+        '要素编码：点位的「地址」填要素标识符的十六进制（如 39=瞬时河道水位、20=当前雨量、38=电池电压），数值按规约默认精度编码（标识符 + 高5位字节数/低3位小数位 + BCD 数据）；中心站发 3AH 查询实时数据会收到同功能码应答（F1F1 站址块 + F0F0 观测时间 + 要素）',
+        '帧格式为 HEX/BCD 模式：7E7E + 地址域（上下行顺序相反）+ 密码 + 功能码 + 上下行标志及长度（长度=02H 与结束符之间的字节数）+ 02H 正文 + 结束符（上行03H/下行查询05H/确认06H）+ CRC16（X16+X15+X2+1，初值 FFFF，大端）——中心站需按此校验',
+      ],
+      en: [
+        'This protocol simulates a telemetry station (RTU): the device dials out over TCP to your configured center station (center_host/center_port), sending test reports (01H link keepalive) and add-reports (32H data) on schedule with auto-reconnect; it has no listening port',
+        'Element encoding: set the point address to the element identifier in hex (39=river stage, 20=rainfall, 38=battery voltage); values are encoded with standard precision (identifier + high5=length/low3=decimals byte + BCD data); a 3AH realtime query from the center gets a same-function-code response (F1F1 station block + F0F0 observation time + elements)',
+        'Frame format is HEX/BCD mode: 7E7E + address fields (order swapped for downlink) + password + function code + direction/length flag (length counts bytes between 02H and the end marker) + 02H body + end marker (uplink 03H / downlink query 05H / ack 06H) + CRC16 (X16+X15+X2+1, init FFFF, big-endian) — the center must verify accordingly',
+      ],
+    },
+  },
   atlas_open: {
     items: {
       zh: [

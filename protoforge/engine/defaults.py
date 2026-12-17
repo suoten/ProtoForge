@@ -223,6 +223,13 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "description": "Atlas Copco Open Protocol (MIDS) - Atlas Copco tightening controller open protocol over TCP 4545, compatible with node-open-protocol/ToolsTalk/MES clients: communication start/stop and keepalive, last tightening result subscription with MID 0061 push, Pset/Job list and select (MID 0010/0018/0030/0038), VIN download (MID 0050), tightening result simulation with torque/angle/batch fields",
         "icon": "🔧",
     },
+    # v1.19.0 SL 651-2014：水文遥测站 RTU 拨出型（无监听端口，同主站模式惯例不进端口表）
+    "sl651": {
+        "center_host": "127.0.0.1", "center_port": 5600,
+        "display_name": "SL 651-2014 Hydrology",
+        "description": "SL 651-2014 Hydrology telemetry protocol (HEX/BCD mode) - simulated telemetry station (RTU) dials out to your hydrology platform over TCP: periodic test report (01H link keepalive) and data report (32H), answers 3AH realtime query with same-function-code response, BCD element encoding (identifier + length/decimal byte), CRC16 verified against real golden frames",
+        "icon": "💧",
+    },
 }
 
 PROTOCOL_DEVICE_CONFIG = {
@@ -397,6 +404,14 @@ PROTOCOL_DEVICE_CONFIG = {
         {"key": "batch_size", "label": "Batch Size", "type": "number", "default": 0, "min": 0, "max": 9999, "description": "Batch size in MID 0061 field 07 (0 = batch not used, batch_status=2)"},
         {"key": "nok_rate", "label": "NOK Rate (%)", "type": "number", "default": 0, "min": 0, "max": 100, "description": "Probability of generating an NOK tightening (torque pushed above max)"},
         {"key": "auto_tighten_seconds", "label": "Auto Tighten (s)", "type": "number", "default": 0, "min": 0, "max": 86400, "description": "Auto tightening cycle in seconds (0 = manual only; write the tightening_trigger point to fire one tightening)"},
+    ],
+    "sl651": [
+        {"key": "rtu_addr", "label": "RTU Address (10 digits)", "type": "string", "default": "1234567890", "description": "Telemetry station address, 10 BCD digits -> 5 bytes in the frame"},
+        {"key": "center_addr", "label": "Center Address", "type": "number", "default": 1, "min": 1, "max": 255, "description": "Center station address (1 byte)"},
+        {"key": "password", "label": "Password (4 digits)", "type": "string", "default": "0000", "description": "Link password, 4 BCD digits -> 2 bytes"},
+        {"key": "station_type", "label": "Station Type Code", "type": "number", "default": 72, "min": 0, "max": 255, "description": "Telemetry station classification code (appendix A, 0x48=river station)"},
+        {"key": "report_interval", "label": "Report Interval (s)", "type": "number", "default": 60, "min": 0, "max": 86400, "description": "Add-report (32H) cycle in seconds (0 = no auto report; write report_trigger point to send once)"},
+        {"key": "link_interval", "label": "Link Keepalive (s)", "type": "number", "default": 300, "min": 0, "max": 86400, "description": "Test report (01H) cycle in seconds (0 = disabled)"},
     ],
 }
 

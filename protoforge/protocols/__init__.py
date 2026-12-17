@@ -40,6 +40,8 @@ _PROTOCOL_CLASSES: dict[str, str] = {
     "sparkplug": "protoforge.protocols.sparkplug:SparkplugServer",
     # v1.19.0 Atlas Copco Open Protocol：拧紧控制器开放协议（node-open-protocol/ToolsTalk/MES 客户端联调）
     "atlas_open": "protoforge.protocols.atlas_open:AtlasOpenServer",
+    # v1.19.0 SL 651-2014 水文监测数据通信规约：遥测站 RTU 仿真（拨出连接中心站）
+    "sl651": "protoforge.protocols.sl651:SL651Server",
     # v1.9.0 主站模式：主动拨出连接真实从站（Master/Client 侧）
     "modbus_master": "protoforge.protocols.master.modbus_master:ModbusMasterServer",
     "s7_master": "protoforge.protocols.master.s7_master:S7MasterServer",

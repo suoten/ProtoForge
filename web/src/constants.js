@@ -31,6 +31,7 @@ export const protocolLabels = {
   ads: 'Beckhoff ADS',
   sparkplug: 'Sparkplug B',
   atlas_open: 'Atlas Copco Open Protocol',
+  sl651: 'SL 651-2014 Hydrology',
 }
 
 export const protocolColors = {
@@ -66,6 +67,7 @@ export const protocolColors = {
   ads: '#f97316',
   sparkplug: '#d946ef',
   atlas_open: '#0ea5e9',
+  sl651: '#2563eb',
 }
 
 export const protocolTagTypes = {
@@ -100,6 +102,7 @@ export const protocolTagTypes = {
   ads: 'warning',
   sparkplug: 'danger',
   atlas_open: 'success',
+  sl651: 'info',
 }
 
 export const protocolModes = {
@@ -134,6 +137,7 @@ export const protocolModes = {
   ads: 'Server',
   sparkplug: 'Client',
   atlas_open: 'Server',
+  sl651: 'Client',
 }
 
 export const defaultPorts = {
