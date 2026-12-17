@@ -28,6 +28,7 @@ export const protocolLabels = {
   custom_tcp: '自定义TCP',
   custom_udp: '自定义UDP',
   s7plus: 'S7Comm-Plus',
+  ads: 'Beckhoff ADS',
 }
 
 export const protocolColors = {
@@ -60,6 +61,7 @@ export const protocolColors = {
   custom_tcp: '#6b7280',
   custom_udp: '#9ca3af',
   s7plus: '#be185d',
+  ads: '#f97316',
 }
 
 export const protocolTagTypes = {
@@ -91,6 +93,7 @@ export const protocolTagTypes = {
   custom_tcp: 'default',
   custom_udp: 'default',
   s7plus: 'error',
+  ads: 'warning',
 }
 
 export const protocolModes = {
@@ -122,6 +125,7 @@ export const protocolModes = {
   custom_tcp: 'Server',
   custom_udp: 'Server',
   s7plus: 'Server',
+  ads: 'Server',
 }
 
 export const defaultPorts = {
@@ -153,6 +157,7 @@ export const defaultPorts = {
   custom_tcp: 38000,
   custom_udp: 38001,
   s7plus: 10202,
+  ads: 48898,
 }
 
 export async function fetchDefaultPorts() {

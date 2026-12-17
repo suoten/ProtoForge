@@ -8,7 +8,7 @@
 
 做工业项目的都知道那个经典时间线：上位机/网关程序写完了，**设备还在海上**。联调窗口被压到最后一周，现场一接通，协议对不上、字节序错位、地址映射不对——所有问题集中爆雷。
 
-我们团队的做法是：**用开源仿真器 ProtoForge 把联调整体前移**。一台笔记本，33 种工业协议设备随便造，你的 Kepware、组态软件、网关程序连上去，就跟连真实 PLC 一模一样。
+我们团队的做法是：**用开源仿真器 ProtoForge 把联调整体前移**。一台笔记本，34 种工业协议设备随便造，你的 Kepware、组态软件、网关程序连上去，就跟连真实 PLC 一模一样。
 
 ## 一、5 分钟搭好测试环境
 
@@ -41,7 +41,7 @@
 
 - **PLCSIM Advanced**：西门子官方，但要 TIA Portal 许可证；
 - **Ignition**：OPC 能力强，Java 体系，部署重；
-- **ProtoForge**：MIT 开源、Windows/Linux/macOS、33 种协议、138+ 模板、MCP Server（Claude/Cursor 等 AI 助手可直接操作仿真器）、4 个行业包，**商用免费无功能限制**。
+- **ProtoForge**：MIT 开源、Windows/Linux/macOS、34 种协议、138+ 模板、MCP Server（Claude/Cursor 等 AI 助手可直接操作仿真器）、4 个行业包，**商用免费无功能限制**。
 
 项目地址：[github.com/suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 同步，国内下载快）。新手教程、操作手册、QQ 交流群（866599071）都在 README 里。
 

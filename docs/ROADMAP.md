@@ -77,8 +77,9 @@
 - ✅ **Modbus DTU 反向注册包**（`mode=dtu_client`）：DTU 主动外呼透传云/主站平台 + 自定义注册/心跳包（hex/ascii）+ 断线自动重连——4G DTU 免公网 IP 直连仿真器。
 - ✅ **点表线性缩放 + 位枚举 Value Map**：工程值 = raw×k+b 网关语义（模拟侧存工程值、寄存器走 wire raw，外部客户端按 k/b 还原），值映射按标签写入自动反解、读值附显示标签；CSV 导入导出与点位编辑界面同步支持。
 - ✅ **IEC 104 M_IT_TB_1**：int32/uint32 累积量默认带 CP56Time2a 时标上送（TI 37，电表/流量场景；`it_with_timestamp=false` 回退 TI 15）；顺带修正 CP56Time2a 毫秒域丢失亚秒的问题。
+- ✅ **Beckhoff ADS 从站**（v1.19.0）：AMS/ADS over TCP（48898）+ pyads 完整流程兼容——ReadDeviceInfo/ReadState/Read/Write/ReadWrite，符号名→句柄（0xF003）→按句柄读写（0xF005）→释放（0xF006）；bool/int16/int32/float/string 小端编码，只读符号写保护（1803）、未知符号（1810）；倍福 PLC/TwinCAT 联调零硬件。
 - 🔜 **S7 块上传/下载**：DB 块管理（含 python-snap7 块读取兼容修复）。
-- 🗓 **协议征集（按 👍 热度排期）**：MQTT Sparkplug B、Beckhoff ADS、Atlas Copco Open Protocol、DL/T 698.45、GDW 1376.1、SL 651-2014。
+- 🗓 **协议征集（按 👍 热度排期）**：MQTT Sparkplug B、Atlas Copco Open Protocol、DL/T 698.45、GDW 1376.1、SL 651-2014。
 
 ### v1.20 「团队与企业边界」— 企业版模块首发（规划）
 

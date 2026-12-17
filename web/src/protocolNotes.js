@@ -226,6 +226,18 @@ export const PROTOCOL_NOTES = {
       ],
     },
   },
+  ads: {
+    items: {
+      zh: [
+        'pyads 连接写法：pyads.connect("127.0.0.1.1.1", 851) —— 第一参数是 AMS NetID（本仿真器不校验内容，合法 6 段格式即可），第二参数是 AMS 目标端口（默认 851）；TCP 层自动走 48898 端口，无需手动指定',
+        '点位名即 PLC 符号名：pyads read_by_name / write_by_name 直接填点位名（支持 Main.xxx 风格全限定名）；对只读点位写入会返回 ADS 错误码 1803，未知符号返回 1810',
+      ],
+      en: [
+        'pyads usage: pyads.connect("127.0.0.1.1.1", 851) — the first argument is the AMS NetID (not validated by this simulator; any valid 6-segment form works), the second is the AMS target port (default 851); the TCP layer automatically uses port 48898',
+        'Point names are PLC symbol names: pyads read_by_name / write_by_name use them directly (Main.xxx qualified names supported); writing to a read-only point returns ADS error 1803, unknown symbols return 1810',
+      ],
+    },
+  },
 }
 
 /** 设备数据外送（协议外）通用提示：连接引导中说明转发能力 */

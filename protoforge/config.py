@@ -120,6 +120,7 @@ class Settings(BaseSettings):
     custom_udp_port: int = 38001
     s7plus_port: int = 10202
     mewtocol_port: int = 2049
+    ads_port: int = 48898  # v1.19.0: Beckhoff ADS/AMS router
 
     # FIXED: 添加配置验证器
     @field_validator("port")
@@ -209,6 +210,7 @@ class Settings(BaseSettings):
             "custom_udp": {"port": self.custom_udp_port, "host": self.host or "0.0.0.0"},
             "s7plus": {"port": self.s7plus_port, "host": self.host or "0.0.0.0"},
             "mewtocol": {"port": self.mewtocol_port, "host": self.host or "0.0.0.0"},
+            "ads": {"port": self.ads_port, "host": self.host or "0.0.0.0"},
         }
 
     model_config = {

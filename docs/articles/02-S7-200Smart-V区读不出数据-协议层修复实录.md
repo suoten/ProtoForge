@@ -63,7 +63,7 @@ Q 区地址解析一直是对的（`0x82` 存储区），但读值异常。抓�
 
 ## 工具与代码
 
-仿真器是 MIT 开源的 [ProtoForge](https://github.com/suoten/ProtoForge)（Python，33 种工业协议，138+ 设备模板），S7 从站/主站都内置，源码里可以直接看 `_parse_s7_address` / `_parse_s7_bit` 的实现。相关修复在 v1.16.5 / v1.16.6 的 CHANGELOG 里有完整帧级描述。
+仿真器是 MIT 开源的 [ProtoForge](https://github.com/suoten/ProtoForge)（Python，34 种工业协议，138+ 设备模板），S7 从站/主站都内置，源码里可以直接看 `_parse_s7_address` / `_parse_s7_bit` 的实现。相关修复在 v1.16.5 / v1.16.6 的 CHANGELOG 里有完整帧级描述。
 
 ---
 

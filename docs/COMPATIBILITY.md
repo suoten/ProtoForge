@@ -38,6 +38,12 @@
 | FANUC 官方 fwlib32 客户端（硬件网关） | FOCAS1/Ethernet 原生协议 | ✅ 帧级实现（v1.18.2，待真机验证） | 按公开逆向实现（pyfanuc/pyfocas）重写：A0A0A0A0 同步帧 + CR 握手 + 命令块协议，支持 prognum/actf/acts/position/statinfo/alarm/sysinfo/seqnum/日期时间。帧级测试 8 例全过；**请用硬件网关实测并回报** |
 | 哈斯 NGC 采集端 | MTConnect (`/current` `/sample` `/probe`) | ⚠️ 待实测 | 已提供对接步骤，等真实客户端回报 |
 
+## Beckhoff ADS/AMS
+
+| 客户端 | 能力范围 | 状态 | 验证来源 |
+|---|---|---|---|
+| pyads（read_by_name / write_by_name / get_handle / release_handle） | ReadDeviceInfo/ReadState/Read/Write/ReadWrite 全流程，符号名→句柄→按句柄读写→释放 | ✅ 帧级实现（v1.19.0，待 pyads 实测回报） | AMS 34 字节头 + 0xF003/0xF005/0xF006 索引组，线级 mini AMS client 回归 9 例（bool/int16/32/float/string 编码、只读 1803、未知符号 1810）；**请用 pyads 连 `netid=127.0.0.1.1.1, port=851`（TCP 48898）实测并回报** |
+
 ## 明确不支持
 
 | 场景 | 原因 |

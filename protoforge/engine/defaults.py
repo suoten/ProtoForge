@@ -203,6 +203,13 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "description": "IEC 60870-5-104 Master Mode - Proactively connects OUT to a real telecontrol slave/RTU, STARTDT + periodic general interrogation (C_IC_NA_1) collects telemetry/signals, supports single command (C_SC) and setpoint (C_SE) control",
         "icon": "🔗",
     },
+    # v1.19.0 Beckhoff ADS：倍福 TwinCAT AMS/ADS 协议（pyads 客户端联调）
+    "ads": {
+        "host": "0.0.0.0", "port": 48898,
+        "display_name": "Beckhoff ADS",
+        "description": "Beckhoff TwinCAT ADS/AMS Protocol - standard software interface of Beckhoff PLCs, AMS router over TCP 48898, compatible with pyads/TwinCAT clients: ReadDeviceInfo/ReadState/Read/Write/ReadWrite + symbol handle management (symname to handle, then read/write by handle), little-endian encoding per data type",
+        "icon": "🟠",
+    },
 }
 
 PROTOCOL_DEVICE_CONFIG = {
@@ -350,6 +357,10 @@ PROTOCOL_DEVICE_CONFIG = {
         {"key": "common_address", "label": "Common Address (CA)", "type": "number", "default": 1, "min": 1, "max": 65535, "description": "ASDU common address of the controlled station"},
         {"key": "scan_interval", "label": "Scan Interval (s)", "type": "number", "default": 5.0, "min": 0.5, "max": 3600, "description": "General interrogation cycle in seconds (0.5-3600)"},
         {"key": "timeout", "label": "Timeout (s)", "type": "number", "default": 3.0, "min": 0.5, "max": 60, "description": "Connection/IO/GI timeout in seconds"},
+    ],
+    "ads": [
+        {"key": "ads_port", "label": "AMS Target Port", "type": "number", "default": 851, "min": 1, "max": 65535, "description": "AMS target port presented by this PLC runtime (TwinCAT3 runtime=851; pyads connect(netid, 851))"},
+        {"key": "device_name", "label": "Device Name (ReadDeviceInfo)", "type": "string", "default": "ProtoForge ADS Simulator", "description": "Device name returned by the ADS ReadDeviceInfo command"},
     ],
 }
 
