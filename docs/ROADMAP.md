@@ -76,7 +76,7 @@
 - ✅ **互操作实测矩阵**：[docs/interop-matrix.md](interop-matrix.md) 用 pymodbus/asyncua/python-snap7/amqtt 独立第三方客户端逐项实测，可一条命令复跑。
 - ✅ **Modbus DTU 反向注册包**（`mode=dtu_client`）：DTU 主动外呼透传云/主站平台 + 自定义注册/心跳包（hex/ascii）+ 断线自动重连——4G DTU 免公网 IP 直连仿真器。
 - ✅ **点表线性缩放 + 位枚举 Value Map**：工程值 = raw×k+b 网关语义（模拟侧存工程值、寄存器走 wire raw，外部客户端按 k/b 还原），值映射按标签写入自动反解、读值附显示标签；CSV 导入导出与点位编辑界面同步支持。
-- 🔜 **IEC 104 M_IT_TB_1**：带 CP56Time2a 时标的累积量遥测（电表/流量场景）。
+- ✅ **IEC 104 M_IT_TB_1**：int32/uint32 累积量默认带 CP56Time2a 时标上送（TI 37，电表/流量场景；`it_with_timestamp=false` 回退 TI 15）；顺带修正 CP56Time2a 毫秒域丢失亚秒的问题。
 - 🔜 **S7 块上传/下载**：DB 块管理（含 python-snap7 块读取兼容修复）。
 - 🗓 **协议征集（按 👍 热度排期）**：MQTT Sparkplug B、Beckhoff ADS、Atlas Copco Open Protocol、DL/T 698.45、GDW 1376.1、SL 651-2014。
 

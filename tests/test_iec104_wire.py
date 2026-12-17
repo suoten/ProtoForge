@@ -86,6 +86,7 @@ def build_device() -> DeviceConfig:
             PointConfig(name="bus_voltage", address="1", data_type="float32"),
             PointConfig(name="feeder_current", address="2", data_type="float32"),
             PointConfig(name="breaker_1_status", address="3", data_type="bool"),
+            PointConfig(name="energy_total", address="4", data_type="uint32"),
         ],
     )
 
@@ -179,13 +180,13 @@ async def test_general_interrogation_flow():
         assert con[9] == 20  # QOI right after header(6)+IOA(3)
 
         got = {}
-        for _ in range(3):
+        for _ in range(4):
             d = await master.recv_i()
             dti, _v, dcot, _o, dca = MiniMaster.parse_asdu_header(d)
             assert dcot == 20 and dca == CA
             ioa = d[6] | d[7] << 8 | d[8] << 16
             got[ioa] = dti
-        assert got == {1: 13, 2: 13, 3: 1}
+        assert got == {1: 13, 2: 13, 3: 1, 4: 37}  # uint32 累积量默认 M_IT_TB_1
 
         term = await master.recv_i()
         assert MiniMaster.parse_asdu_header(term)[:3] == (100, 1, 10)
@@ -270,3 +271,87 @@ async def test_ioa_full_24bit():
     from protoforge.protocols.iec104.server import IEC104Server as S
     assert S._encode_ioa(0x0F0102) == bytes([0x02, 0x01, 0x0F])
     assert S._decode_ioa(bytes([0x02, 0x01, 0xF0])) == 0xF00102
+
+
+# ---------------------------------------------------------------------------
+#  M_IT_TB_1（v1.19）：int32/uint32 累积量带 CP56Time2a 时标
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_integrated_totals_m_it_tb_1():
+    """默认 it_with_timestamp=true：uint32 → TI 37，对象 = BCR(4)+QDS(1)+CP56Time2a(7)。"""
+    import time as _time
+
+    server = await start_server(IEC104Server())
+    try:
+        await server.sync_point_value("dev-104", "energy_total", 12345678)
+        reader, writer = await asyncio.open_connection(HOST, PORT)
+        master = MiniMaster(reader, writer)
+        await master.startdt()
+
+        asdu = None
+        for _ in range(20):
+            d = await master.recv_i()
+            ioa = d[6] | d[7] << 8 | d[8] << 16
+            if ioa == 4:
+                asdu = d
+                break
+        assert asdu is not None, "energy_total frame not received"
+
+        ti, vsq, cot, oa, ca = MiniMaster.parse_asdu_header(asdu)
+        assert ti == 37  # M_IT_TB_1
+        assert ca == CA and cot == 1  # cyclic
+        # 对象长度：6 头 + 3 IOA + 12 对象 = 21
+        assert len(asdu) == 21, len(asdu)
+        bcr = struct.unpack("<i", asdu[9:13])[0]
+        assert bcr == 12345678, bcr
+        qds = asdu[13]
+        assert qds == 0x00  # 质量位：好
+        # CP56Time2a：ms 域（分钟内毫秒）与年月日合理性
+        ms_in_min = asdu[14] | asdu[15] << 8
+        now = _time.time()
+        now_ms = int((now % 60) * 1000)
+        diff = abs(ms_in_min - now_ms)
+        diff = min(diff, 60000 - diff)  # 分钟翻转边界
+        assert diff < 2000, (ms_in_min, now_ms)
+        lt = _time.localtime(now)
+        assert (asdu[16] & 0x3F) == lt.tm_min  # 分
+        assert (asdu[17] & 0x1F) == lt.tm_hour  # 时
+        assert (asdu[18] & 0x1F) == lt.tm_mday  # 日
+        assert (asdu[19] & 0x0F) == lt.tm_mon  # 月
+        assert asdu[20] == lt.tm_year % 100  # 年
+        writer.close()
+    finally:
+        await stop_server(server)
+
+
+@pytest.mark.asyncio
+async def test_integrated_totals_legacy_ti_15_when_disabled():
+    """it_with_timestamp=false：回退 M_IT_NA_1（TI 15，对象 5 字节无时标）。"""
+    server = IEC104Server()
+    await server.create_device(build_device())
+    await server.start({"host": HOST, "port": PORT, "common_address": CA,
+                        "scan_interval": 0.2, "it_with_timestamp": False})
+    try:
+        await asyncio.sleep(0.15)
+        await server.sync_point_value("dev-104", "energy_total", 999)
+        reader, writer = await asyncio.open_connection(HOST, PORT)
+        master = MiniMaster(reader, writer)
+        await master.startdt()
+
+        asdu = None
+        for _ in range(20):
+            d = await master.recv_i()
+            ioa = d[6] | d[7] << 8 | d[8] << 16
+            if ioa == 4:
+                asdu = d
+                break
+        assert asdu is not None
+        ti, _vsq, _cot, _oa, ca = MiniMaster.parse_asdu_header(asdu)
+        assert ti == 15  # M_IT_NA_1
+        assert len(asdu) == 14  # 6 + 3 + 5（无时标）
+        assert struct.unpack("<i", asdu[9:13])[0] == 999
+        writer.close()
+    finally:
+        await stop_server(server)

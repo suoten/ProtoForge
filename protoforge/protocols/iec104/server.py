@@ -10,7 +10,9 @@ Implements:
   - I-format: carries one or more ASDUs
   - ASDU header: TI(1) + VSQ(1) + COT(1) + OA(1) + CA(2 LE)
   - Monitor direction: M_SP_NA(1), M_DP_NA(3), M_ME_NB(11), M_ME_NC(13),
-    M_IT_NA(15) (+ CP56Time2a time-tagged variants on the decode side)
+    M_IT_NA(15), M_IT_TB_1(37) — int32/uint32 累积量默认带 CP56Time2a 时标
+    （it_with_timestamp=false 回退 TI 15），其余 CP56Time2a time-tagged variants
+    on the decode side
   - Control direction: C_SC_NA(45), C_DC_NA(46), C_SE_NB(49), C_SE_NC(50)
     and their CP56Time2a time-tagged variants C_SC_TA(58), C_DC_TA(59),
     C_SE_NB_TA(61), C_SE_NC_TA(62)
@@ -65,6 +67,7 @@ TI_MEASURED_NORM = 9     # M_ME_NA_1
 TI_MEASURED_SCALED = 11  # M_ME_NB_1
 TI_MEASURED_FLOAT = 13   # M_ME_NC_1
 TI_INTEGRATED_TOTAL = 15  # M_IT_NA_1
+TI_INTEGRATED_TOTAL_TA = 37  # M_IT_TB_1（带 CP56Time2a 时标的累积量遥测）
 TI_SINGLE_CMD = 45       # C_SC_NA_1
 TI_DOUBLE_CMD = 46       # C_DC_NA_1
 TI_SETPOINT_SCALED = 49  # C_SE_NB_1
@@ -107,11 +110,12 @@ _DATA_TYPE_TO_TI: dict[str, int] = {
 def _build_cp56time2a(ts: float | None = None) -> bytes:
     """Encode a UNIX timestamp into 7-byte CP56Time2a.
 
-    Milliseconds field carries second*1000; weekday uses IEC convention
-    (1=Monday..7=Sunday).
+    毫秒域为分钟内毫秒数（0..59999，含秒与亚秒），weekday 用 IEC 约定
+    (1=Monday..7=Sunday)。
     """
-    t = time.localtime(ts if ts is not None else time.time())
-    ms = t.tm_sec * 1000
+    ts = time.time() if ts is None else ts
+    t = time.localtime(ts)
+    ms = int((ts % 60) * 1000)
     weekday = (t.tm_wday + 1) % 7 or 7  # tm_wday: 0=Mon..6=Sun -> 1..7
     return bytes([
         ms & 0xFF, (ms >> 8) & 0xFF,
@@ -164,6 +168,7 @@ def _monitor_ti_payload_size(ti: int) -> int:
         TI_MEASURED_SCALED: 3,
         TI_MEASURED_FLOAT: 5,
         TI_INTEGRATED_TOTAL: 5,
+        TI_INTEGRATED_TOTAL_TA: 12,  # BCR(4)+QDS(1)+CP56Time2a(7)
     }.get(ti, 3)
 
 
@@ -232,6 +237,7 @@ class IEC104Server(ProtocolServer):
         self._connections: dict[asyncio.StreamWriter, dict[str, Any]] = {}
         self._scan_task: asyncio.Task | None = None
         self._scan_interval: float = 5.0
+        self._it_with_timestamp: bool = True  # int32/uint32 累积量默认 M_IT_TB_1（带时标）
         self._common_address: int = 1  # Common address of ASDU
         self._originator_address: int = 0
         self._k_factor: int = 12  # k parameter (max outstanding APDUs)
@@ -253,6 +259,7 @@ class IEC104Server(ProtocolServer):
         self._common_address = int(config.get("common_address", 1))
         self._originator_address = int(config.get("originator_address", 0))
         self._scan_interval = float(config.get("scan_interval", 5.0))
+        self._it_with_timestamp = bool(config.get("it_with_timestamp", True))
         self._k_factor = int(config.get("k_factor", 12))
         self._w_factor = int(config.get("w_factor", 8))
         try:
@@ -469,6 +476,7 @@ class IEC104Server(ProtocolServer):
             TI_MEASURED_SCALED: 3,
             TI_MEASURED_FLOAT: 5,
             TI_INTEGRATED_TOTAL: 5,
+            TI_INTEGRATED_TOTAL_TA: 12,
             TI_SINGLE_CMD: 1,
             TI_DOUBLE_CMD: 1,
             TI_SETPOINT_SCALED: 3,
@@ -654,16 +662,28 @@ class IEC104Server(ProtocolServer):
         h += struct.pack("<H", ca & 0xFFFF)
         return bytes(h)
 
+    def _effective_ti(self, behavior: IEC104DeviceBehavior, point_name: str) -> int:
+        """点位实际发送的 TI：int32/uint32 累积量按 it_with_timestamp 升级为 M_IT_TB_1。"""
+        ti = behavior.get_ti_for_point(point_name)
+        if self._it_with_timestamp and ti == TI_INTEGRATED_TOTAL:
+            return TI_INTEGRATED_TOTAL_TA
+        return ti
+
     def _build_monitor_asdu(self, behavior: IEC104DeviceBehavior, point_name: str,
                             ca: int, cot: int) -> bytes | None:
-        ti = behavior.get_ti_for_point(point_name)
+        ti = self._effective_ti(behavior, point_name)
         ioa = behavior.get_ioa(point_name)
         if not ioa and ioa != 0:
             return None
         val = behavior.get_value(point_name)
         asdu = bytearray(self._asdu_header(ti, 1, cot, ca))
         asdu += self._encode_ioa(ioa)
-        asdu += _monitor_object(ti, val)
+        if ti == TI_INTEGRATED_TOTAL_TA:
+            # M_IT_TB_1: BCR(4)+QDS(1) 与 M_IT_NA_1 相同，尾接 7 字节 CP56Time2a
+            asdu += _monitor_object(TI_INTEGRATED_TOTAL, val)
+            asdu += _build_cp56time2a()
+        else:
+            asdu += _monitor_object(ti, val)
         return bytes(asdu)
 
     async def _scan_loop(self) -> None:
@@ -791,6 +811,10 @@ class IEC104Server(ProtocolServer):
                 "scan_interval": {
                     "type": "number", "default": 5.0,
                     "description": "Periodic data scan interval in seconds"
+                },
+                "it_with_timestamp": {
+                    "type": "boolean", "default": True,
+                    "description": "int32/uint32 points sent as M_IT_TB_1 (TI 37, with CP56Time2a); false = legacy M_IT_NA_1 (TI 15)"
                 },
                 "k_factor": {
                     "type": "number", "default": 12,
