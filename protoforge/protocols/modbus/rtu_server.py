@@ -20,6 +20,8 @@ from protoforge.protocols.modbus._common import (
     parse_modbus_address,
     point_area,
     point_reg_count,
+    scale_from_raw,
+    scale_to_raw,
 )
 
 logger = logging.getLogger(__name__)
@@ -626,6 +628,8 @@ class ModbusRtuServer(ProtocolServer):
                 logger.debug("RTU read-back after external write failed for %s: %s", point.name, e)
             if value is None:
                 return
+        # 线性缩放（v1.19）：外部写入的是 wire raw，DeviceInstance 内部状态存工程值
+        value = scale_from_raw(point, value)
         try:
             asyncio.create_task(self._fire_write_callback(device_id, point.name, value))
         except RuntimeError:
@@ -906,6 +910,8 @@ class ModbusRtuServer(ProtocolServer):
             # FIXED(Issue#8): 从 store 读取（非 behavior），支持外部 Modbus 写入反映——
             # 与 TCP server 保持一致，否则外部写入的数据在 read_points 中丢失。
             value = self._read_register(point, slave_id)
+            # 线性缩放（v1.19）：store 存 wire raw，对外展示工程值 eng = raw×k+b
+            value = scale_from_raw(point, value)
             result.append(PointValue(name=point.name, value=value, timestamp=now))
         return result
 
@@ -971,7 +977,12 @@ class ModbusRtuServer(ProtocolServer):
         }
 
     def _write_point_to_store(self, point: PointConfig, value: Any, store: ModbusDataStore) -> None:
-        """将单个点位的值写入 Modbus 数据存储（提取自 _apply_device_to_context）。"""
+        """将单个点位的值写入 Modbus 数据存储（提取自 _apply_device_to_context）。
+
+        behavior/engine 侧为工程值，落寄存器前按 raw = (eng-offset)/factor 反变换，
+        外部客户端按 eng=raw×k+b 还原工程量。
+        """
+        value = scale_to_raw(point, value)
         try:
             addr, area = parse_modbus_address(point.address)
             if area == "coil":

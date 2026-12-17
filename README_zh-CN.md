@@ -2221,11 +2221,11 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 - ✅ 设备详情「客户端访问地址」一键复制（Modbus 0/1 基双记法 + OPC UA 实际 NodeId，对接零猜测）
 - ✅ GB28181 录像查询与回放（RecordInfo + MANSRTSP 播控），附真实 wvp + ZLMediaKit 容器化回归
 - ✅ 互操作实测矩阵（第三方客户端实机验证，一条命令复跑）
+- ✅ Modbus DTU 反向连接 + 注册/心跳包（4G DTU 免公网 IP 直连透传云）
+- ✅ 点表线性缩放（raw×k+b 网关语义）+ 位枚举 Value Map（按标签写入/读值附标签）
 
 **排队中（按需求热度排期）**
 
-- 🔜 Modbus DTU 反向连接 + 注册/心跳包（4G DTU 免公网 IP 直连）
-- 🔜 点表线性缩放（raw×k+b）+ 位枚举 Value Map
 - 🔜 IEC 104 M_IT_TB_1（带 CP56Time2a 时标的累积量遥测）
 - 🔜 S7 块上传/下载（含 python-snap7 兼容修复）
 

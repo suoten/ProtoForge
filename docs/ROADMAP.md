@@ -74,8 +74,8 @@
 - ✅ **客户端访问地址一键复制**：设备详情直出 Modbus 0/1 基双记法（`4x0`/`40001` + 跨度）与 OPC-UA 实际 NodeId，上位机对接零猜测。
 - ✅ **GB28181 录像查询与回放**：RecordInfo + Playback（MANSRTSP 播控），NVR 多通道模拟器补齐国标 B4 链路；`scripts/wvp-regression` 提供与真实 wvp + ZLMediaKit 的容器化端到端回归（Issue#41）。
 - ✅ **互操作实测矩阵**：[docs/interop-matrix.md](interop-matrix.md) 用 pymodbus/asyncua/python-snap7/amqtt 独立第三方客户端逐项实测，可一条命令复跑。
-- 🔜 **Modbus DTU 反向注册包**：DTU 主动外呼模式 + 自定义注册/心跳包——4G DTU 免公网 IP 直连仿真器。
-- 🔜 **点表线性缩放 + 位枚举 Value Map**：raw×k+b 工程量换算、bit 掩码状态枚举。
+- ✅ **Modbus DTU 反向注册包**（`mode=dtu_client`）：DTU 主动外呼透传云/主站平台 + 自定义注册/心跳包（hex/ascii）+ 断线自动重连——4G DTU 免公网 IP 直连仿真器。
+- ✅ **点表线性缩放 + 位枚举 Value Map**：工程值 = raw×k+b 网关语义（模拟侧存工程值、寄存器走 wire raw，外部客户端按 k/b 还原），值映射按标签写入自动反解、读值附显示标签；CSV 导入导出与点位编辑界面同步支持。
 - 🔜 **IEC 104 M_IT_TB_1**：带 CP56Time2a 时标的累积量遥测（电表/流量场景）。
 - 🔜 **S7 块上传/下载**：DB 块管理（含 python-snap7 块读取兼容修复）。
 - 🗓 **协议征集（按 👍 热度排期）**：MQTT Sparkplug B、Beckhoff ADS、Atlas Copco Open Protocol、DL/T 698.45、GDW 1376.1、SL 651-2014。

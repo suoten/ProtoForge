@@ -135,6 +135,37 @@ WRITE_FC_AREA_MAP: dict[int, str] = {
     0x10: "holding", 0x16: "holding", 0x17: "holding",
 }
 
+
+# ---------------------------------------------------------------------------
+#  点表线性缩放（网关语义：工程值 = raw × scale_factor + scale_offset）
+# ---------------------------------------------------------------------------
+
+def scale_to_raw(point: PointConfig, value: Any) -> Any:
+    """工程值 → wire raw：raw = (工程值 - offset) / factor（客户端按 eng=raw*k+b 还原）。
+
+    bool 点位与默认 k=1/b=0 时原样返回，不影响既有行为。
+    """
+    if point.scale_factor == 1.0 and point.scale_offset == 0.0:
+        return value
+    if point.data_type.value == "bool":
+        return value
+    try:
+        return (float(value) - point.scale_offset) / point.scale_factor
+    except (TypeError, ValueError):
+        return value
+
+
+def scale_from_raw(point: PointConfig, value: Any) -> Any:
+    """wire raw → 工程值：eng = raw × factor + offset（供 UI/历史/转发展示工程量）。"""
+    if point.scale_factor == 1.0 and point.scale_offset == 0.0:
+        return value
+    if point.data_type.value == "bool":
+        return value
+    try:
+        return float(value) * point.scale_factor + point.scale_offset
+    except (TypeError, ValueError):
+        return value
+
 # 存储区中文名（用于重叠冲突提示）
 _AREA_CN_LABELS: dict[str, str] = {
     "coil": "线圈区(0区)",

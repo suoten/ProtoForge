@@ -24,6 +24,8 @@ from protoforge.protocols.modbus._common import (
     parse_modbus_address,
     point_area,
     point_reg_count,
+    scale_from_raw,
+    scale_to_raw,
 )
 
 logger = logging.getLogger(__name__)
@@ -763,6 +765,8 @@ class ModbusTcpServer(ProtocolServer):
             # FIXED: 从 store 读取（非 behavior），支持外部 Modbus 写入反映——双向写关键。
             # store 由 _apply_device_to_context（behavior→store）和原生帧处理器（外部写入→store）共同维护。
             value = self._read_register(point, slave_id)
+            # 线性缩放（v1.19）：store 存 wire raw，对外展示工程值 eng = raw×k+b
+            value = scale_from_raw(point, value)
             result.append(PointValue(name=point.name, value=value, timestamp=now))
         return result
 
@@ -818,7 +822,12 @@ class ModbusTcpServer(ProtocolServer):
         }
 
     def _write_point_to_store(self, point: PointConfig, value: Any, store: ModbusDataStore) -> None:
-        """将单个点位的值写入 Modbus 数据存储（提取自 _apply_device_to_context）。"""
+        """将单个点位的值写入 Modbus 数据存储（提取自 _apply_device_to_context）。
+
+        behavior/engine 侧为工程值，落寄存器前按 raw = (eng-offset)/factor 反变换，
+        外部客户端按 eng=raw×k+b 还原工程量。
+        """
+        value = scale_to_raw(point, value)
         try:
             addr, area = parse_modbus_address(point.address)
             if area == "coil":
@@ -1118,13 +1127,13 @@ class ModbusTcpServer(ProtocolServer):
         if not target:
             return
         device_id, point_name = target
+        config = self._device_configs.get(device_id)
+        point = next((p for p in config.points if p.name == point_name), None) if config else None
         if value is None:
             # Multi-register/coil frame handlers (FC0F/10/17) don't carry a
             # scalar value; without reading the written value back the engine's
             # DeviceInstance.write_point(None) is rejected and the 30s write
             # freeze never engages, so the generator overwrites the push.
-            config = self._device_configs.get(device_id)
-            point = next((p for p in config.points if p.name == point_name), None) if config else None
             if point is not None:
                 try:
                     value = self._read_register(point, self._slave_map.get(device_id, 1))
@@ -1132,6 +1141,9 @@ class ModbusTcpServer(ProtocolServer):
                     logger.debug("Failed to read back written value for %s.%s: %s", device_id, point_name, e)
             if value is None:
                 return
+        # 线性缩放（v1.19）：外部写入的是 wire raw，DeviceInstance 内部状态存工程值
+        if point is not None:
+            value = scale_from_raw(point, value)
         asyncio.create_task(self._fire_write_callback(device_id, point_name, value))
 
     async def _fire_write_callback(self, device_id: str, point_name: str, value: Any) -> None:

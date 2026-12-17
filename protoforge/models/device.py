@@ -131,10 +131,33 @@ class PointConfig(BaseModel):
     fixed_value: Any | None = None
     deadband: float = 0.0
 
+    # 线性缩放（网关语义：工程值 = raw × scale_factor + scale_offset，
+    # raw 为协议线上值/寄存器值；默认 1.0/0.0 即不缩放，scale_factor 不可为 0）
+    scale_factor: float = 1.0
+    scale_offset: float = 0.0
+
+    # 位枚举/值映射：键为可解析整数（支持 "0"/"0b01"/"0x1" 等进字面量与前导零），
+    # 值为显示标签；模拟端写入标签时自动反解为对应数值
+    value_map: dict[str, str] = Field(default_factory=dict)
+
     @model_validator(mode="after")
     def validate_min_max(self):
         if self.min_value is not None and self.max_value is not None and self.min_value > self.max_value:
             raise ValueError(f"min_value ({self.min_value}) must be <= max_value ({self.max_value}) for point '{self.name}'")
+        return self
+
+    @model_validator(mode="after")
+    def validate_scaling_and_value_map(self):
+        if self.scale_factor == 0:
+            raise ValueError(f"scale_factor must not be 0 for point '{self.name}'")
+        for key in self.value_map:
+            try:
+                int(key, 0)
+            except ValueError:
+                try:
+                    int(key)  # 前导零等 int(k,0) 拒绝的十进制形式
+                except ValueError:
+                    raise ValueError(f"value_map key '{key}' is not an integer literal for point '{self.name}'") from None
         return self
 
 
@@ -155,6 +178,7 @@ class PointValue(BaseModel):
     quality: str = "good"
     quality_code: int | None = None  # OPC UA StatusCode (32-bit)，None 表示未计算
     simulated: bool = False
+    label: str | None = None  # value_map 命中时的显示标签（如 "运行"/"停机"）
 
 
 class DeviceStatus(str, Enum):

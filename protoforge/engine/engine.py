@@ -967,6 +967,43 @@ class SimulationEngine:
             result.append(self._get_device_info(instance))
         return result
 
+    @staticmethod
+    def _value_map_int_lookup(value_map: dict[str, str]) -> dict[str, str]:
+        """value_map 键归一为十进制字符串 → 标签查找表（"0b01"/"0x1"/"01" → "1"）。"""
+        lookup: dict[str, str] = {}
+        for k, label in value_map.items():
+            try:
+                v = int(k, 0)
+            except ValueError:
+                try:
+                    v = int(k)
+                except ValueError:
+                    continue
+            lookup[str(v)] = label
+        return lookup
+
+    def _annotate_value_labels(self, instance, points: list) -> list:
+        """value_map 命中时为 PointValue 附加显示标签（如 0→"停机"、1→"运行"）。"""
+        vmaps = {p.name: self._value_map_int_lookup(p.value_map)
+                 for p in instance.config.points if p.value_map}
+        if not vmaps:
+            return points
+        for pv in points:
+            lookup = vmaps.get(pv.name)
+            if not lookup:
+                continue
+            if isinstance(pv.value, bool):
+                key = str(int(pv.value))
+            elif isinstance(pv.value, (int, float)):
+                f = float(pv.value)
+                key = str(int(f)) if f.is_integer() else str(pv.value)
+            else:
+                key = str(pv.value)
+            label = lookup.get(key)
+            if label is not None:
+                pv.label = label
+        return points
+
     async def read_device_points(self, device_id: str) -> list[PointValue]:
         instance = self._devices.get(device_id)
         if not instance:
@@ -979,7 +1016,7 @@ class SimulationEngine:
             memory_points = instance.read_all_points()
             for p in memory_points:
                 p.simulated = True
-            return memory_points
+            return self._annotate_value_labels(instance, memory_points)
 
         server = self._protocol_servers.get(instance.protocol)
         if server and server.status == ProtocolStatus.RUNNING:
@@ -994,7 +1031,7 @@ class SimulationEngine:
                             merged.append(proto_map[mp.name])
                         else:
                             merged.append(mp)
-                    return merged
+                    return self._annotate_value_labels(instance, merged)
             except Exception as e:
                 logger.warning(
                     "Failed to read points from protocol server for %s, falling back to memory: %s",
@@ -1003,12 +1040,35 @@ class SimulationEngine:
         memory_points = instance.read_all_points()
         for p in memory_points:
             p.simulated = True
-        return memory_points
+        return self._annotate_value_labels(instance, memory_points)
 
     async def write_device_point(self, device_id: str, point_name: str, value: Any) -> bool:
         instance = self._devices.get(device_id)
         if not instance:
             raise ValueError(f"Device not found: {device_id}")
+
+        # value_map 位枚举（v1.19）：按标签写入自动反解为数值（"运行"→1）；
+        # 数值写入不受影响，键字面量（"0x1"）也可直接写入
+        point_cfg = next((p for p in instance.config.points if p.name == point_name), None)
+        if point_cfg and point_cfg.value_map and isinstance(value, str):
+            resolved = None
+            for k, label in point_cfg.value_map.items():
+                if value == label:
+                    try:
+                        resolved = int(k, 0)
+                    except ValueError:
+                        try:
+                            resolved = int(k)
+                        except ValueError:
+                            continue
+                    break
+            if resolved is None:
+                try:
+                    resolved = int(value, 0)
+                except ValueError:
+                    resolved = None
+            if resolved is not None:
+                value = resolved
 
         # 网络仿真: 延迟
         await self._network_sim.delay()

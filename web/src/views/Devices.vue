@@ -1223,6 +1223,30 @@ function makeDevSelectRenderer(key, options) {
   })
 }
 
+// 位枚举值映射编辑：JSON 文本（{"0":"停机","1":"运行"}），非法 JSON 保留旧值
+function makeDevValueMapRenderer() {
+  return (_row, idx) => {
+    const p = editDevice.value.points?.[idx]
+    const vm = p?.value_map
+    const text = vm && Object.keys(vm).length ? JSON.stringify(vm) : ''
+    return h(NInput, {
+      value: text,
+      size: 'tiny',
+      placeholder: '{"0":"OFF","1":"ON"}',
+      style: 'width:100%',
+      onUpdateValue: (v) => {
+        if (!p) return
+        const s = String(v).trim()
+        if (!s) { p.value_map = {}; return }
+        try {
+          const parsed = JSON.parse(s)
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) p.value_map = parsed
+        } catch { /* 非法 JSON 保留旧值 */ }
+      },
+    })
+  }
+}
+
 const editDevicePointColumns = computed(() => [
   { type: 'expand', renderExpand: renderDevGenConfigExpand },
   { title: t('common.name'), key: 'name', width: 110, render: makeDevEditRenderer('name', NInput) },
@@ -1234,6 +1258,9 @@ const editDevicePointColumns = computed(() => [
   { title: t('common.minValue'), key: 'min_value', width: 110, render: makeDevEditRenderer('min_value', NInputNumber) },
   { title: t('common.maxValue'), key: 'max_value', width: 110, render: makeDevEditRenderer('max_value', NInputNumber) },
   { title: t('common.fixedValue'), key: 'fixed_value', width: 90, render: makeDevEditRenderer('fixed_value', NInput) },
+  { title: t('common.scaleFactor'), key: 'scale_factor', width: 100, render: makeDevEditRenderer('scale_factor', NInputNumber) },
+  { title: t('common.scaleOffset'), key: 'scale_offset', width: 100, render: makeDevEditRenderer('scale_offset', NInputNumber) },
+  { title: t('common.valueMap'), key: 'value_map', width: 170, render: makeDevValueMapRenderer() },
   { title: t('common.unit'), key: 'unit', width: 70, render: makeDevEditRenderer('unit', NInput) },
   { title: t('common.description'), key: 'description', width: 100, render: makeDevEditRenderer('description', NInput) },
   { title: t('common.action'), key: 'actions', width: 60, render: (_row, idx) => h(NButton, { size: 'tiny', type: 'error', onClick: () => editDevice.value.points.splice(idx, 1) }, () => t('common.delete')) },
@@ -1249,7 +1276,7 @@ function addEditDevicePoint() {
   const address = proto === 'ab' ? name : nextFreeModbusAddress(editDevice.value.points, 'float32')
   // 默认地址自动避开已占用寄存器（多字节类型占多个，与后端重叠校验规则一致），
   // 否则保存时会被 400 "检测到同设备点位地址重叠" 拦截，表现为"更新失败"
-  editDevice.value.points.push({ name, address, data_type: 'float32', access: 'rw', generator_type: 'random', gen_interval: 0, min_value: 0, max_value: 100, fixed_value: null, unit: '', description: '', generator_config: {} })
+  editDevice.value.points.push({ name, address, data_type: 'float32', access: 'rw', generator_type: 'random', gen_interval: 0, min_value: 0, max_value: 100, fixed_value: null, unit: '', description: '', generator_config: {}, scale_factor: 1.0, scale_offset: 0.0, value_map: {} })
 }
 
 async function simpleCloneDevice(row) {
@@ -1751,6 +1778,9 @@ async function openEditDevice(row) {
         unit: p.unit || '',
         description: p.description || '',
         generator_config: p.generator_config || {},
+        scale_factor: p.scale_factor ?? 1.0,
+        scale_offset: p.scale_offset ?? 0.0,
+        value_map: p.value_map || {},
       })),
     }
     const { fields, defaults } = await loadDeviceConfig(row.protocol)

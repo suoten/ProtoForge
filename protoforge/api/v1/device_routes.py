@@ -412,33 +412,29 @@ async def export_devices_csv(protocol: str | None = None, _user: dict[str, Any] 
     writer.writerow(["device_id", "device_name", "protocol", "point_name", "address",
                      "data_type", "unit", "description", "access", "generator_type",
                      "min_value", "max_value", "fixed_value",
-                     "generator_config", "gen_interval", "deadband"])
+                     "generator_config", "gen_interval", "deadband",
+                     "scale_factor", "scale_offset", "value_map"])
     for dev in devices:
         dev_id = getattr(dev, "id", "") if not isinstance(dev, dict) else dev.get("id", "")
         dev_name = getattr(dev, "name", "") if not isinstance(dev, dict) else dev.get("name", "")
         dev_proto = getattr(dev, "protocol", "") if not isinstance(dev, dict) else dev.get("protocol", "")
-        dev_points = getattr(dev, "points", []) if not isinstance(dev, dict) else dev.get("points", [])
-        for pt in dev_points:
-            pt_name = getattr(pt, "name", "") if not isinstance(pt, dict) else pt.get("name", "")
-            pt_addr = getattr(pt, "address", "") if not isinstance(pt, dict) else pt.get("address", "")
-            pt_dt = getattr(pt, "data_type", "") if not isinstance(pt, dict) else pt.get("data_type", "")
-            pt_unit = getattr(pt, "unit", "") if not isinstance(pt, dict) else pt.get("unit", "")
-            pt_desc = getattr(pt, "description", "") if not isinstance(pt, dict) else pt.get("description", "")
-            pt_access = getattr(pt, "access", "rw") if not isinstance(pt, dict) else pt.get("access", "rw")
-            pt_gen = getattr(pt, "generator_type", "fixed") if not isinstance(pt, dict) else pt.get("generator_type", "fixed")
-            pt_gen_cfg = getattr(pt, "generator_config", None) if not isinstance(pt, dict) else pt.get("generator_config", None)
-            pt_gi = getattr(pt, "gen_interval", 0) if not isinstance(pt, dict) else pt.get("gen_interval", 0)
-            pt_db = getattr(pt, "deadband", 0) if not isinstance(pt, dict) else pt.get("deadband", 0)
-            gen_cfg_str = ""
-            if isinstance(pt_gen_cfg, dict) and pt_gen_cfg:
-                gen_cfg_str = json.dumps(pt_gen_cfg, ensure_ascii=False)
+        # 配置字段必须取自 PointConfig（DeviceInfo.points 是 PointValue 展示值，
+        # 无 address/data_type 等配置字段——此前导出的配置列全为空）
+        cfg = engine.get_device_config(dev_id)
+        for pt in (cfg.points if cfg else []):
+            gen_cfg_str = json.dumps(pt.generator_config, ensure_ascii=False) if pt.generator_config else ""
+            vm_str = json.dumps(pt.value_map, ensure_ascii=False) if pt.value_map else ""
             writer.writerow([
                 dev_id, dev_name, dev_proto,
-                pt_name, pt_addr, pt_dt, pt_unit, pt_desc, pt_access, pt_gen,
-                getattr(pt, "min_value", "") if not isinstance(pt, dict) else pt.get("min_value", ""),
-                getattr(pt, "max_value", "") if not isinstance(pt, dict) else pt.get("max_value", ""),
-                getattr(pt, "fixed_value", "") if not isinstance(pt, dict) else pt.get("fixed_value", ""),
-                gen_cfg_str, pt_gi, pt_db,
+                pt.name, pt.address,
+                pt.data_type.value if hasattr(pt.data_type, "value") else str(pt.data_type),
+                pt.unit, pt.description, pt.access,
+                pt.generator_type.value if hasattr(pt.generator_type, "value") else str(pt.generator_type),
+                "" if pt.min_value is None else pt.min_value,
+                "" if pt.max_value is None else pt.max_value,
+                "" if pt.fixed_value is None else pt.fixed_value,
+                gen_cfg_str, pt.gen_interval, pt.deadband,
+                pt.scale_factor, pt.scale_offset, vm_str,
             ])
     content = output.getvalue()
     from fastapi.responses import Response
@@ -506,6 +502,25 @@ def _parse_csv_point(row: dict[str, Any]) -> dict[str, Any]:
     if db_str:
         with contextlib.suppress(ValueError):
             point["deadband"] = float(db_str)
+    # v1.19: 线性缩放（k/b）与位枚举值映射（JSON）
+    sf_str = row.get("scale_factor", "").strip()
+    if sf_str:
+        with contextlib.suppress(ValueError):
+            point["scale_factor"] = float(sf_str)
+    so_str = row.get("scale_offset", "").strip()
+    if so_str:
+        with contextlib.suppress(ValueError):
+            point["scale_offset"] = float(so_str)
+    vm_str = row.get("value_map", "").strip()
+    if vm_str:
+        try:
+            vm = json.loads(vm_str)
+            if isinstance(vm, dict):
+                point["value_map"] = vm
+            else:
+                logger.warning("CSV value_map is not a JSON object, ignored: %s", vm_str[:100])
+        except json.JSONDecodeError as e:
+            logger.warning("CSV value_map JSON parse failed (%s), ignored: %s", e, vm_str[:100])
     return point
 
 
@@ -780,6 +795,9 @@ async def get_device(device_id: str, _user: dict[str, Any] = Depends(require_vie
                     pv.setdefault("min_value", cfg.min_value)
                 if getattr(cfg, "max_value", None) is not None:
                     pv.setdefault("max_value", cfg.max_value)
+                pv.setdefault("scale_factor", getattr(cfg, "scale_factor", 1.0))
+                pv.setdefault("scale_offset", getattr(cfg, "scale_offset", 0.0))
+                pv.setdefault("value_map", getattr(cfg, "value_map", {}) or {})
             return out
         except Exception:
             logger.debug("merge point config into device detail failed", exc_info=True)
