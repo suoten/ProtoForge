@@ -30,6 +30,7 @@ export const protocolLabels = {
   s7plus: 'S7Comm-Plus',
   ads: 'Beckhoff ADS',
   sparkplug: 'Sparkplug B',
+  atlas_open: 'Atlas Copco Open Protocol',
 }
 
 export const protocolColors = {
@@ -64,6 +65,7 @@ export const protocolColors = {
   s7plus: '#be185d',
   ads: '#f97316',
   sparkplug: '#d946ef',
+  atlas_open: '#0ea5e9',
 }
 
 export const protocolTagTypes = {
@@ -97,6 +99,7 @@ export const protocolTagTypes = {
   s7plus: 'error',
   ads: 'warning',
   sparkplug: 'danger',
+  atlas_open: 'success',
 }
 
 export const protocolModes = {
@@ -130,6 +133,7 @@ export const protocolModes = {
   s7plus: 'Server',
   ads: 'Server',
   sparkplug: 'Client',
+  atlas_open: 'Server',
 }
 
 export const defaultPorts = {
@@ -162,6 +166,7 @@ export const defaultPorts = {
   custom_udp: 38001,
   s7plus: 10202,
   ads: 48898,
+  atlas_open: 4545,
 }
 
 export async function fetchDefaultPorts() {

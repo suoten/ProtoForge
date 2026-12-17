@@ -47,6 +47,12 @@
 |---|---|---|---|
 | pyads（read_by_name / write_by_name / get_handle / release_handle） | ReadDeviceInfo/ReadState/Read/Write/ReadWrite 全流程，符号名→句柄→按句柄读写→释放 | ✅ 帧级实现（v1.19.0，待 pyads 实测回报） | AMS 34 字节头 + 0xF003/0xF005/0xF006 索引组，线级 mini AMS client 回归 9 例（bool/int16/32/float/string 编码、只读 1803、未知符号 1810）；**请用 pyads 连 `netid=127.0.0.1.1.1, port=851`（TCP 48898）实测并回报** |
 
+## Atlas Copco Open Protocol
+
+| 客户端 | 能力范围 | 状态 | 验证来源 |
+|---|---|---|---|
+| node-open-protocol（npm）/ MES 集成端 | comm start/stop、keepalive、last tightening 订阅（0060→0061 推送→0062 应答）、Pset/Job 列表与选择（0010/0018/0030/0038）、VIN 下载（0050）、读时间（0080）、拧紧结果仿真（转矩/角度/批次/NOK 率） | ✅ 帧级实现（v1.19.0，待 ToolsTalk/真实 MES 客户端回报） | 按官方 Open Protocol R2.8.0 规范 + node-open-protocol 参考实现：20 字节 ASCII 头+NUL 帧、MID 0002 定长 125 字节应答、MID 0061 23 字段 211 字节推送（转矩 ×100 定点、角度整数度）；线级 E2E 回归 12 例；**欢迎用真实客户端联调并回报** |
+
 ## GB/T 28181（SIP）
 
 | 客户端 | 能力范围 | 状态 | 验证来源 |

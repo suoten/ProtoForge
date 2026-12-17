@@ -242,6 +242,20 @@ export const PROTOCOL_NOTES = {
       ],
     },
   },
+  atlas_open: {
+    items: {
+      zh: [
+        '拧紧控制器仿真监听 TCP 4545（Atlas Copco 控制器默认端口），客户端（node-open-protocol / ToolsTalk / MES 集成）连接后必须先发 MID 0001 通信开始才能执行其他命令；MID 9999 keepalive 原样回显',
+        '订阅拧紧结果：客户端发 MID 0060 订阅 last tightening，每次拧紧完成平台推送 MID 0061（23 字段定长 ASCII，转矩/角度按 x100 定点整数），客户端应回 MID 0062 应答；MID 0063 退订',
+        '拧紧触发：默认需手动触发——写 tightening_trigger 点位即完成一次拧紧并推送结果；配置 auto_tighten_seconds 后按周期自动拧紧；MID 0018 选择程序、0038 选择 Job、0050 下载 VIN 均可用，程序/Job 列表来自设备配置',
+      ],
+      en: [
+        'The simulated tightening controller listens on TCP 4545 (Atlas Copco default); clients (node-open-protocol / ToolsTalk / MES integrations) must send MID 0001 communication start first; MID 9999 keepalive is echoed as-is',
+        'Tightening result subscription: send MID 0060 to subscribe to last tightening; every tightening pushes MID 0061 (23 fixed-width ASCII fields, torque/angle as x100 fixed-point integers) and the client should reply MID 0062; MID 0063 unsubscribes',
+        'Tightening trigger: manual by default — write the tightening_trigger point to fire one tightening and push the result; set auto_tighten_seconds for periodic tightening; MID 0018 select pset / 0038 select job / 0050 VIN download all work, lists come from device config',
+      ],
+    },
+  },
   sparkplug: {
     items: {
       zh: [

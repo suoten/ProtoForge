@@ -216,6 +216,13 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "description": "MQTT Sparkplug B (Eclipse Tahu) - Edge of Network (EoN) node simulation, dials out to an MQTT broker (EMQX/Mosquitto/built-in) and publishes Sparkplug B protobuf payloads: NBIRTH (bdSeq + metrics, seq=0), periodic NDATA, NDEATH via MQTT will, rebirth command response, DCMD command write-back to points",
         "icon": "📡",
     },
+    # v1.19.0 Atlas Copco Open Protocol：拧紧控制器开放协议（TCP 4545）
+    "atlas_open": {
+        "host": "0.0.0.0", "port": 4545,
+        "display_name": "Atlas Copco Open Protocol",
+        "description": "Atlas Copco Open Protocol (MIDS) - Atlas Copco tightening controller open protocol over TCP 4545, compatible with node-open-protocol/ToolsTalk/MES clients: communication start/stop and keepalive, last tightening result subscription with MID 0061 push, Pset/Job list and select (MID 0010/0018/0030/0038), VIN download (MID 0050), tightening result simulation with torque/angle/batch fields",
+        "icon": "🔧",
+    },
 }
 
 PROTOCOL_DEVICE_CONFIG = {
@@ -371,6 +378,25 @@ PROTOCOL_DEVICE_CONFIG = {
     "sparkplug": [
         {"key": "edge_node_id", "label": "Edge Node ID", "type": "string", "default": "", "description": "Sparkplug edge node id used in topics (spBv1.0/{group}/.../{edge}); leave empty to use the device id"},
         {"key": "publish_interval", "label": "Publish Interval (s)", "type": "number", "default": 5, "min": 0.5, "max": 3600, "description": "NDATA publish cycle in seconds (0.5-3600)"},
+    ],
+    "atlas_open": [
+        {"key": "cell_id", "label": "Cell ID", "type": "number", "default": 1, "min": 0, "max": 9999, "description": "Cell ID reported in MID 0002/0061"},
+        {"key": "channel_id", "label": "Channel ID", "type": "number", "default": 1, "min": 0, "max": 99, "description": "Channel ID reported in MID 0002/0061"},
+        {"key": "controller_name", "label": "Controller Name", "type": "string", "default": "ProtoForge Tightening Controller", "description": "Controller name reported in MID 0002/0061 (max 25 chars)"},
+        {"key": "pset_list", "label": "Pset List", "type": "string", "default": "1,2,3", "description": "Pset IDs returned by MID 0011 and accepted by MID 0018 (comma separated)"},
+        {"key": "job_list", "label": "Job List", "type": "string", "default": "1", "description": "Job IDs returned by MID 0031 and accepted by MID 0038 (comma separated, empty = no jobs)"},
+        {"key": "pset_id", "label": "Current Pset ID", "type": "number", "default": 1, "min": 0, "max": 999, "description": "Pset ID reported in MID 0061 field 06"},
+        {"key": "job_id", "label": "Current Job ID", "type": "number", "default": 0, "min": 0, "max": 99, "description": "Job ID reported in MID 0061 field 05 (0 = no job)"},
+        {"key": "vin", "label": "VIN", "type": "string", "default": "", "description": "VIN reported in MID 0061 field 04 (overwritten by MID 0050 download, max 25 chars)"},
+        {"key": "torque_target", "label": "Torque Target (Nm)", "type": "number", "default": 8.0, "description": "Final target torque in MID 0061 field 14"},
+        {"key": "torque_min", "label": "Torque Min (Nm)", "type": "number", "default": 7.0, "description": "Torque lower limit (field 12); torque below it = NOK"},
+        {"key": "torque_max", "label": "Torque Max (Nm)", "type": "number", "default": 9.0, "description": "Torque upper limit (field 13); torque above it = NOK"},
+        {"key": "angle_target", "label": "Angle Target (deg)", "type": "number", "default": 60, "description": "Final target angle in MID 0061 field 18"},
+        {"key": "angle_min", "label": "Angle Min (deg)", "type": "number", "default": 50, "description": "Angle lower limit (field 16)"},
+        {"key": "angle_max", "label": "Angle Max (deg)", "type": "number", "default": 70, "description": "Angle upper limit (field 17)"},
+        {"key": "batch_size", "label": "Batch Size", "type": "number", "default": 0, "min": 0, "max": 9999, "description": "Batch size in MID 0061 field 07 (0 = batch not used, batch_status=2)"},
+        {"key": "nok_rate", "label": "NOK Rate (%)", "type": "number", "default": 0, "min": 0, "max": 100, "description": "Probability of generating an NOK tightening (torque pushed above max)"},
+        {"key": "auto_tighten_seconds", "label": "Auto Tighten (s)", "type": "number", "default": 0, "min": 0, "max": 86400, "description": "Auto tightening cycle in seconds (0 = manual only; write the tightening_trigger point to fire one tightening)"},
     ],
 }
 
