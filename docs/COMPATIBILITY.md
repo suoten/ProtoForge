@@ -31,6 +31,9 @@
 | 客户端 | 能力范围 | 状态 | 验证来源 |
 |---|---|---|---|
 | snap7 / Kepware S7 驱动 | DB 号+偏移绝对地址读写 | ✅ | 标准客户端常规场景 |
+| python-snap7 ≥ 3.8（get_block_info / db_get / upload / full_upload） | USERDATA Group3/Sub3 块信息查询 + 0x1D/0x1E/0x1F 块上传（首片 36 字节紧凑块头，upload 剥离 / full_upload 保留） | ✅ 帧级实现（v1.19.0） | 真实 python-snap7 3.8.0 纯 Python 客户端 E2E：db_get 返回整 DB、full_upload 块头判别式 [2]==1/[4]==5/[34:36]=MC7Size 逐字段断言 |
+| python-snap7 ≥ 3.8（download） | 0x1A Request Download ACK → 服务器主动 0x1B 分片拉取（param `_0A<num>P`、数据段 `<len><0x00FB><frag>`、状态 1=还有/0=最后）→ 0x1C 结束；块体写入对应 DB 数据区（带 36 字节块头自动剥离） | ✅ 帧级实现（v1.19.0） | 同上 E2E：下载后 db_read/upload 读回一致、full_upload 完整块回传自动剥头、无块号参数从 data[6:8] 提取 |
+| python-snap7 ≥ 3.8（奇数字节读） | 奇数字节 Read Var 响应改用 transport 0x09（octet string，按字节计长、无偶对齐填充）——v1.19.0 之前填充字节会导致 python-snap7 报 "Data item contains trailing bytes" | ✅ 修复（v1.19.0） | python-snap7 db_read 奇数长度 + 位读回归 |
 | UaExpert | OPC-UA 匿名连接、浏览、订阅 | ✅ | 常规场景 |
 | 自定义节点/多级命名空间 | `ns=2;s=…`、地址含 `/` 自动分层（v1.6.23+） | ✅ | 真实联调 |
 | HslCommunication | HTTP REST GET/PUT（JSON body & URL 参数） | ✅ | v1.6.28 修复后验证 |

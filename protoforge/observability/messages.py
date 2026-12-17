@@ -13,6 +13,7 @@ PROTOCOL_MESSAGES: dict[str, dict[str, str]] = {
         "device_created": "S7 device created {name}",
         "device_removed": "S7 device removed {id}",
         "point_written": "Write {area}{db_number} offset {offset}",
+        "block_download": "S7 block download committed: device {device} DB{db} ({size} bytes)",
     },
     "profinet": {
         "service_started": "PROFINET IO service started {host}:{port}",

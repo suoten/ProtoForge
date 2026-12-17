@@ -443,6 +443,11 @@ class S7Server(ProtocolServer):
         self._slot = 1
         self._server_task: asyncio.Task | None = None
         self._server_running = False
+        # v1.19.0 块传输会话：upload_id → 上传状态（0x1D/0x1E/0x1F）；device_id → 待执行的下载会话（0x1A 之后服务器主动拉片）
+        self._block_upload_sessions: dict[int, dict] = {}
+        self._download_sessions: dict[str, dict] = {}
+        self._block_seq = 0  # 服务器主动轮询（0x1B/0x1C Job）使用的 PDU 序号
+        self._next_upload_id = 1
 
     @property
     def actual_port(self) -> int:
@@ -542,6 +547,10 @@ class S7Server(ProtocolServer):
                 if response:
                     writer.write(response)
                     await writer.drain()
+                    # 0x1A Request Download ACK 之后：块下载由服务器主动发起 0x1B 分片拉取，直到客户端确认结束
+                    if connection_device_id and connection_device_id in self._download_sessions:
+                        pending = self._download_sessions.pop(connection_device_id)
+                        await self._run_download_session(reader, writer, pending)
         except (ConnectionResetError, asyncio.CancelledError, asyncio.IncompleteReadError, asyncio.TimeoutError, BrokenPipeError, ConnectionAbortedError):
             self.record_protocol_error(ProtocolErrorCategory.NETWORK)
             logger.debug("S7 connection closed: %s", addr)
@@ -605,6 +614,15 @@ class S7Server(ProtocolServer):
                 return self._make_s7_plc_control_response(data, device_id, start=True), None
             elif func_code == 0x29:    # Stop PLC
                 return self._make_s7_plc_control_response(data, device_id, start=False), None
+            elif func_code == 0x1A:    # Request Download（snap7 download 第一步；ACK 后服务器主动拉片）
+                resp, eff_id = self._make_s7_request_download_response(data, device_id)
+                return resp, eff_id
+            elif func_code == 0x1D:    # Start Upload（upload/full_upload 第一步，分配 upload_id）
+                return self._make_s7_start_upload_response(data, device_id), None
+            elif func_code == 0x1E:    # Upload（客户端按 0x1E 逐片拉取块数据）
+                return self._make_s7_upload_fragment_response(data, device_id), None
+            elif func_code == 0x1F:    # End Upload
+                return self._make_s7_end_upload_response(data, device_id), None
             else:
                 return self._make_s7_error_response(data), None
         elif msg_type == 0x07:  # User Data (SZL/编程/调试功能)
@@ -617,6 +635,9 @@ class S7Server(ProtocolServer):
                 type_group = data[22]
                 sub_func = data[23]
                 group = type_group & 0x0F
+                # Group 3 Sub 3 = 块信息查询（python-snap7 get_block_info / db_get 依赖）
+                if group == 0x03 and sub_func == 0x03:
+                    return self._make_s7_block_info_response(data, device_id), None
                 # Group 4 = SZL, SubFunction 1 = READ_SZL
                 if group == 0x04 and sub_func == 0x01 or group == 0x04:
                     return self._make_s7_szl_response(data, device_id), None
@@ -845,8 +866,6 @@ class S7Server(ProtocolServer):
         data_len = 0
         for _result_code, val_bytes, _ts_req, _bit_count in item_results:
             data_len += 1 + 1 + 2 + len(val_bytes)
-            if len(val_bytes) % 2 != 0:
-                data_len += 1
 
         # FIXED-P0: Read Response 参数区 = Function(1) + ItemCount(1) = 2 字节
         # 返回码在 data section 中，不在 parameter section 中
@@ -881,15 +900,18 @@ class S7Server(ProtocolServer):
                 resp += bytes([0x03])
                 resp += struct.pack(">H", bit_count if bit_count > 0 else 1)
                 resp += val_bytes
-                if len(val_bytes) % 2 != 0:
-                    resp += bytes([0x00])
             else:
-                transport_size = 0x09 if ts_req == 0x09 else 0x04
-                resp += bytes([transport_size])
-                resp += struct.pack(">H", len(val_bytes) * 8)  # 位数
-                resp += val_bytes
+                # v1.19.0: 奇数字节改用 transport 0x09（octet string，按字节计长，无填充）。
+                # 真实 S7-1200/1500 与 python-snap7>=3.8 严格解析均不接受偶对齐填充字节
+                # （旧实现的 pad 会导致 snap7 报 "Data item contains trailing bytes"）；
+                # 偶数字节继续用 transport 0x04（按位计长）。
                 if len(val_bytes) % 2 != 0:
-                    resp += bytes([0x00])
+                    resp += bytes([0x09])
+                    resp += struct.pack(">H", len(val_bytes))
+                else:
+                    resp += bytes([0x04])
+                    resp += struct.pack(">H", len(val_bytes) * 8)  # 位数
+                resp += val_bytes
 
         resp[2:4] = struct.pack(">H", len(resp))
         return bytes(resp)
@@ -1077,6 +1099,277 @@ class S7Server(ProtocolServer):
         resp += bytes([0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])  # 8 bytes padding
         resp[2:4] = struct.pack(">H", len(resp))  # Dynamic TPKT length
         return bytes(resp)
+
+    # ------------------------------------------------------------------
+    # v1.19.0 块传输：块信息查询 + 上传(0x1D/0x1E/0x1F) + 下载(0x1A/0x1B/0x1C)
+    # 线格式逐字节对齐 python-snap7 >= 3.8（纯 Python 实现）的 s7protocol.py：
+    #   parse_start_upload_response / parse_upload_fragment / check_end_upload_response
+    #   build_download_request / parse_download_service_request / build_download_fragment_response
+    #   build_get_block_info_request / parse_get_block_info_response
+    # ------------------------------------------------------------------
+
+    def _alloc_upload_id(self) -> int:
+        upload_id = self._next_upload_id % 0x100 or 1
+        self._next_upload_id = upload_id + 1
+        if len(self._block_upload_sessions) >= 64:  # 会话上限，满时整体回收
+            self._block_upload_sessions.clear()
+        return upload_id
+
+    @staticmethod
+    def _compact_block_header(block_num: int, mc7_size: int) -> bytes:
+        """36 字节紧凑块头。python-snap7 客户端以 [2]==1、[4]==5 识别头并在 upload() 中剥离，
+        full_upload() 保留；mc7_size 位于 [34:36]（build_download_request 用同一判别式）。"""
+        header = bytearray(36)
+        header[0:2] = b"pp"
+        header[2] = 1
+        header[4] = 5
+        header[6:8] = struct.pack(">H", min(block_num, 0xFFFF))
+        header[34:36] = struct.pack(">H", min(mc7_size, 0xFFFF))
+        return bytes(header)
+
+    def _make_s7_start_upload_response(self, data: bytes, device_id: str | None = None) -> bytes:
+        """0x1D Start Upload：分配 upload_id，缓冲 = 36字节紧凑块头 + DB 当前数据。"""
+        if len(data) < 17 + 18:
+            return self._make_s7_error_response(data)
+        param = data[17:17 + 18]
+        if param[0] != 0x1D or param[8] != 9:
+            return self._make_s7_error_response(data)
+        block_addr = param[9:18]
+        block_type = block_addr[2]
+        try:
+            block_num = int(block_addr[3:8])
+        except ValueError:
+            return self._make_s7_error_response(data)
+        behavior = self._behaviors.get(device_id or self._default_device_id or "")
+        if behavior is None or block_type != 0x41:  # 仅支持 DB 块（python-snap7 upload 固定 0x41）
+            return self._make_s7_error_response(data)
+        body = bytes(behavior._db_data.setdefault(block_num, bytearray(1024)))
+        upload_id = self._alloc_upload_id()
+        self._block_upload_sessions[upload_id] = {
+            "buffer": self._compact_block_header(block_num, len(body)) + body,
+            "offset": 0,
+        }
+        block_length = min(36 + len(body), 99999)
+        # 响应参数 16 字节: [0]=0x1D, [7]=upload_id, [11:16]=5位ASCII块总长（parse_start_upload_response）
+        param_out = bytes([0x1D, 0x00]) + bytes(5) + bytes([upload_id]) + bytes(3)
+        param_out += f"{block_length:05d}".encode("ascii")
+        resp = bytearray([0x03, 0x00, 0x00, 0x00, 0x02, 0xF0, 0x80, 0x32, 0x03, 0x00, 0x00])
+        resp += data[11:13]
+        resp += struct.pack(">H", len(param_out))
+        resp += struct.pack(">H", 0)
+        resp += bytes([0x00, 0x00])
+        resp += param_out
+        resp[2:4] = struct.pack(">H", len(resp))
+        return bytes(resp)
+
+    def _make_s7_upload_fragment_response(self, data: bytes, device_id: str | None = None) -> bytes:
+        """0x1E Upload：按会话偏移返回下一片。param[1]=1 还有数据 / 0 为最后一片（parse_upload_fragment）。"""
+        if len(data) < 17 + 8:
+            return self._make_s7_error_response(data)
+        param = data[17:17 + 8]
+        if param[0] != 0x1E:
+            return self._make_s7_error_response(data)
+        session = self._block_upload_sessions.get(param[7])
+        if session is None:
+            return self._make_s7_error_response(data)
+        buffer = session["buffer"]
+        offset = session["offset"]
+        chunk = bytes(buffer[offset:offset + 460])  # 片长 ≤ PDU-18，480 协商下客户端 max_slice=462
+        session["offset"] = offset + len(chunk)
+        is_last = session["offset"] >= len(buffer)
+        # 数据段: <声明长度:2B><0x00FB><载荷>，声明长度必须等于载荷长度
+        data_section = struct.pack(">HH", len(chunk), 0x00FB) + chunk
+        resp = bytearray([0x03, 0x00, 0x00, 0x00, 0x02, 0xF0, 0x80, 0x32, 0x03, 0x00, 0x00])
+        resp += data[11:13]
+        resp += struct.pack(">H", 2)
+        resp += struct.pack(">H", len(data_section))
+        resp += bytes([0x00, 0x00])
+        resp += bytes([0x1E, 0x00 if is_last else 0x01])
+        resp += data_section
+        resp[2:4] = struct.pack(">H", len(resp))
+        return bytes(resp)
+
+    def _make_s7_end_upload_response(self, data: bytes, device_id: str | None = None) -> bytes:
+        """0x1F End Upload：回收上传会话。客户端校验 raw_parameters == b'\\x1f' 且无数据段。"""
+        if len(data) < 17 + 8:
+            return self._make_s7_error_response(data)
+        param = data[17:17 + 8]
+        if param[0] != 0x1F:
+            return self._make_s7_error_response(data)
+        self._block_upload_sessions.pop(param[7], None)
+        resp = bytearray([0x03, 0x00, 0x00, 0x00, 0x02, 0xF0, 0x80, 0x32, 0x03, 0x00, 0x00])
+        resp += data[11:13]
+        resp += struct.pack(">H", 1)
+        resp += struct.pack(">H", 0)
+        resp += bytes([0x00, 0x00])
+        resp += bytes([0x1F])
+        resp[2:4] = struct.pack(">H", len(resp))
+        return bytes(resp)
+
+    def _make_s7_block_info_response(self, data: bytes, device_id: str | None = None) -> bytes:
+        """USERDATA Group3/Sub3 块信息：78 字节 TResDataBlockInfo，python-snap7
+        get_block_info 的关键偏移 [12:14]块号/[14:18]装载长/[40:42]MC7Size。"""
+        param_len = struct.unpack(">H", data[13:15])[0] if len(data) >= 15 else 8
+        data_offset = 17 + param_len
+        # 请求 data 段: FF 09 00 08 30 <block_type> <5位ASCII块号> A
+        if len(data) < data_offset + 12:
+            return self._make_s7_error_response(data)
+        block_type = data[data_offset + 5]
+        try:
+            block_num = int(data[data_offset + 6:data_offset + 11])
+        except ValueError:
+            return self._make_s7_error_response(data)
+        behavior = self._behaviors.get(device_id or self._default_device_id or "")
+        if block_type == 0x41 and behavior is not None:
+            behavior._db_data.setdefault(block_num, bytearray(1024))
+            mc7_size = len(behavior._db_data[block_num])
+        else:
+            mc7_size = 1024
+        info = bytearray(78)
+        info[1] = block_type
+        info[10] = 0x88              # BlockLang = S7 Binary
+        info[12:14] = struct.pack(">H", min(block_num, 0xFFFF))
+        info[14:18] = struct.pack(">I", 36 + mc7_size)
+        info[40:42] = struct.pack(">H", min(mc7_size, 0xFFFF))
+        info[42:50] = b"PROTOFRG"
+        info[50:58] = b"PF-SIM  "
+        info[66] = 0x10              # Version 1.0
+        raw_info = bytes(info)
+
+        req_type_group = data[22] if len(data) > 22 else 0x43
+        req_sub_func = data[23] if len(data) > 23 else 0x03
+        req_data_ref = data[24] if len(data) > 24 else 0x00
+        param_data = bytes([
+            0x00, 0x01, 0x12, 0x08, 0x12,
+            req_type_group | 0x80, req_sub_func, req_data_ref,
+            0x00, 0x00, 0x00, 0x00,   # DataRef / last_data_unit(0=最后一片) / 2字节错误码
+        ])
+        data_section = bytes([0xFF, 0x09]) + struct.pack(">H", len(raw_info)) + raw_info
+        resp = bytearray([0x03, 0x00, 0x00, 0x00, 0x02, 0xF0, 0x80, 0x32, 0x07, 0x00, 0x00])
+        resp += data[11:13]
+        resp += struct.pack(">H", len(param_data))
+        resp += struct.pack(">H", len(data_section))
+        resp += param_data
+        resp += data_section
+        resp[2:4] = struct.pack(">H", len(resp))
+        return bytes(resp)
+
+    def _make_s7_request_download_response(self, data: bytes, device_id: str | None = None) -> tuple[bytes, str | None]:
+        """0x1A Request Download：登记下载会话并 ACK（raw_parameters == b'\\x1a'）。
+        之后 _handle_connection 主动发起 0x1B 分片拉取——真实 PLC 的块下载由 PLC 反向轮询驱动。"""
+        if len(data) < 17 + 32:
+            return self._make_s7_error_response(data), device_id
+        param = data[17:17 + 32]
+        if param[0] != 0x1A or param[8] != 9 or param[18] != 0x0D or param[19] != 0x31:
+            return self._make_s7_error_response(data), device_id
+        block_addr = param[9:18]
+        block_type = block_addr[2]
+        try:
+            block_num = int(block_addr[3:8])
+            total_len = int(param[20:26])
+        except ValueError:
+            return self._make_s7_error_response(data), device_id
+        eff = device_id or self._default_device_id or ""
+        if eff not in self._behaviors or block_type != 0x41:  # 仅 DB 块可下载
+            logger.warning("S7 request download rejected: device=%s block_type=0x%02x", eff, block_type)
+            return self._make_s7_error_response(data), device_id
+        self._download_sessions[eff] = {
+            "device_id": eff,
+            "db_number": block_num,
+            "block_num": block_num,
+            "buffer": bytearray(),
+            "total": total_len,
+        }
+        resp = bytearray([0x03, 0x00, 0x00, 0x00, 0x02, 0xF0, 0x80, 0x32, 0x03, 0x00, 0x00])
+        resp += data[11:13]
+        resp += struct.pack(">H", 1)
+        resp += struct.pack(">H", 0)
+        resp += bytes([0x00, 0x00])
+        resp += bytes([0x1A])
+        resp[2:4] = struct.pack(">H", len(resp))
+        return bytes(resp), eff
+
+    def _make_block_job_request(self, func: int, block_num: int, seq: int) -> bytes:
+        """服务器侧 28 字节 Job 请求（0x1B 拉片 / 0x1C 结束）。
+        客户端 parse_download_service_request 校验：param_len=18、params[8]=9、地址 _0A<num>P。"""
+        addr = b"_0\x41" + f"{block_num:05d}".encode("ascii") + b"P"
+        params = bytes([func]) + bytes(7) + bytes([9]) + addr
+        pdu = struct.pack(">BBHHHH", 0x32, 0x01, 0x0000, seq, len(params), 0) + params
+        # TPKT 长度域 = 整帧（含 TPKT 头 4 + COTP 3）
+        return struct.pack(">HH", 0x0300, len(pdu) + 7) + b"\x02\xf0\x80" + pdu
+
+    async def _read_tpkt_frame(self, reader: asyncio.StreamReader, timeout: float = 15.0) -> bytes:
+        header = await asyncio.wait_for(reader.readexactly(4), timeout=timeout)
+        if header[0] != 0x03:
+            raise ConnectionError("non-TPKT frame during download session")
+        total = struct.unpack(">H", header[2:4])[0]
+        if total < 4:
+            return header
+        body = await asyncio.wait_for(reader.readexactly(total - 4), timeout=timeout)
+        return header + body
+
+    async def _run_download_session(self, reader: asyncio.StreamReader,
+                                     writer: asyncio.StreamWriter, session: dict) -> None:
+        """块下载会话：发 0x1B Job → 客户端回 ACK_DATA(param[0x1B, 状态]) + <长度><0x00FB><分片>；
+        状态 1=还有数据 / 0=最后一片；收满后发 0x1C 并把块体提交进 DB 数据区。"""
+        try:
+            block_num = session["block_num"]
+            buffer = session["buffer"]
+            done = False
+            for _ in range(1000):
+                self._block_seq = (self._block_seq + 1) & 0xFFFF
+                writer.write(self._make_block_job_request(0x1B, block_num, self._block_seq))
+                await writer.drain()
+                frame = await self._read_tpkt_frame(reader)
+                if len(frame) < 24:
+                    break
+                param_len = struct.unpack(">H", frame[13:15])[0]
+                data_len = struct.unpack(">H", frame[15:17])[0]
+                if frame[8] != 0x03 or param_len < 2 or data_len < 4:
+                    break
+                status = frame[20]  # param = [0x1B, status]，19+param_len 之后是数据段
+                doff = 19 + param_len
+                decl, marker = struct.unpack(">HH", frame[doff:doff + 4])
+                frag = frame[doff + 4:doff + 4 + decl]
+                if marker != 0x00FB or decl != len(frag):
+                    logger.warning("S7 download fragment malformed from %s", writer.get_extra_info("peername"))
+                    break
+                buffer.extend(frag)
+                if status == 0:
+                    done = True
+                    break
+            if not done:
+                logger.warning("S7 download session ended without final fragment (device=%s)", session["device_id"])
+                return
+            self._block_seq = (self._block_seq + 1) & 0xFFFF
+            writer.write(self._make_block_job_request(0x1C, block_num, self._block_seq))
+            await writer.drain()
+            await self._read_tpkt_frame(reader)  # 客户端的 DOWNLOAD_ENDED ACK（param=1C）
+            behavior = self._behaviors.get(session["device_id"])
+            if behavior is None:
+                return
+            body = bytes(buffer)
+            # 客户端回传完整块（含 36 字节紧凑块头，如 full_upload 后直接 download）时剥离头部
+            if len(body) >= 36 and body[2] == 1 and body[4] == 5:
+                body = body[36:]
+            behavior._db_data[session["db_number"]] = bytearray(body)
+            logger.info("S7 block download committed: device=%s DB%d (%d bytes)",
+                        session["device_id"], session["db_number"], len(body))
+            self._log_debug("system", "block_download",
+                            msg("s7", "block_download",
+                                device=session["device_id"],
+                                db=session["db_number"],
+                                size=len(body)),
+                            detail={"device": session["device_id"],
+                                    "db_number": session["db_number"],
+                                    "size": len(body)})
+        except (ConnectionResetError, asyncio.IncompleteReadError, asyncio.TimeoutError,
+                BrokenPipeError, ConnectionAbortedError, ConnectionError) as e:
+            self.record_protocol_error(ProtocolErrorCategory.NETWORK, str(e))
+            logger.debug("S7 download session interrupted: %s", e)
+        except Exception as e:
+            self.record_protocol_error(ProtocolErrorCategory.INTERNAL, str(e))
+            logger.exception("S7 download session error: %s", e)
 
     def _make_s7_szl_response(self, data: bytes, device_id: str | None = None) -> bytes:
         # FIXED-P0: SZL 使用 USER_DATA(0x07) 协议，响应也必须是 USER_DATA 格式

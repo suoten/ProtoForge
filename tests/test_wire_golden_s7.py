@@ -225,8 +225,10 @@ async def test_write_var_bit_readback():
         req2 = s7_job(b"\x04", bytes([0x01]) + s7_item(0x04, 1, 1, 0x84, 4))
         writer.write(req2)
         await writer.drain()
-        resp2 = await asyncio.wait_for(reader.readexactly(27), timeout=5)
-        item_data2 = bytes([0xFF, 0x04]) + struct.pack(">H", 8) + b"\x01\x00"  # odd byte + pad
+        # v1.19.0: 奇数字节响应改用 transport 0x09（按字节计长，无偶对齐填充）——
+        # python-snap7>=3.8 严格解析不接受填充字节（"Data item contains trailing bytes"）
+        resp2 = await asyncio.wait_for(reader.readexactly(26), timeout=5)
+        item_data2 = bytes([0xFF, 0x09]) + struct.pack(">H", 1) + b"\x01"  # odd byte, octet-string, no pad
         expected2 = s7_ack(PDU_REF, 2, item_data2, b"\x04\x01")
         assert resp2 == expected2, f"readback mismatch:\n got {resp2.hex(' ')}\n exp {expected2.hex(' ')}"
         await teardown(server, writer)

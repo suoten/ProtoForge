@@ -47,7 +47,8 @@ def s7_item(transport: int, length: int, db: int, area: int,
 
 
 def _parse_read_items(resp: bytes) -> list[tuple[int, int, bytes]]:
-    """响应 = 17 头 + 2 参数(Function+Count) + N 个数据项(RC1+TS1+Len2+Data+Pad)。"""
+    """响应 = 17 头 + 2 参数(Function+Count) + N 个数据项(RC1+TS1+Len2+Data)。
+    v1.19.0 起奇数字节不再偶对齐填充（python-snap7>=3.8 严格解析不收 pad）。"""
     assert resp[19] == 0x04, f"function {resp[19]:#x}"
     count = resp[20]
     items = []
@@ -55,10 +56,15 @@ def _parse_read_items(resp: bytes) -> list[tuple[int, int, bytes]]:
     for _ in range(count):
         ret, ts = resp[off], resp[off + 1]
         ln = (resp[off + 2] << 8) | resp[off + 3]
-        nbytes = ln // 8 if ts == 0x04 else ln  # BIT 以位数计长
+        if ts == 0x04:
+            nbytes = ln // 8
+        elif ts == 0x03:
+            nbytes = (ln + 7) // 8  # BIT 以位数计长
+        else:
+            nbytes = ln             # 0x09 octet string 按字节计长
         data = resp[off + 4:off + 4 + nbytes]
         items.append((ret, ts, data))
-        off += 4 + nbytes + (nbytes % 2)
+        off += 4 + nbytes
     return items
 
 
@@ -123,17 +129,23 @@ async def _read_items(reader, writer, items: list[bytes]) -> list[tuple[int, int
     writer.write(req)
     await writer.drain()
     n_items = len(items)
-    # 每个数据项最小 6 字节，先按 21 + 6*n 读出，再按实际长度补读
-    resp = bytearray(await asyncio.wait_for(reader.readexactly(21 + 6 * n_items), timeout=5))
+    # 固定 21 字节（TPKT+COTP+12头+2参数），再逐项增量读取
+    resp = bytearray(await asyncio.wait_for(reader.readexactly(21), timeout=5))
     off = 21
     for _ in range(n_items):
+        while len(resp) < off + 4:
+            resp += await asyncio.wait_for(reader.readexactly(off + 4 - len(resp)), timeout=5)
         ts = resp[off + 1]
         ln = (resp[off + 2] << 8) | resp[off + 3]
-        nbytes = ln // 8 if ts == 0x04 else ln
-        total = off + 4 + nbytes + (nbytes % 2)
-        while len(resp) < total:
-            resp += await asyncio.wait_for(reader.read(1024), timeout=5)
-        off = total
+        if ts == 0x04:
+            nbytes = ln // 8
+        elif ts == 0x03:
+            nbytes = (ln + 7) // 8
+        else:
+            nbytes = ln
+        while len(resp) < off + 4 + nbytes:
+            resp += await asyncio.wait_for(reader.readexactly(off + 4 + nbytes - len(resp)), timeout=5)
+        off += 4 + nbytes
     return _parse_read_items(bytes(resp))
 
 

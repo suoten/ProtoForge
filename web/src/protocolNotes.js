@@ -53,10 +53,12 @@ export const PROTOCOL_NOTES = {
       zh: [
         '本平台默认 Rack=0 / Slot=1（S7-1200/1500 语义），客户端连接参数需一致，可在协议配置中修改',
         '连接真机 S7-1200/1500 时需在 TIA Portal 中勾选“允许来自远程对象的 PUT/GET 通信访问”，否则连接被拒',
+        '支持块传输（python-snap7 ≥ 3.8）：get_block_info / db_get / upload / full_upload / download 均可对 DB 使用；DB 内容与点位共享同一数据区，download 会整体替换该 DB 的数据',
       ],
       en: [
         'Default Rack=0 / Slot=1 (S7-1200/1500 semantics) — client connection parameters must match, configurable in protocol settings',
         'For real S7-1200/1500 CPUs, enable "Permit access with PUT/GET" in TIA Portal, otherwise connections are rejected',
+        'Block transfer is supported (python-snap7 >= 3.8): get_block_info / db_get / upload / full_upload / download all work against DBs; DB content is the same data area points map to, and download replaces that DB\'s entire contents',
       ],
     },
   },
