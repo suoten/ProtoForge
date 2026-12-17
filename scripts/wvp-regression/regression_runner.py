@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
 
@@ -132,16 +133,26 @@ def main():
     }
     created = False
     try:
-        st, _, _, _ = http("POST", f"{PF}/api/v1/devices", device_cfg, headers=pf_headers)
-        created = st in (200, 201)
-        step("2.1 创建 NVR-16 设备", created, f"status={st}")
-    except Exception as e:
-        msg = str(e)
-        if "409" in msg or "exists" in msg.lower() or "duplicate" in msg.lower():
+        # 先查重：设备已存在则直接复用（重复 POST 会 400）
+        st, _, body, _ = http("GET", f"{PF}/api/v1/devices", headers=pf_headers)
+        blob = json.dumps(body if body is not None else "")
+        if '"nvr16"' in blob:
             created = True
             step("2.1 创建 NVR-16 设备", True, "已存在，复用")
-        else:
-            step("2.1 创建 NVR-16 设备", False, msg[:160])
+    except Exception:
+        pass
+    if not created:
+        try:
+            st, _, _, _ = http("POST", f"{PF}/api/v1/devices", device_cfg, headers=pf_headers)
+            created = st in (200, 201)
+            step("2.1 创建 NVR-16 设备", created, f"status={st}")
+        except Exception as e:
+            msg = str(e)
+            if "409" in msg or "exists" in msg.lower() or "duplicate" in msg.lower() or "400" in msg:
+                created = True
+                step("2.1 创建 NVR-16 设备", True, "可能已存在，按已创建处理")
+            else:
+                step("2.1 创建 NVR-16 设备", False, msg[:160])
     if created:
         # 保险：若创建接口不自动启动，尝试显式 start（失败忽略）
         try:
@@ -186,6 +197,15 @@ def main():
         time.sleep(5)
     step("4.1 设备注册上线（wvp 设备列表可见）", online, NVR_ID)
 
+    # 4.2) 地址自检：设备源地址应为 127.0.0.1（全容器化共享命名空间）；若是 NAT 地址说明走的还是宿主机混合拓扑
+    try:
+        st, _, body, _ = http("GET", f"{WVP}/api/device/query/devices?page=1&count=100", headers=wvp_headers)
+        blob = json.dumps(body if body is not None else "")
+        addr = "127.0.0.1" if '"ip":"127.0.0.1"' in blob.replace(" ", "") else "(非回环地址)"
+        step("4.2 设备源地址（应为 127.0.0.1 回环）", "127.0.0.1" in addr, addr)
+    except Exception as e:
+        step("4.2 设备源地址", False, str(e)[:80])
+
     # 5) 通道数
     ch_count = -1
     for i in range(8):
@@ -217,12 +237,13 @@ def main():
     except Exception as e:
         step("6.1 通道1 实时点播", False, str(e)[:160])
 
-    # 7) 录像查询（RecordInfo）
+    # 7) 录像查询（RecordInfo）——时间参数必须 urlencode（含空格）
     end = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     start = (datetime.now() - timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    qs = urllib.parse.urlencode({"startTime": start, "endTime": end})
     record_ok = False
     try:
-        st, _, body, raw = http("GET", f"{WVP}/api/gb_record/query/{NVR_ID}/{ch1}?startTime={start}&endTime={end}",
+        st, _, body, raw = http("GET", f"{WVP}/api/gb_record/query/{NVR_ID}/{ch1}?{qs}",
                                 headers=wvp_headers, timeout=30)
         blob = json.dumps(body if body is not None else raw)
         record_ok = ("record" in blob.lower() and ("StartTime" in blob or "startTime" in blob or '"count"' in blob))
@@ -233,7 +254,7 @@ def main():
     # 8) 回放（Playback INVITE）
     try:
         st, _, body, raw = http("GET",
-                                f"{WVP}/api/playback/start/{NVR_ID}/{ch1}?startTime={start}&endTime={end}",
+                                f"{WVP}/api/playback/start/{NVR_ID}/{ch1}?{qs}",
                                 headers=wvp_headers, timeout=30)
         blob = body if body is not None else raw
         pb_url = find_key(blob, "playUrl", "play_url", "fmp4", "flv", "hls")
