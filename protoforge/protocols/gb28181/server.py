@@ -870,11 +870,21 @@ class GB28181Server(ProtocolServer):
             device_id = root.findtext("DeviceID", "")
 
             gb_device = None
+            is_channel_query = False
             # FIXED-P0: 使用快照迭代，避免与 remove_device 并发修改字典时 RuntimeError
             for _did, dev in dict(self._gb_devices).items():
                 if dev.device_id == device_id:
                     gb_device = dev
                     break
+            if not gb_device:
+                # FIXED(wvp-GB28181-pro 实测): 平台对 NVR 子通道发查询（RecordInfo/DeviceStatus 等）
+                # 时 DeviceID 是通道编码而非设备编码 —— 按 channel_map 二次定位到所属设备，
+                # 否则整类通道级查询全部落入 unknown device 被忽略，wvp 录像查询/回放永不返回
+                for _did, dev in dict(self._gb_devices).items():
+                    if dev.channel_map and dev.find_channel(device_id):
+                        gb_device = dev
+                        is_channel_query = True
+                        break
             if not gb_device:
                 logger.info("MESSAGE %s for unknown device %s, ignored", cmd_type, device_id)
                 self._log_debug("in", "sip_message_unknown",
@@ -1291,7 +1301,9 @@ class GB28181Server(ProtocolServer):
                                 ssrc = int(gb_device.device_id[-10:]) if len(gb_device.device_id) >= 10 else 0
                         except (ValueError, IndexError):
                             ssrc = 0
-                        ssrc = ssrc % 0x3FFFFFFF
+                        # FIXED(wvp 回放实测): 不得再做 % 0x3FFFFFFF 截断 —— GB28181 回放 SSRC 以 '1'
+                        # 开头（如 1200001771 > 2^30），截断后 RTP 头 SSRC 与平台注册值不一致，
+                        # ZLM 按截断值命名流，平台侧回放永不就绪。32 位回绕由打包时 & 0xFFFFFFFF 处理。
                         w, h, fps = getattr(gb_device, "_invite_video",
                                             (gb_device._video_width, gb_device._video_height, gb_device._video_fps))
                         streamer = RtpStreamer(

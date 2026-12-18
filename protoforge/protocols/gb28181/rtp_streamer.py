@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import os
 import struct
@@ -289,43 +290,119 @@ def generate_h264_pframe(width: int = 352, height: int = 288) -> bytes:  # FIXED
     return b'\x00\x00\x00\x01\x61' + _add_emulation_prevention(bw.to_bytes())
 
 
-def _build_ps_header(scr: float = 0.0) -> bytes:
-    pack_start_code = b'\x00\x00\x01\xBA'
-    scr_base = int(scr * 90000) % (2**33)
-    scr_ext = int((scr * 90000 - int(scr * 90000)) * 300) % 300
-    scr_val = (scr_base << 15) | (scr_ext << 0)
-    b6 = (scr_val >> 37) & 0x07
-    b5 = (scr_val >> 30) & 0x7F
-    b4 = (scr_val >> 23) & 0x7F
-    b3 = (scr_val >> 15) & 0x7F
-    b2 = (scr_val >> 8) & 0x7F
-    b1 = (scr_val >> 1) & 0x7F
-    b0 = (scr_val & 0x01) << 7
-    header = struct.pack(
-        '>BBBBBBBB',
-        (b6 << 3) | 0x04 | ((b5 >> 4) & 0x03),
-        ((b5 & 0x0F) << 4) | 0x04 | ((b4 >> 5) & 0x03),
-        ((b4 & 0x1F) << 3) | 0x04 | ((b3 >> 5) & 0x03),
-        ((b3 & 0x1F) << 3) | 0x04 | ((b2 >> 5) & 0x03),
-        ((b2 & 0x1F) << 3) | 0x04 | ((b1 >> 5) & 0x03),
-        ((b1 & 0x1F) << 3) | 0x04 | ((b0 >> 5) & 0x07),
+def _load_sample_stream() -> tuple[list[bytes], list[bytes]] | None:
+    """加载预编码 H.264 测试信号资产（真实 ffmpeg 编码，可被任意解码器解析）。
+
+    返回 (关键帧列表, P帧列表)；资产缺失或损坏时返回 None（调用方回退到合成帧）。
+    """
+    try:
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+        with open(os.path.join(base, "sample_h264_index.json"), "r", encoding="utf-8") as f:
+            index = json.load(f)
+        with open(os.path.join(base, "sample_h264.bin"), "rb") as f:
+            data = f.read()
+        iframes = [data[e["offset"]:e["offset"] + e["size"]] for e in index["iframes"]]
+        pframes = [data[e["offset"]:e["offset"] + e["size"]] for e in index["pframes"]]
+        if iframes and pframes:
+            return iframes, pframes
+    except (OSError, KeyError, ValueError):
+        pass
+    return None
+
+
+def _split_h264_nals(frame: bytes) -> list[bytes]:
+    """按 AnnexB 起始码切分帧字节为 NAL 列表（每个 NAL 保留自身起始码）。"""
+    nals = []
+    positions = []
+    i = 0
+    while i < len(frame) - 3:
+        if frame[i:i + 4] == b"\x00\x00\x00\x01":
+            positions.append((i, 4))
+            i += 4
+        elif frame[i:i + 3] == b"\x00\x00\x01":
+            positions.append((i, 3))
+            i += 3
+        else:
+            i += 1
+    for idx, (pos, sc_len) in enumerate(positions):
+        end = positions[idx + 1][0] if idx + 1 < len(positions) else len(frame)
+        nals.append(frame[pos:end])
+    if not nals:
+        nals = [frame]
+    return nals
+
+
+def _crc32_mpeg(data: bytes) -> int:
+    """MPEG-2 CRC32（多项式 0x04C11DB7，MSB first，初值 0xFFFFFFFF，无反转）。"""
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte << 24
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x04C11DB7) & 0xFFFFFFFF if crc & 0x80000000 else (crc << 1) & 0xFFFFFFFF
+    return crc
+
+
+def _build_psm() -> bytes:
+    """构建 Program Stream Map（stream_id 0xBC），声明 0xE0 = H264（stream_type 0x1B）。
+
+    ZLM 的 ireader ps_demuxer 在无 PSM 时把 0xE0 上报为 MPEG2 → getCodecByMpegId
+    拿到 CodecInvalid 后静默丢弃，H264 轨道永远建不起来（wvp 点播收流超时的根因）。
+
+    FIXED(wvp-GB28181-pro 实测): ES map 每个条目必须是 4 字节 —— stream_type(8) +
+    elementary_stream_id(8) + elementary_stream_info_length(16)。此前缺 2 字节长度字段，
+    ireader psm_read 把 CRC 高位当成 info_length（超出 section 边界 → MPEG_ERROR_INVALID_DATA），
+    PSM 整个被拒收，0xE0 依旧映射不到 H264。
+    """
+    es_map = b"\x1b\xe0" + b"\x00\x00"  # stream_type=0x1B(H264), id=0xE0, ES_info_length=0
+    psm_payload = (
+        b"\xe0\x01"  # single_extension_stream_flag '0' + reserved + version=1（ver 每次变更才需重发）
+        + b"\x00\x00"  # program_stream_map_info_length = 0
+        + len(es_map).to_bytes(2, "big")  # elementary_stream_map_length
+        + es_map
     )
-    mux_rate = 5000
-    pack_stuffing_length = 3
-    tail = struct.pack('>HB',
-                       (mux_rate & 0x3FFF) << 6 | ((pack_stuffing_length & 0x07) << 3),
-                       0xF8)
-    return pack_start_code + header + tail + b'\xFF' * pack_stuffing_length
+    # 按 ISO 13818-1，CRC 覆盖从 start code 起到 CRC 前的全部字节（ireader 注释断言同口径）；
+    # section length 字段 = payload + 4（CRC 本身）
+    section = b"\x00\x00\x01\xbc" + (len(psm_payload) + 4).to_bytes(2, "big") + psm_payload
+    crc = _crc32_mpeg(section).to_bytes(4, "big")
+    return section + crc
+
+
+def _build_ps_header(scr: float = 0.0) -> bytes:
+    """MPEG-2 Program Pack Header（ISO 13818-1 2.5.3.2，共 14 字节）。
+
+    FIXED(wvp-GB28181-pro 实测): 原编码把 SCR 高位放在 byte0 的 bit7-5，导致 byte0
+    最高两位不是 '01'，ireader pack_header_read 走 MPEG-1 分支（按 30bit SCR 读），
+    pack 边界失步 → 后续 PSM/PES 全部错位。MPEG-2 要求 byte0 = '01'+SCR[32:30]+marker+SCR[29:28]。
+    """
+    scr_base = int(scr * 90000) % (2 ** 33)
+    scr_ext = int((scr * 90000 - int(scr * 90000)) * 300) % 300
+    # 按 ireader mpeg-pack-header.c 的提取口径精确构造：
+    #   byte0 = '01' + SCR[32:30] + marker + SCR[29:28]（最高两位必须是 '01' 才走 MPEG-2 分支）
+    #   v64 (8 字节) = SCR[27:15]13 + marker + SCR[14:0]15 + marker + ext[8:0]9 + marker + rate22 + 2markers
+    #   最后 1 字节 stuffing = 0xF8
+    b0 = 0x40 | ((scr_base >> 30) & 0x07) << 3 | 0x04 | ((scr_base >> 28) & 0x03)
+    v64 = (
+        (((scr_base >> 15) & 0x1FFF) << 51)
+        | (0x1 << 50)
+        | ((scr_base & 0x7FFF) << 35)
+        | (0x1 << 34)
+        | ((scr_ext & 0x1FF) << 25)
+        | (0x1 << 24)
+        | ((5000 & 0x3FFFFF) << 2)
+        | 0x03
+    )
+    return b"\x00\x00\x01\xba" + bytes([b0]) + v64.to_bytes(8, "big") + b"\xf8"
 
 
 def _build_ps_system_header() -> bytes:
-    sys_start_code = b'\x00\x00\x01\xBB'
-    stream_info = b'\xFF\xFF\xFF\xFF'
-    video_stream = b'\xE0\xFF\xFF\xE0'
-    audio_stream = b'\xC0\xFF\xFF\xC0'
-    body = stream_info + video_stream + audio_stream
-    length = len(body)
-    return sys_start_code + struct.pack('>H', length) + body
+    """System Header（00 00 01 BB）。
+
+    FIXED(wvp-GB28181-pro 实测): 原实现的 stream_info_length 字段误写 0xFFFF（应为 0），
+    ireader system_header_parse 按该长度跳过 65535 字节 → I 帧所在包 demux 失步，SPS/PPS/IDR
+    全部错位丢失，H264 track 永远建不起来。System Header 在 ISO 13818-1 中是可选结构，
+    真实相机流（海康/大华）也普遍省略，codec 映射由 PSM 完成 —— 干脆不发，消除失步隐患。
+    """
+    return b""
 
 
 def _build_pes_packet(stream_id: int, pts: float, payload: bytes) -> bytes:
@@ -384,10 +461,18 @@ class RtpStreamer:
         self._paused = False
         self._scale = 1.0
         self._task: asyncio.Task[None] | None = None
-        self._h264_iframe = generate_h264_iframe(width, height)
-        self._h264_pframe = generate_h264_pframe(width, height)  # FIXED-P1: 预生成P帧
+        # FIXED(A5联调回归): 优先使用 ffmpeg 预编码的真实 H.264 码流资产（测试信号），
+        # 手写合成 SPS/PPS/IDR 无法通过任何解码器校验（ZLM/ffmpeg 均报 slice 错误）；
+        # 资产缺失时回退到旧合成帧（仅保底探活，不可解码出画面）
+        sample = _load_sample_stream()
+        if sample:
+            self._iframes, self._pframes = sample
+        else:
+            self._iframes = [generate_h264_iframe(width, height)]
+            self._pframes = [generate_h264_pframe(width, height)]
         self._gop_size = max(1, gop_size)  # FIXED-P1: GOP间隔
         self._frame_count = 0
+        self._pframe_idx = 0
         self._on_debug_log = None
         self._srtp_context = srtp_context
 
@@ -482,12 +567,20 @@ class RtpStreamer:
                 frame_interval = 1.0 / (self._fps * self._scale)  # 循环内计算，支持 SCALE 倍速
                 pts = self._frame_count / self._fps
                 is_key_frame = (self._frame_count % self._gop_size == 0)  # FIXED-P1: 按GOP间隔发送I帧
-                h264_data = self._h264_iframe if is_key_frame else self._h264_pframe
-                ps_frame = build_ps_frame(
-                    h264_data,
-                    pts=pts,
-                    include_system_header=is_key_frame,  # FIXED-P1: 仅I帧带system header
-                )
+                if is_key_frame:
+                    h264_data = self._iframes[(self._frame_count // self._gop_size) % len(self._iframes)]
+                else:
+                    h264_data = self._pframes[self._pframe_idx % len(self._pframes)]
+                    self._pframe_idx += 1
+                # FIXED(A5联调回归): 按 GB28181 真实设备结构组包 —— pack header + system header（仅I帧）
+                # + 每个 NAL 独立 PES（原实现整帧单 PES，ZLM 自带 PS 解析器无法为拼接 NAL 建 H264 轨道）
+                nals = _split_h264_nals(h264_data)
+                ps_frame = _build_ps_header(pts)
+                if is_key_frame:
+                    ps_frame += _build_psm()  # 声明 0xE0=H264：无 PSM 时 ZLM/ireader 按 MPEG2 处理并丢弃
+                    ps_frame += _build_ps_system_header()
+                for nal in nals:
+                    ps_frame += _build_pes_packet(0xE0, pts, nal)
                 mtu = 1400
                 if len(ps_frame) <= mtu:
                     packet = build_rtp_packet(

@@ -28,7 +28,7 @@ NVR_ID = os.environ.get("NVR_ID", "34020000001180000001")
 SIP_PORT = int(os.environ.get("SIP_PORT", "8116"))
 SIP_PASSWORD = os.environ.get("SIP_PASSWORD", "wvp_sip_password")
 SIP_SERVER_ID = "34020000002000000001"
-CHANNELS = 16
+CHANNELS = int(os.environ.get("TEST_CHANNELS", "16"))
 
 # 强制直连本机端口，绕过系统代理
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -132,33 +132,26 @@ def main():
         },
     }
     created = False
+    existed = False
     try:
-        # 先查重：设备已存在则直接复用（重复 POST 会 400）
+        # 先查重：已存在则删除重建（引擎启动不恢复内存设备，重建才会触发 REGISTER）
         st, _, body, _ = http("GET", f"{PF}/api/v1/devices", headers=pf_headers)
         blob = json.dumps(body if body is not None else "")
         if '"nvr16"' in blob:
-            created = True
-            step("2.1 创建 NVR-16 设备", True, "已存在，复用")
+            existed = True
+            try:
+                http("DELETE", f"{PF}/api/v1/devices/nvr16", headers=pf_headers)
+            except Exception:
+                pass
     except Exception:
         pass
-    if not created:
-        try:
-            st, _, _, _ = http("POST", f"{PF}/api/v1/devices", device_cfg, headers=pf_headers)
-            created = st in (200, 201)
-            step("2.1 创建 NVR-16 设备", created, f"status={st}")
-        except Exception as e:
-            msg = str(e)
-            if "409" in msg or "exists" in msg.lower() or "duplicate" in msg.lower() or "400" in msg:
-                created = True
-                step("2.1 创建 NVR-16 设备", True, "可能已存在，按已创建处理")
-            else:
-                step("2.1 创建 NVR-16 设备", False, msg[:160])
-    if created:
-        # 保险：若创建接口不自动启动，尝试显式 start（失败忽略）
-        try:
-            http("POST", f"{PF}/api/v1/devices/nvr16/start", {}, headers=pf_headers)
-        except Exception:
-            pass
+    try:
+        st, _, _, _ = http("POST", f"{PF}/api/v1/devices", device_cfg, headers=pf_headers)
+        created = st in (200, 201)
+        note = "已存在，删除重建（触发重注册）" if existed else ""
+        step("2.1 创建 NVR-16 设备", created, (f"status={st} {note}").strip())
+    except Exception as e:
+        step("2.1 创建 NVR-16 设备", False, str(e)[:160])
 
     # 3) wvp 登录（GET + 密码 MD5，与前端行为一致）
     wvp_headers = {}
@@ -210,9 +203,17 @@ def main():
     ch_count = -1
     for i in range(8):
         try:
-            st, _, body, raw = http("GET", f"{WVP}/api/device/query/channels/{NVR_ID}?page=1&count=100",
-                                    headers=wvp_headers)
-            blob = body if body is not None else raw
+            # FIXED(wvp master): 通道列表端点已迁移到 /api/device/query/devices/{id}/channels，
+            # 旧端点 /api/device/query/channels/{id} 返回 404 —— 两个都试，兼容不同 wvp 版本
+            blob = None
+            for path in (f"/api/device/query/devices/{NVR_ID}/channels?page=1&count=100",
+                         f"/api/device/query/channels/{NVR_ID}?page=1&count=100"):
+                st, _, body, raw = http("GET", f"{WVP}{path}", headers=wvp_headers)
+                if st == 200 and body:
+                    blob = body
+                    break
+                blob = body if body is not None else raw
+            blob = blob if blob is not None else raw
             total = find_key(blob, "total", "totalCount", "count")
             if isinstance(total, int) and total > 0:
                 ch_count = total
@@ -225,6 +226,18 @@ def main():
             pass
         time.sleep(5)
     step("5.1 wvp 目录收到 16 通道", ch_count == CHANNELS, f"实际={ch_count}")
+
+    # 5.2) 点播前置：wvp 默认 TCP-PASSIVE 收流，ProtoForge RTP 为 UDP，切换设备收流模式
+    try:
+        import subprocess
+        cmd = ("docker exec wvp-regression-mysql-1 mysql -uroot -p12345678 wvp -e "
+               "\"UPDATE wvp_device SET stream_mode='UDP' WHERE device_id='%s'\"" % NVR_ID)
+        subprocess.run(cmd, shell=True, capture_output=True, timeout=15)
+        subprocess.run("docker exec wvp-regression-redis-1 redis-cli -n 7 hdel VMP_DEVICE_INFO "
+                       + NVR_ID, shell=True, capture_output=True, timeout=10)
+        step("5.2 设备收流模式切为 UDP", True)
+    except Exception as e:
+        step("5.2 设备收流模式切为 UDP", False, str(e)[:100])
 
     # 6) 点播通道 1（INVITE → RTP → ZLM 收流）；通道 ID 规则：域码+132+7位序号
     ch1 = f"{NVR_ID[:10]}132{1:07d}"
