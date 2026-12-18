@@ -37,6 +37,8 @@ ProtoForge is an open-source IoT protocol simulation and testing platform. No ha
 
 **Simply put: Install it, click a few buttons, and get real-time simulated device data.**
 
+![ProtoForge in 10 seconds: pick a template → device goes Online in seconds → live register values → client access addresses → real-time decoded Modbus frames](docs/images/demo.gif)
+
 ## 🔥 Real Developer Pain Points
 
 | # | Pain Point | How Bad Is It | ProtoForge Solution |

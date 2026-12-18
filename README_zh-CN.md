@@ -100,6 +100,10 @@ docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin 
 
 ## 🎬 功能预览
 
+**10 秒上手**：选模板 → 设备秒级 Online → 实时寄存器值跳动 → 客户端接入地址 → 实时报文解码追踪
+
+![ProtoForge 10 秒上手演示](docs/images/demo.gif)
+
 ### 📊 仪表盘 — 全局状态一目了然
 
 设备总数、运行中协议、仿真场景、设备模板数量实时统计，快速操作入口一键触达。
