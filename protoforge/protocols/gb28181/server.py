@@ -70,8 +70,11 @@ class GB28181Device:
         self.call_id = uuid.uuid4().hex[:16]
         branch = f"{self.branch_prefix}{uuid.uuid4().hex[:12]}"
         self.cseq += 1
+        # FIXED: GB28181 REGISTER 请求行必须是完整 URI（sip:{平台ID}@{服务器地址}:{端口}），
+        # 缺 @host:port 会被 gosip/WVP 等主流平台判 server id mismatch（403）
+        request_uri = f"sip:{self.server_id}@{self.host}:{self.port}"
         return (
-            f"REGISTER sip:{self.server_id} SIP/2.0\r\n"
+            f"REGISTER {request_uri} SIP/2.0\r\n"
             f"Via: SIP/2.0/UDP {self.host}:{self.port};branch={branch};rport\r\n"
             f"From: <sip:{self.device_id}@{self.host}>;tag={uuid.uuid4().hex[:8]}\r\n"
             f"To: <sip:{self.device_id}@{self.host}>\r\n"
@@ -343,24 +346,41 @@ class GB28181Device:
         )
         return xml_body
 
-    def make_register_with_auth(self, nonce: str) -> str:
+    def make_register_with_auth(self, nonce: str, realm: str = "", qop: str = "") -> str:
         import hashlib
-        ha1 = hashlib.md5(f"{self.username}:{self.realm}:{self.password}".encode()).hexdigest()  # noqa: S324
-        ha2 = hashlib.md5(f"REGISTER:sip:{self.server_id}".encode()).hexdigest()  # noqa: S324
-        response = hashlib.md5(f"{ha1}:{nonce}:{ha2}".encode()).hexdigest()  # noqa: S324
+        # FIXED: Digest 鉴权三处修正——① realm 必须用平台 401 challenge 里返回的值；
+        # ② 请求行/Authorization uri/ha2 必须与 REGISTER 请求行一致的完整 URI；
+        # ③ challenge 带 qop="auth" 时按 RFC 2617 计算（nc/cnonce），老式算法不被部分平台接受。
+        realm = realm or self.realm
+        request_uri = f"sip:{self.server_id}@{self.host}:{self.port}"
+        ha1 = hashlib.md5(f"{self.username}:{realm}:{self.password}".encode()).hexdigest()  # noqa: S324
+        ha2 = hashlib.md5(f"REGISTER:{request_uri}".encode()).hexdigest()  # noqa: S324
+        cnonce = ""
+        nc = ""
+        if qop == "auth":
+            cnonce = uuid.uuid4().hex[:16]
+            nc = "00000001"
+            response = hashlib.md5(f"{ha1}:{nonce}:{nc}:{cnonce}:{qop}:{ha2}".encode()).hexdigest()  # noqa: S324
+        else:
+            response = hashlib.md5(f"{ha1}:{nonce}:{ha2}".encode()).hexdigest()  # noqa: S324
 
         self.cseq += 1
         branch = f"{self.branch_prefix}{uuid.uuid4().hex[:12]}"
+        auth_header = (
+            f"Authorization: Digest username=\"{self.username}\", realm=\"{realm}\", "
+            f"nonce=\"{nonce}\", uri=\"{request_uri}\", response=\"{response}\""
+        )
+        if qop == "auth":
+            auth_header += f", qop={qop}, nc={nc}, cnonce=\"{cnonce}\""
         return (
-            f"REGISTER sip:{self.server_id} SIP/2.0\r\n"
+            f"REGISTER {request_uri} SIP/2.0\r\n"
             f"Via: SIP/2.0/UDP {self.host}:{self.port};branch={branch};rport\r\n"
             f"From: <sip:{self.device_id}@{self.host}>;tag={uuid.uuid4().hex[:8]}\r\n"
             f"To: <sip:{self.device_id}@{self.host}>\r\n"
             f"Call-ID: {self.call_id}@{self.host}\r\n"
             f"CSeq: {self.cseq} REGISTER\r\n"
             f"Contact: <sip:{self.device_id}@{self.host}:{self.port}>\r\n"
-            f"Authorization: Digest username=\"{self.username}\", realm=\"{self.realm}\", "
-            f"nonce=\"{nonce}\", uri=\"sip:{self.server_id}\", response=\"{response}\"\r\n"
+            f"{auth_header}\r\n"
             f"Max-Forwards: 70\r\n"
             f"User-Agent: ProtoForge-GB28181/1.0\r\n"
             f"Expires: {self.expires}\r\n"
@@ -609,10 +629,24 @@ class GB28181Server(ProtocolServer):
             },
         }
 
+    @staticmethod
+    def _resolve_sip_host(host: str) -> str:
+        """FIXED: 将 SIP 平台地址解析为 IP——asyncio UDP socket 绑定 IPv4 后 sendto 主机名
+        会报 "socket family mismatch or a DNS lookup is required"，compose 里填服务名
+        （如 gowvp）也走不通；启动时解析一次并缓存。"""
+        import socket as _socket
+        try:
+            infos = _socket.getaddrinfo(host, None, family=_socket.AF_INET, type=_socket.SOCK_DGRAM)
+            if infos:
+                return infos[0][4][0]
+        except OSError:
+            pass
+        return host
+
     async def _register_device(self, gb_device: GB28181Device) -> None:
         register_msg = gb_device.make_register_request()
         try:
-            server_host = gb_device.host
+            server_host = self._resolve_sip_host(gb_device.host)
             server_port = gb_device.port
             if self._transport:
                 self._transport.sendto(
@@ -643,6 +677,36 @@ class GB28181Server(ProtocolServer):
             refresh_interval = max(60, min(expires_list, default=3600) // 2)
             await asyncio.sleep(refresh_interval)
 
+    def _send_message_request(self, gb_device, body: str) -> None:
+        """以设备身份向平台发送 MESSAGE 请求（GB28181 应答的标准承载方式）。
+
+        GB/T 28181 中设备对查询类信令的应答（Catalog/RecordInfo/DeviceInfo 等的 <Response>）
+        必须以独立 MESSAGE 请求发回平台；仅回复 200 OK（无 body）平台不会处理。
+        """
+        if not self._transport or not gb_device.host:
+            return
+        local_host = self._host if self._host != "0.0.0.0" else "127.0.0.1"
+        local_port = self._port
+        body_bytes = body.encode("gb2312", errors="replace")
+        msg = (
+            f"MESSAGE sip:{self._server_id}@{gb_device.host}:{gb_device.port} SIP/2.0\r\n"
+            f"Via: SIP/2.0/UDP {local_host}:{local_port};rport;branch={uuid.uuid4().hex[:12]}\r\n"
+            f"From: <sip:{gb_device.device_id}@{local_host}>;tag={uuid.uuid4().hex[:8]}\r\n"
+            f"To: <sip:{self._server_id}@{gb_device.host}:{gb_device.port}>\r\n"
+            f"Call-ID: {uuid.uuid4().hex[:16]}@{local_host}\r\n"
+            f"CSeq: {int(time.time()) % 100000} MESSAGE\r\n"
+            f"Content-Type: Application/MANSCDP+xml\r\n"
+            f"Content-Length: {len(body_bytes)}\r\n\r\n"
+            f"{body_bytes.decode('gb2312', errors='replace')}"
+        )
+        try:
+            dest_ip = self._resolve_sip_host(gb_device.host)
+            self._transport.sendto(msg.encode("utf-8"), (dest_ip, gb_device.port))
+            logger.info("MESSAGE request (%d bytes body) sent to %s:%d", len(body_bytes),
+                        gb_device.host, gb_device.port)
+        except Exception as e:
+            logger.warning("Failed to send MESSAGE request to %s:%d: %s", gb_device.host, gb_device.port, e)
+
     async def _send_keepalive(self, gb_device) -> None:
         if not self._transport:
             return
@@ -663,7 +727,7 @@ class GB28181Server(ProtocolServer):
             f"{keepalive_body}"
         )
         try:
-            dest_host = gb_device.host
+            dest_host = self._resolve_sip_host(gb_device.host)
             dest_port = gb_device.port
             self._transport.sendto(msg.encode(), (dest_host, dest_port))
         except Exception as e:
@@ -782,7 +846,9 @@ class GB28181Server(ProtocolServer):
             if cmd_type == "Catalog":
                 # NVR 多通道设备返回全部子通道；单通道设备保持历史行为
                 response_body = gb_device.make_catalog_response(sn, channels=gb_device.channels or None)
-                self._send_response(message, response_body, addr)
+                # GB28181 标准应答：200 OK 置空 + XML 以独立 MESSAGE 请求发回平台
+                self._send_response(message, "", addr)
+                self._send_message_request(gb_device, response_body)
                 self._log_debug("out", "sip_catalog_response",
                                 msg("gb28181", "catalog_response_sent"),
                                 device_id=pf_id,
@@ -795,34 +861,39 @@ class GB28181Server(ProtocolServer):
                 end = (root.findtext("EndTime", "") or "").replace(" ", "T")
                 response_body = gb_device.make_record_info_response(
                     sn, channel_id, channel.get("name", "Channel"), start, end)
-                self._send_response(message, response_body, addr)
+                self._send_response(message, "", addr)
+                self._send_message_request(gb_device, response_body)
                 self._log_debug("out", "sip_recordinfo_response",
                                 f"RecordInfo response sent (channel={channel_id}, {start} ~ {end})",
                                 device_id=pf_id,
                                 detail={"channel": channel_id, "start": start, "end": end})
             elif cmd_type == "Keepalive":
                 response_body = gb_device.make_heartbeat_response(sn)
-                self._send_response(message, response_body, addr)
+                self._send_response(message, "", addr)
+                self._send_message_request(gb_device, response_body)
                 self._log_debug("out", "sip_keepalive_response",
                                 msg("gb28181", "keepalive_response_sent"),  # FIXED: 中文硬编码→i18n常量
                                 device_id=pf_id)
             elif cmd_type == "DeviceControl":
                 parsed_ptz = gb_device.parse_ptz_command(body)
                 response_body = gb_device.make_control_response(sn, parsed_ptz)
-                self._send_response(message, response_body, addr)
+                self._send_response(message, "", addr)
+                self._send_message_request(gb_device, response_body)
                 self._log_debug("out", "sip_control_response",
                                 msg("gb28181", "device_control_response_sent"),  # FIXED: 中文硬编码→i18n常量
                                 device_id=pf_id,
                                 detail={"ptz": parsed_ptz.get("cmd") if parsed_ptz else "N/A"})
             elif cmd_type == "DeviceInfo":
                 response_body = gb_device.make_device_info_response(sn)
-                self._send_response(message, response_body, addr)
+                self._send_response(message, "", addr)
+                self._send_message_request(gb_device, response_body)
                 self._log_debug("out", "sip_deviceinfo_response",
                                 msg("gb28181", "device_info_response_sent"),
                                 device_id=pf_id)
             elif cmd_type == "DeviceConfig":
                 response_body = gb_device.make_config_response(sn)
-                self._send_response(message, response_body, addr)
+                self._send_response(message, "", addr)
+                self._send_message_request(gb_device, response_body)
                 self._log_debug("out", "sip_config_response",
                                 msg("gb28181", "device_config_response_sent"),
                                 device_id=pf_id)
@@ -945,11 +1016,13 @@ class GB28181Server(ProtocolServer):
     def _handle_401(self, message: str, addr: tuple) -> None:
         nonce_match = re.search(r'nonce="([^"]+)"', message)
         realm_match = re.search(r'realm="([^"]+)"', message)
+        qop_match = re.search(r'qop="([^"]+)"', message)
         if not nonce_match:
             return
 
         nonce = nonce_match.group(1)
         realm = realm_match.group(1) if realm_match else "gb28181"
+        qop = qop_match.group(1).split(",")[0].strip() if qop_match else ""
 
         call_id = ""
         for line in message.split("\r\n"):
@@ -963,7 +1036,7 @@ class GB28181Server(ProtocolServer):
                 continue
             if gb_device.call_id != call_id:
                 continue
-            auth_request = gb_device.make_register_with_auth(nonce)
+            auth_request = gb_device.make_register_with_auth(nonce, realm=realm, qop=qop)
             pf_id = gb_device._protoforge_device_id
             try:
                 if self._transport:
