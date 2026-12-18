@@ -230,6 +230,13 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "description": "SL 651-2014 Hydrology telemetry protocol (HEX/BCD mode) - simulated telemetry station (RTU) dials out to your hydrology platform over TCP: periodic test report (01H link keepalive) and data report (32H), answers 3AH realtime query with same-function-code response, BCD element encoding (identifier + length/decimal byte), CRC16 verified against real golden frames",
         "icon": "💧",
     },
+    # v1.19.0 DL/T 698.45：面向对象电力数据交换协议（电能表/采集终端仿真，TCP 监听）
+    "dlt698": {
+        "host": "0.0.0.0", "port": 8899,
+        "display_name": "DL/T 698.45",
+        "description": "DL/T 698.45 object-oriented power data exchange protocol - simulated smart energy meter / DCPU over TCP: link layer 68 L C A HCS APDU FCS 16 with HCS/FCS CRC16 calibrated against real captures, GET Normal/List reads clock/comm-address/energy arrays/voltage/current and point-backed OADs, SET/ACTION writes points, +33H scrambling echo, security mode 0",
+        "icon": "⚡",
+    },
 }
 
 PROTOCOL_DEVICE_CONFIG = {
@@ -412,6 +419,12 @@ PROTOCOL_DEVICE_CONFIG = {
         {"key": "station_type", "label": "Station Type Code", "type": "number", "default": 72, "min": 0, "max": 255, "description": "Telemetry station classification code (appendix A, 0x48=river station)"},
         {"key": "report_interval", "label": "Report Interval (s)", "type": "number", "default": 60, "min": 0, "max": 86400, "description": "Add-report (32H) cycle in seconds (0 = no auto report; write report_trigger point to send once)"},
         {"key": "link_interval", "label": "Link Keepalive (s)", "type": "number", "default": 300, "min": 0, "max": 86400, "description": "Test report (01H) cycle in seconds (0 = disabled)"},
+    ],
+    "dlt698": [
+        {"key": "server_addr", "label": "Meter Address (BCD)", "type": "string", "default": "000000000001", "description": "Server (meter/terminal) communication address, BCD digits; matched against the SA field of incoming frames (bytes transmitted low-address first)"},
+        {"key": "energy_kwh", "label": "Energy Base (kWh)", "type": "number", "default": 12345.67, "description": "Active energy base for OI 0010 attr 02/04 arrays (total + 4 tariffs split 60/20/10/10%)"},
+        {"key": "voltage", "label": "Voltage (V)", "type": "number", "default": 220.0, "description": "Phase voltage for OI 2000 attr 02 array (encoded V x 10 as long-unsigned)"},
+        {"key": "current", "label": "Current (A)", "type": "number", "default": 1.0, "description": "Phase current for OI 2001 attr 02 array (encoded A x 1000 as double-long)"},
     ],
 }
 

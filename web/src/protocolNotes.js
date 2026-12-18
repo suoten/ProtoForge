@@ -284,6 +284,20 @@ export const PROTOCOL_NOTES = {
       ],
     },
   },
+  dlt698: {
+    items: {
+      zh: [
+        '帧格式（native，无第二个 68H）：68H + L(2B 小端，L=总帧长-2) + 控制域 C + 地址域 A（SA特征 + 服务器地址 + 客户机地址 CA）+ HCS(2B) + APDU + FCS(2B) + 16H；HCS/FCS 为 CRC16（poly 0x8408 反射、初值 FFFF、异或输出 FFFF，低字节在前），已按 4 组公开真实抓帧逐字节校准——主站需按此校验',
+        '内置对象可直接 GET：OI 4000 attr02=时钟（date-time）、OI 4001 attr02=通信地址、OI 0010 电能量（attr02 总及费率数组 x0.01 kWh、attr04 扩展精度数组 x0.0001、attr03/05 换算单位）、OI 2000 attr02=三相电压（x10）、OI 2001 attr02=三相电流（x1000）；点位「地址」填 8 位十六进制 OAD（如 00400200），GET 返回 long-unsigned（16位）/double-long-unsigned（32位）/octet-string（字符串）',
+        '支持 GET Normal/List、SET/ACTION Normal 写点位、+33H 扰码回显（应答同扰码标志）、按 SA 地址匹配设备（单设备时宽松匹配）；地址线上字节为 BCD 显示对倒序（如 28417891 → 91 78 41 28）；GetRequestRecord/分帧/安全模式 1-4 未实现（不响应）；SET/ACTION 应答形态为帧级推断，欢迎用真实主站回报',
+      ],
+      en: [
+        'Frame format (native, no second 68H): 68H + L (2B little-endian, L = total bytes - 2) + control C + address A (SA-feature + server address + client CA) + HCS (2B) + APDU + FCS (2B) + 16H; HCS/FCS are CRC16 (poly 0x8408 reflected, init FFFF, xorout FFFF, low byte first), byte-exact calibrated on 4 real captures — masters must verify accordingly',
+        'Built-in objects are directly GET-able: OI 4000 attr02 = clock (date-time), OI 4001 attr02 = comm address, OI 0010 energy (attr02 total+tariff array x0.01 kWh, attr04 extended precision x0.0001, attr03/05 scaler-unit), OI 2000 attr02 = three-phase voltage (x10), OI 2001 attr02 = current (x1000); set the point address to an 8-hex-digit OAD (e.g. 00400200); GET returns long-unsigned (16-bit) / double-long-unsigned (32-bit) / octet-string (strings)',
+        'GET Normal/List, SET/ACTION Normal point writes and +33H scrambling echo (response keeps the scramble flag) are supported; devices are matched by SA address (lenient match with a single device); address bytes are BCD display pairs reversed (28417891 -> 91 78 41 28); GetRequestRecord / fragmentation / security modes 1-4 are not implemented (no reply); SET/ACTION response shape is frame-level inference — please report with a real master',
+      ],
+    },
+  },
 }
 
 /** 设备数据外送（协议外）通用提示：连接引导中说明转发能力 */

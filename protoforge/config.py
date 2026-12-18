@@ -122,6 +122,7 @@ class Settings(BaseSettings):
     mewtocol_port: int = 2049
     ads_port: int = 48898  # v1.19.0: Beckhoff ADS/AMS router
     atlas_open_port: int = 4545  # v1.19.0: Atlas Copco Open Protocol
+    dlt698_port: int = 8899  # v1.19.0: DL/T 698.45 面向对象电表协议
 
     # FIXED: 添加配置验证器
     @field_validator("port")
@@ -213,6 +214,7 @@ class Settings(BaseSettings):
             "mewtocol": {"port": self.mewtocol_port, "host": self.host or "0.0.0.0"},
             "ads": {"port": self.ads_port, "host": self.host or "0.0.0.0"},
             "atlas_open": {"port": self.atlas_open_port, "host": self.host or "0.0.0.0"},
+            "dlt698": {"port": self.dlt698_port, "host": self.host or "0.0.0.0"},
         }
 
     model_config = {
