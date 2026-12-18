@@ -298,6 +298,20 @@ export const PROTOCOL_NOTES = {
       ],
     },
   },
+  gdw1376: {
+    items: {
+      zh: [
+        '本协议为「用电信息采集终端/集中器」模拟：设备主动拨出 TCP 连接主站前置机（center_host/center_port），连接后首帧发送 AFN=02 F1 登录，按 heartbeat_interval 周期发送 AFN=02 F3 心跳，断线自动重连并重新登录；本协议没有监听端口',
+        '地址域 A：A1 行政区划码（region_code，4 位 BCD，低位字节在前：4403 → 03 44）+ A2 终端地址（terminal_addr，1-65535 小端 2 字节）+ A3 主站地址（终端发起帧 MSA=0，应答帧回显主站 MSA）；帧格式 68 + L(2B 重复，低 2 位 = 0b10 协议标识) + C + A + AFN + SEQ + 用户数据 + CS + 16，CS 为控制域起算术和 mod 256，已按 8 帧公开真实抓帧逐字节校准',
+        '应答能力：AFN=01 复位 / AFN=04 设置参数（参数体去除 16B PW 后存储）/ AFN=05 控制命令 → AFN=00 确认（Tp 时间标签随请求回送）；AFN=0A 查询参数 → 原样回送已存参数体；AFN=0C F129 抄表 → 返回正向有功电能示值（energy_kwh 点位优先，总 + 费率 60/20/10/10% 拆分）；其余 AFN（0D 历史/0E 事件/09 配置等）回 AFN=00 F2 否认；ACD/EC 事件上报与 PW 认证未实现',
+      ],
+      en: [
+        'This protocol simulates a metering terminal/DCU: the device dials out over TCP to your master front-end (center_host/center_port), sends AFN=02 F1 login as the first frame after connecting, AFN=02 F3 heartbeat every heartbeat_interval, and reconnects + re-logins automatically; it has no listening port',
+        'Address domain A: A1 region code (region_code, 4 BCD digits, low byte first: 4403 -> 03 44) + A2 terminal address (terminal_addr, 1-65535, little-endian 2 bytes) + A3 master address (MSA=0 in terminal-initiated frames, echoed from the master in responses); frame = 68 + L (2B duplicated, low 2 bits = 0b10 protocol flag) + C + A + AFN + SEQ + user data + CS + 16, CS is the arithmetic sum from the control byte mod 256, byte-exact calibrated on 8 real captures',
+        'Answer capability: AFN=01 reset / AFN=04 set-params (param body stored after stripping the 16-byte PW) / AFN=05 control → AFN=00 confirm (Tp echoed when present); AFN=0A query-params → raw echo of the stored body; AFN=0C F129 meter reading → active energy (energy_kwh point overrides the static value live; total + tariffs split 60/20/10/10%); other AFNs (0D history / 0E events / 09 config) get AFN=00 F2 deny; ACD/EC event reporting and PW authentication are not implemented',
+      ],
+    },
+  },
 }
 
 /** 设备数据外送（协议外）通用提示：连接引导中说明转发能力 */

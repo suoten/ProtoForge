@@ -237,6 +237,13 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "description": "DL/T 698.45 object-oriented power data exchange protocol - simulated smart energy meter / DCPU over TCP: link layer 68 L C A HCS APDU FCS 16 with HCS/FCS CRC16 calibrated against real captures, GET Normal/List reads clock/comm-address/energy arrays/voltage/current and point-backed OADs, SET/ACTION writes points, +33H scrambling echo, security mode 0",
         "icon": "⚡",
     },
+    # v1.19.0 Q/GDW 376.1：用电信息采集终端/集中器拨出型（无监听端口，同 sl651 惯例不进端口表）
+    "gdw1376": {
+        "center_host": "127.0.0.1", "center_port": 3761,
+        "display_name": "Q/GDW 376.1",
+        "description": "Q/GDW 376.1-2009 power consumer metering & collection protocol - simulated terminal/DCU dials out to your master station front-end over TCP: login/heartbeat link maintenance (AFN=02 F1/F3), answers reset (AFN=01), set-params (AFN=04 stored raw), control commands (AFN=05), param query (AFN=0A raw echo) and meter reading (AFN=0C F129 active energy with tariffs), CS checksum and response control/sequence domains calibrated byte-exact against 8 real captures",
+        "icon": "🔌",
+    },
 }
 
 PROTOCOL_DEVICE_CONFIG = {
@@ -425,6 +432,15 @@ PROTOCOL_DEVICE_CONFIG = {
         {"key": "energy_kwh", "label": "Energy Base (kWh)", "type": "number", "default": 12345.67, "description": "Active energy base for OI 0010 attr 02/04 arrays (total + 4 tariffs split 60/20/10/10%)"},
         {"key": "voltage", "label": "Voltage (V)", "type": "number", "default": 220.0, "description": "Phase voltage for OI 2000 attr 02 array (encoded V x 10 as long-unsigned)"},
         {"key": "current", "label": "Current (A)", "type": "number", "default": 1.0, "description": "Phase current for OI 2001 attr 02 array (encoded A x 1000 as double-long)"},
+    ],
+    "gdw1376": [
+        {"key": "center_host", "label": "Master Station Address", "type": "string", "default": "127.0.0.1", "description": "Master station front-end (前置机) IP address to dial out to"},
+        {"key": "center_port", "label": "Master Station Port", "type": "number", "default": 3761, "min": 1, "max": 65535, "description": "Master station front-end TCP port (no standard port, follow your platform, default 3761)"},
+        {"key": "region_code", "label": "Region Code (A1, 4 digits)", "type": "string", "default": "4403", "description": "A1 administrative region code, 4 BCD digits (transmitted low byte first: 4403 -> 03 44)"},
+        {"key": "terminal_addr", "label": "Terminal Address (A2)", "type": "number", "default": 4, "min": 1, "max": 65535, "description": "A2 terminal/DCU address 1-65535 (little-endian 2 bytes)"},
+        {"key": "heartbeat_interval", "label": "Heartbeat Interval (s)", "type": "number", "default": 60, "min": 0, "max": 86400, "description": "Heartbeat (AFN=02 F3) cycle in seconds (0 = disabled)"},
+        {"key": "energy_kwh", "label": "Active Energy (kWh)", "type": "number", "default": 12345.67, "description": "Active energy reading answered for AFN=0C F129 (total + tariffs split 60/20/10/10%); a point named energy_kwh overrides it live"},
+        {"key": "tariff_count", "label": "Tariff Count (M)", "type": "number", "default": 4, "min": 0, "max": 14, "description": "Tariff count M in the F129 answer (0-14)"},
     ],
 }
 

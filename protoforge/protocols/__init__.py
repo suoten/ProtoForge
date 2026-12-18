@@ -44,6 +44,8 @@ _PROTOCOL_CLASSES: dict[str, str] = {
     "sl651": "protoforge.protocols.sl651:SL651Server",
     # v1.19.0 DL/T 698.45 面向对象电力数据交换协议：电能表/采集终端仿真（CRC 实帧校准）
     "dlt698": "protoforge.protocols.dlt698:Dlt698Server",
+    # v1.19.0 Q/GDW 376.1-2009 用电信息采集：终端/集中器拨出主站（登录/心跳/参数/控制/抄表，8 帧抓帧校准）
+    "gdw1376": "protoforge.protocols.gdw1376:Gdw1376Server",
     # v1.9.0 主站模式：主动拨出连接真实从站（Master/Client 侧）
     "modbus_master": "protoforge.protocols.master.modbus_master:ModbusMasterServer",
     "s7_master": "protoforge.protocols.master.s7_master:S7MasterServer",

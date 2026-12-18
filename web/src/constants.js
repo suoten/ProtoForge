@@ -32,7 +32,9 @@ export const protocolLabels = {
   sparkplug: 'Sparkplug B',
   atlas_open: 'Atlas Copco Open Protocol',
   sl651: 'SL 651-2014 Hydrology',
+  sl651: 'SL 651-2014 Hydrology',
   dlt698: 'DL/T 698.45',
+  gdw1376: 'Q/GDW 376.1',
 }
 
 export const protocolColors = {
@@ -69,7 +71,9 @@ export const protocolColors = {
   sparkplug: '#d946ef',
   atlas_open: '#0ea5e9',
   sl651: '#2563eb',
+  sl651: '#14b8a6',
   dlt698: '#65a30d',
+  gdw1376: '#8b5cf6',
 }
 
 export const protocolTagTypes = {
@@ -105,7 +109,9 @@ export const protocolTagTypes = {
   sparkplug: 'danger',
   atlas_open: 'success',
   sl651: 'info',
+  sl651: 'info',
   dlt698: 'success',
+  gdw1376: 'warning',
 }
 
 export const protocolModes = {
@@ -141,7 +147,9 @@ export const protocolModes = {
   sparkplug: 'Client',
   atlas_open: 'Server',
   sl651: 'Client',
+  sl651: 'Client',
   dlt698: 'Server',
+  gdw1376: 'Client',
 }
 
 export const defaultPorts = {
