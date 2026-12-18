@@ -50,9 +50,15 @@ class GB28181Device:
         self.rtp_streamer = None
         self._protoforge_device_id = ""
         self._register_interval = 3600
+        self._last_register_time = 0.0  # 最近一次 REGISTER（含鉴权重发）时间戳，用于 expires 续注册
+        # FIXED(用户实测 wvp-GB28181-pro): 独立的心跳间隔，默认 60s（GB/T 28181 惯例）。
+        # 此前心跳节奏取 expires/2（3600→30min），wvp 默认约 3 分钟收不到 Keepalive 即判离线，
+        # 设备在平台侧反复"在线→离线"，点播后的通道状态也随之异常。
+        self._keepalive_interval = 60
         self._invite_call_id = ""
         self._invite_media_ip = ""
         self._invite_media_port = 0
+        self._invite_ssrc = ""  # 平台 INVITE SDP y= 指定的 SSRC（回带用于 RTP 推流）
         self._local_media_port = 0  # FIXED-P0: 记录本地分配的媒体端口，BYE时释放
         self._video_width = 352  # FIXED-P0: 视频流参数，可从模板配置覆盖
         self._video_height = 288
@@ -432,6 +438,7 @@ class GB28181Server(ProtocolServer):
         self._port = 5060
         self._server_id = "34020000002000000001"
         self._heartbeat_task: asyncio.Task | None = None
+        self._register_refresh_task: asyncio.Task | None = None
         self._rtp_tasks: list[asyncio.Task] = []
         self._allocated_media_ports: set[int] = set()
         self._media_ports_lock = threading.Lock()
@@ -453,6 +460,7 @@ class GB28181Server(ProtocolServer):
             )
 
             self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
+            self._register_refresh_task = asyncio.create_task(self._register_refresh_loop())
 
             self._status = ProtocolStatus.RUNNING
             self._log_debug("system", "server_start",
@@ -478,6 +486,14 @@ class GB28181Server(ProtocolServer):
                     logger.debug("GB28181 task cancelled")
                 except Exception as e:
                     logger.warning("GB28181 heartbeat task error: %s", e)
+            if self._register_refresh_task:
+                self._register_refresh_task.cancel()
+                try:
+                    await self._register_refresh_task
+                except asyncio.CancelledError:
+                    logger.debug("GB28181 register refresh task cancelled")
+                except Exception as e:
+                    logger.warning("GB28181 register refresh task error: %s", e)
             for t in self._rtp_tasks:
                 if not t.done():
                     t.cancel()
@@ -525,6 +541,8 @@ class GB28181Server(ProtocolServer):
         )
         gb_device._protoforge_device_id = device_config.id
         gb_device._register_interval = register_interval
+        # 心跳间隔：平台（如 wvp-GB28181-pro）默认 60s×3 次收不到即判离线
+        gb_device._keepalive_interval = max(10, int(proto_config.get("keepalive_interval", 60)))
         gb_device._video_width = proto_config.get("video_width", 352)  # FIXED-P0: 从模板配置读取视频流参数
         gb_device._video_height = proto_config.get("video_height", 288)
         gb_device._video_fps = proto_config.get("video_fps", 25)
@@ -653,6 +671,7 @@ class GB28181Server(ProtocolServer):
                     register_msg.encode("utf-8"),
                     (server_host, server_port),
                 )
+                gb_device._last_register_time = time.time()
                 self._log_debug("out", "sip_register",
                                 f"Sending REGISTER to {server_host}:{server_port}",
                                 device_id=gb_device._protoforge_device_id,
@@ -673,9 +692,31 @@ class GB28181Server(ProtocolServer):
             for gb_device in devices_snapshot:
                 await self._send_keepalive(gb_device)
             async with self._gb_devices_lock:
-                expires_list = [gb.expires for gb in self._gb_devices.values()]
-            refresh_interval = max(60, min(expires_list, default=3600) // 2)
+                # FIXED(wvp-GB28181-pro 实测): 按设备配置的 keepalive_interval 发心跳（默认 60s），
+                # 不再取 expires/2 —— 3600s 的 REGISTER expires 对应 30min 心跳，任何平台都会判离线
+                intervals = [max(10, gb._keepalive_interval) for gb in self._gb_devices.values()]
+            refresh_interval = min(intervals, default=60)
             await asyncio.sleep(refresh_interval)
+
+    async def _register_refresh_loop(self) -> None:
+        """REGISTER 过期自动续注册（expires/2 周期，docs 对外承诺的行为）。
+
+        平台在 expires（默认 3600s）内未收到续注册会删除注册并判定设备离线；
+        此循环每 30s 检查一次，距上次 REGISTER 超过 expires/2 就重发 REGISTER
+        （触发 401 摘要认证握手，完成续期）。
+        """
+        while self._status == ProtocolStatus.RUNNING:
+            await asyncio.sleep(30)
+            now = time.time()
+            async with self._gb_devices_lock:
+                devices_snapshot = list(self._gb_devices.values())
+            for gb_device in devices_snapshot:
+                if not gb_device.host:
+                    continue
+                interval = max(60, gb_device._register_interval // 2)
+                if now - gb_device._last_register_time >= interval:
+                    logger.info("REGISTER expires/2 reached for %s, re-registering", gb_device.device_id)
+                    await self._register_device(gb_device)
 
     def _send_message_request(self, gb_device, body: str) -> None:
         """以设备身份向平台发送 MESSAGE 请求（GB28181 应答的标准承载方式）。
@@ -735,7 +776,7 @@ class GB28181Server(ProtocolServer):
 
     def _parse_sdp(self, sdp: str) -> dict[str, Any]:
         result = {"media_ip": "", "media_port": 0, "media_type": "",
-                  "session": "Play", "time_start": 0, "time_end": 0, "owner": ""}
+                  "session": "Play", "time_start": 0, "time_end": 0, "owner": "", "ssrc": ""}
         lines = sdp.strip().split("\r\n")
         conn_addr = ""
         for line in lines:
@@ -743,6 +784,11 @@ class GB28181Server(ProtocolServer):
                 result["session"] = line[2:].strip() or "Play"
             elif line.startswith("u="):
                 result["owner"] = line[2:].strip()
+            elif line.startswith("y="):
+                # FIXED(wvp-GB28181-pro 实测): 平台在 SDP y= 字段指定 SSRC（GB/T 28181 规范行为），
+                # 设备必须回带同一 SSRC 并用于 RTP 推流；否则单端口收流模式（ssrc 区分流）下
+                # ZLM 会按自定义 SSRC 命名流，平台永远等不到自己注册的 stream_id
+                result["ssrc"] = line[2:].strip()
             elif line.startswith("t="):
                 parts = line[2:].strip().split()
                 if len(parts) >= 2:
@@ -1041,6 +1087,7 @@ class GB28181Server(ProtocolServer):
             try:
                 if self._transport:
                     self._transport.sendto(auth_request.encode("utf-8"), addr)
+                    gb_device._last_register_time = time.time()
                     self._log_debug("out", "sip_register_auth",
                                     f"Sending authenticated REGISTER (Digest auth, nonce={nonce[:8]}...)",
                                     device_id=pf_id,
@@ -1147,6 +1194,11 @@ class GB28181Server(ProtocolServer):
             self._allocated_media_ports.add(media_port)
             self._allocated_media_ports.add(media_port + 1)
         ssrc = device_id[-10:] if len(device_id) >= 10 else f"0{device_id}"
+        # FIXED(wvp-GB28181-pro 实测): 平台 SDP y= 指定的 SSRC 优先（回放为 1 开头的回放 SSRC），
+        # 200 OK 应答与 RTP 推流必须与之一致；wvp 在 200OK 发现 SSRC 不一致时仅告警
+        # "下级自定义了ssrc"，但 ZLM 单端口模式按 RTP 头 SSRC 命名流，导致平台侧点播永不就绪
+        invite_ssrc = sdp_info.get("ssrc") or ssrc
+        gb_device._invite_ssrc = invite_ssrc
 
         srtp_key_salt_b64 = ""
         srtp_context = None
@@ -1161,7 +1213,7 @@ class GB28181Server(ProtocolServer):
             srtp_key_salt_b64 = base64.b64encode(key_salt_raw).decode("ascii")
 
         sdp_body = gb_device.make_sdp_answer(
-            media_ip, media_port, ssrc,
+            media_ip, media_port, invite_ssrc,
             srtp_enabled=getattr(self, '_srtp_enabled', False),
             srtp_crypto_suite=getattr(self, '_srtp_crypto_suite', 'AES_CM_128_HMAC_SHA1_80'),
             srtp_key_salt=srtp_key_salt_b64,
@@ -1230,7 +1282,13 @@ class GB28181Server(ProtocolServer):
                     try:
                         from protoforge.protocols.gb28181.rtp_streamer import RtpStreamer
                         try:  # FIXED-P1: int()对设备ID做异常保护，非数字时回退0
-                            ssrc = int(gb_device.device_id[-10:]) if len(gb_device.device_id) >= 10 else 0
+                            # FIXED(wvp-GB28181-pro 实测): RTP 推流 SSRC 必须与 INVITE SDP y= 一致，
+                            # 否则 ZLM 单端口模式无法把流映射回平台注册的 stream_id，点播永不就绪
+                            invite_ssrc = str(getattr(gb_device, "_invite_ssrc", "") or "")
+                            if invite_ssrc.isdigit() and len(invite_ssrc) == 10:
+                                ssrc = int(invite_ssrc)
+                            else:
+                                ssrc = int(gb_device.device_id[-10:]) if len(gb_device.device_id) >= 10 else 0
                         except (ValueError, IndexError):
                             ssrc = 0
                         ssrc = ssrc % 0x3FFFFFFF
