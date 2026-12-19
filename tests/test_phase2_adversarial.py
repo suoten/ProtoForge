@@ -46,7 +46,7 @@ class TestModbusExceptionCodes:
         assert server._EX_GATEWAY_PATH_UNAVAILABLE == 0x0A
 
     def test_state_exception_mapping(self):
-        """设备状态→Modbus异常码映射正确（stop/starting/stopping 不拦截请求，见设计注释）."""
+        """设备状态→Modbus异常码映射正确（starting/stopping 过渡期不拦截请求，见设计注释）."""
         server = ModbusTcpServer()
         assert server._STATE_EXCEPTION_CODES["error"] == 0x04
         assert server._STATE_EXCEPTION_CODES["maintenance"] == 0x06
@@ -55,7 +55,8 @@ class TestModbusExceptionCodes:
         # 原先映射 0x05 导致设备自动拉起后 STARTING 窗口期内轮询全部收到异常响应
         assert "starting" not in server._STATE_EXCEPTION_CODES
         assert "stopping" not in server._STATE_EXCEPTION_CODES
-        assert "stop" not in server._STATE_EXCEPTION_CODES  # 停机设备仍响应读请求（返回最后已知值）
+        # Issue#39 (v1.18.0): 设备停止 = 协议层真离线，回 0x0B Gateway Target Device Failed To Respond
+        assert server._STATE_EXCEPTION_CODES["stop"] == 0x0B
 
     def test_device_state_provider_returns_run_by_default(self):
         """无状态提供者时默认返回 run（不阻止正常请求）."""
@@ -80,13 +81,13 @@ class TestModbusExceptionCodes:
         result = server._check_device_state_for_exception(1)
         assert result == 0x04  # Slave Device Failure
 
-    def test_check_device_state_returns_no_exception_for_stop(self):
-        """设备在 STOP 状态时不返回异常码（停机设备通信模块仍响应，返回最后已知值）."""
+    def test_check_device_state_returns_gateway_offline_for_stop(self):
+        """设备在 STOP 状态时返回 0x0B（Issue#39：停机 = 协议层真离线，不再返回旧值）."""
         server = ModbusTcpServer()
         server.set_device_state_provider(lambda device_id: "stop")
         server._slave_map["dev1"] = 1
         result = server._check_device_state_for_exception(1)
-        assert result is None
+        assert result == 0x0B  # Gateway Target Device Failed To Respond
 
     def test_process_frame_returns_exception_for_non_run(self):
         """_process_modbus_frame 在设备非 RUN 时返回异常响应."""
