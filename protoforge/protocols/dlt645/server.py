@@ -26,6 +26,27 @@ Implements:
     - Power: 0x02030000, etc.
   - Error response: control code | 0xC0, error code in data[0]
 
+v1.19.0 DL/T 645-1997 mode (protocol_config {"spec_version": "1997"}):
+  - Read data control code C=0x01 (D4~D0 is a 5-bit function code in 1997),
+    normal answer C=0x81, abnormal answer C=0xC1 (verified against a real
+    1997 meter capture: request 68 27 49 62 60 01 00 68 01 02 43 C3 0C 16 ->
+    answer 68 ... 68 81 06 43 C3 <4B BCD> CS 16, error 68 ... C1 01 35 16)
+  - Data identifier is 2 bytes (DI1 DI0), transmitted DI0 first, +33H scrambled:
+    9010=当前正向有功总电能(XXXXXX.XX kWh 4B), 9011~9014=费率1~4, 9020=反向有功,
+    9110/9120=正/反向无功总, A010=当前正向有功总最大需量(XX.XXXX kW 3B),
+    B611/B612/B613=A/B/C相电压(XXX.X 2B), B621~B623=A/B/C相电流(XXX.XXX 3B),
+    B630~B633=瞬时总有功/A/B/C相有功功率(XX.XXXX 3B), B640~B643=瞬时无功功率,
+    B650~B653=功率因数(X.XXX 2B)
+  - 1997 sign convention (per common 1997 implementations): 相电流/有功/无功/
+    功率因数 negative values set bit7 of the FIRST transmitted data byte
+    (2007 mode uses a separate 0x80 sign byte). Positive values are identical
+    under both conventions.
+  - Point addresses in 1997 mode are 4 hex digits (DI1DI0, e.g. "9010"/"B611");
+    standard names (total_active_energy, voltage_a, ...) map automatically.
+  - Broadcast address in 1997 is 999999999999 (AAH×6 is the 2007 variant);
+    the server accepts read-address requests (C=0x15, practical extension)
+    in both modes.
+
 Pure Python, no third-party DLT645 library required.
 """
 
@@ -66,6 +87,11 @@ C_CHANGE_PASSWORD = 0x0C
 C_CLEAR_MAX_DEMAND = 0x0D
 C_CLEAR_EVENT = 0x10
 C_RESET_METER = 0x13
+
+# v1.19.0 DL/T 645-1997: D4~D0 is a 5-bit function code, read data = 0x01
+C_READ_DATA_97 = 0x01
+
+SPEC_VERSIONS = ("2007", "1997")
 
 # Control code masks
 C_DIR_MASK = 0x80  # direction bit: 0=master->slave, 1=slave->master
@@ -193,6 +219,103 @@ DI_FREQUENCY = bytes([0x02, 0x80, 0x00, 0x03])  # 频率
 # Time
 DI_DATE_TIME = bytes([0x04, 0x00, 0x01, 0x00])  # 日期时间
 
+# ---------------------------------------------------------------------------
+# DL/T 645-1997 data identifiers (2 bytes DI1-DI0, stored big-endian DI1DI0)
+# ---------------------------------------------------------------------------
+DI97_ACTIVE_ENERGY = bytes.fromhex("9010")  # 当前正向有功总电能 XXXXXX.XX kWh
+DI97_ACTIVE_ENERGY_T1 = bytes.fromhex("9011")
+DI97_ACTIVE_ENERGY_T2 = bytes.fromhex("9012")
+DI97_ACTIVE_ENERGY_T3 = bytes.fromhex("9013")
+DI97_ACTIVE_ENERGY_T4 = bytes.fromhex("9014")
+DI97_REVERSE_ACTIVE_ENERGY = bytes.fromhex("9020")  # 当前反向有功总电能
+DI97_FORWARD_REACTIVE = bytes.fromhex("9110")  # 当前正向无功总电能
+DI97_REVERSE_REACTIVE = bytes.fromhex("9120")  # 当前反向无功总电能
+DI97_ACTIVE_DEMAND = bytes.fromhex("A010")  # 当前正向有功总最大需量 XX.XXXX kW
+DI97_VOLTAGE_A = bytes.fromhex("B611")  # 瞬时A相电压 XXX.X V
+DI97_VOLTAGE_B = bytes.fromhex("B612")
+DI97_VOLTAGE_C = bytes.fromhex("B613")
+DI97_CURRENT_A = bytes.fromhex("B621")  # 瞬时A相电流 XXX.XXX A
+DI97_CURRENT_B = bytes.fromhex("B622")
+DI97_CURRENT_C = bytes.fromhex("B623")
+DI97_ACTIVE_POWER = bytes.fromhex("B630")  # 瞬时总有功功率 XX.XXXX kW
+DI97_ACTIVE_POWER_A = bytes.fromhex("B631")
+DI97_ACTIVE_POWER_B = bytes.fromhex("B632")
+DI97_ACTIVE_POWER_C = bytes.fromhex("B633")
+DI97_REACTIVE_POWER = bytes.fromhex("B640")  # 瞬时总无功功率 XX.XXXX kvar
+DI97_POWER_FACTOR = bytes.fromhex("B650")  # 总功率因数 X.XXX
+
+# Standard point name -> 1997 2-byte DI (DI1DI0 big-endian)
+DI97_NAME_MAP = {
+    "total_active_energy": DI97_ACTIVE_ENERGY,
+    "active_energy_t1": DI97_ACTIVE_ENERGY_T1,
+    "active_energy_t2": DI97_ACTIVE_ENERGY_T2,
+    "active_energy_t3": DI97_ACTIVE_ENERGY_T3,
+    "active_energy_t4": DI97_ACTIVE_ENERGY_T4,
+    "reverse_active_energy": DI97_REVERSE_ACTIVE_ENERGY,
+    "total_reactive_energy": DI97_FORWARD_REACTIVE,
+    "reverse_reactive_energy": DI97_REVERSE_REACTIVE,
+    "total_active_demand": DI97_ACTIVE_DEMAND,
+    "voltage_a": DI97_VOLTAGE_A,
+    "voltage_b": DI97_VOLTAGE_B,
+    "voltage_c": DI97_VOLTAGE_C,
+    "current_a": DI97_CURRENT_A,
+    "current_b": DI97_CURRENT_B,
+    "current_c": DI97_CURRENT_C,
+    "total_active_power": DI97_ACTIVE_POWER,
+    "active_power_a": DI97_ACTIVE_POWER_A,
+    "active_power_b": DI97_ACTIVE_POWER_B,
+    "active_power_c": DI97_ACTIVE_POWER_C,
+    "total_reactive_power": DI97_REACTIVE_POWER,
+    "power_factor": DI97_POWER_FACTOR,
+}
+
+def _di97_to_data_type(di: bytes) -> str:
+    """Map a 2-byte 1997 DI (DI1DI0 big-endian) to a formatting type."""
+    h = di.hex()
+    if h.startswith("90") or h.startswith("91"):
+        return "energy"
+    if h.startswith("a0"):
+        return "demand"
+    if h in ("b611", "b612", "b613"):
+        return "voltage"
+    if h in ("b621", "b622", "b623"):
+        return "current"
+    if h.startswith("b63") or h.startswith("b64"):
+        return "power"
+    if h.startswith("b65"):
+        return "power_factor"
+    return "energy"
+
+def _format_data_value_97(value: Any, data_type: str = "energy") -> bytes:
+    """Format a value to DL/T 645-1997 BCD data bytes.
+
+    1997 formats: energy XXXXXX.XX (4B), demand XX.XXXX (3B), voltage XXX.X (2B),
+    current XXX.XXX (3B), power XX.XXXX (3B), power factor X.XXX (2B).
+    Sign: negative 相电流/功率/功率因数 set bit7 of the FIRST transmitted byte
+    (no separate sign byte as in 2007).
+    """
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        v = 0.0
+    negative = v < 0
+
+    if data_type == "voltage":
+        scaled, nbytes = int(abs(v) * 10), 2
+    elif data_type == "current":
+        scaled, nbytes = int(abs(v) * 1000), 3
+    elif data_type in ("power", "demand"):
+        scaled, nbytes = int(abs(v) * 10000), 3
+    elif data_type == "power_factor":
+        scaled, nbytes = int(abs(v) * 1000), 2
+    else:
+        scaled, nbytes = int(abs(v) * 100), 4
+
+    bcd = _bcd_encode(scaled, nbytes)
+    if negative:
+        bcd = bytes([bcd[0] | 0x80]) + bcd[1:]
+    return bcd
+
 def _format_data_value(value: Any, data_type: str = "float") -> bytes:
     """Format a value to DLT645 BCD data bytes.
 
@@ -295,17 +418,18 @@ def _di_to_data_type(di: bytes) -> str:
 class DLT645DeviceBehavior(StandardDeviceBehavior):
     """DLT645 device behavior — maps point names <-> data identifiers."""
 
-    def __init__(self, points: list | None = None):
+    def __init__(self, points: list | None = None, spec_version: str = "2007"):
         super().__init__(points)
         self._config: DeviceConfig | None = None
-        # Map point name -> data identifier (4 bytes)
+        self.spec_version = spec_version
+        # Map point name -> data identifier (4 bytes for 2007, 2 bytes for 1997)
         self._di_map: dict[str, bytes] = {}
         self._di_reverse: dict[bytes, str] = {}
         if points:
             for p in points:
                 name = p.name if hasattr(p, "name") else p.get("name", "")
                 addr = p.address if hasattr(p, "address") else p.get("address", "")
-                di = self._parse_address(addr, name)
+                di = self._parse_address(addr, name, spec_version=self.spec_version)
                 self._di_map[name] = di
                 self._di_reverse[di] = name
 
@@ -313,24 +437,31 @@ class DLT645DeviceBehavior(StandardDeviceBehavior):
         self._config = config
 
     @staticmethod
-    def _parse_address(addr: str, name: str) -> bytes:
-        """Parse point address to 4-byte data identifier.
+    def _parse_address(addr: str, name: str, spec_version: str = "2007") -> bytes:
+        """Parse point address to a data identifier.
 
-        Address format: 8 hex digits (DI3DI2DI1DI0), e.g. "00010000"
-        Or use name-based mapping for standard items.
+        2007: 8 hex digits (DI3DI2DI1DI0), e.g. "00010000".
+        1997: 4 hex digits (DI1DI0), e.g. "9010" / "B611".
+        Falls back to standard name-based mapping for both.
         """
         addr = addr.strip()
-        # Try parsing as hex DI
         try:
-            if len(addr) == 8:
-                return bytes.fromhex(addr)
-            elif len(addr) == 10 and addr.startswith("0x"):
-                return bytes.fromhex(addr[2:])
+            if spec_version == "1997":
+                if len(addr) == 4:
+                    return bytes.fromhex(addr)
+                if len(addr) == 6 and addr.startswith("0x"):
+                    return bytes.fromhex(addr[2:])
+            else:
+                if len(addr) == 8:
+                    return bytes.fromhex(addr)
+                elif len(addr) == 10 and addr.startswith("0x"):
+                    return bytes.fromhex(addr[2:])
         except ValueError:
             pass
 
-        # Name-based mapping
         name_lower = name.lower().replace("-", "_").replace(" ", "_")
+        if spec_version == "1997":
+            return DI97_NAME_MAP.get(name_lower, DI97_ACTIVE_ENERGY)
         standard_map = {
             "total_active_energy": DI_TOTAL_ACTIVE_ENERGY,
             "total_reactive_energy": DI_TOTAL_REACTIVE_ENERGY,
@@ -353,12 +484,16 @@ class DLT645DeviceBehavior(StandardDeviceBehavior):
         return standard_map.get(name_lower, DI_TOTAL_ACTIVE_ENERGY)
 
     def get_di(self, point_name: str) -> bytes:
-        return self._di_map.get(point_name, DI_TOTAL_ACTIVE_ENERGY)
+        return self._di_map.get(
+            point_name,
+            DI97_ACTIVE_ENERGY if self.spec_version == "1997" else DI_TOTAL_ACTIVE_ENERGY)
 
     def get_point_name(self, di: bytes) -> str | None:
         return self._di_reverse.get(di)
 
     def get_data_type_for_di(self, di: bytes) -> str:
+        if self.spec_version == "1997":
+            return _di97_to_data_type(di)
         return _di_to_data_type(di)
 
 class DLT645Server(ProtocolServer):
@@ -369,14 +504,15 @@ class DLT645Server(ProtocolServer):
     """
 
     protocol_name = "dlt645"
-    protocol_display_name = "DLT/T 645-2007"
-    protocol_description = "DLT/T 645-2007智能电表通信协议 - 中国电力行业标准，用于智能电表数据采集"
-    protocol_version = "1.0.0"
+    protocol_display_name = "DLT/T 645 (2007/1997)"
+    protocol_description = "DLT/T 645智能电表通信协议 - 中国电力行业标准，默认 DL/T 645-2007 模式，设备协议配置 spec_version=1997 可切换 DL/T 645-1997 模式（控制码 C=01H、2 字节数据标识 9010/B611 等）"
+    protocol_version = "1.1.0"
 
     def __init__(self):
         super().__init__()
         self._behaviors: dict[str, DLT645DeviceBehavior] = {}
         self._device_configs: dict[str, DeviceConfig] = {}
+        self._device_spec_versions: dict[str, str] = {}
         self._host = "0.0.0.0"
         self._port = 37120  # Common port for DLT645 over TCP
         self._server_task: asyncio.Task | None = None
@@ -599,12 +735,45 @@ class DLT645Server(ProtocolServer):
             return None
 
         behavior = self._behaviors[device_id]
+        spec = self._device_spec_versions.get(device_id, "2007")
 
         if ctrl == C_READ_DATA:
+            if spec != "2007":
+                # 2007-style read sent to a 1997 device — inconsistent frame set
+                return self._build_error_response(meter_addr, ctrl, ERR_OTHER)
             return await self._handle_read_data(meter_addr, ctrl, data, behavior, device_id)
+
+        if ctrl == C_READ_DATA_97:
+            if spec != "1997":
+                # 1997-style read sent to a 2007 device
+                return self._build_error_response(meter_addr, ctrl, ERR_OTHER)
+            return await self._handle_read_data_97(meter_addr, ctrl, data, behavior)
 
         # Unsupported control codes — return error
         return self._build_error_response(meter_addr, ctrl, ERR_OTHER)
+
+    async def _handle_read_data_97(self, meter_addr: str, ctrl: int, data: bytes,
+                                   behavior: DLT645DeviceBehavior) -> bytes:
+        """Handle a DL/T 645-1997 read data request (control code 0x01, 2-byte DI)."""
+        if len(data) < 2:
+            return self._build_error_response(meter_addr, ctrl, ERR_DATA)
+
+        # 传输序：DI0 在前；_di_reverse 键按 DI1DI0（fromhex 顺序）存储
+        dec_data = _decrypt_data(data)
+        di = dec_data[:2]
+        point_name = behavior.get_point_name(di[::-1])
+
+        if point_name is None:
+            # 真实 1997 抓帧：无此数据标识应答 C1 01 35（错误信息字 02=无请求数据）
+            return self._build_error_response(meter_addr, ctrl, ERR_NO_DATA)
+
+        value = behavior.get_value(point_name)
+        data_type = behavior.get_data_type_for_di(di[::-1])
+        value_bytes = _format_data_value_97(value, data_type)
+
+        resp_data = di + value_bytes
+        enc_data = _encrypt_data(resp_data)
+        return self._build_response_frame(meter_addr, ctrl, enc_data)
 
     async def _handle_read_data(self, meter_addr: str, ctrl: int, data: bytes,
                                 behavior: DLT645DeviceBehavior, device_id: str) -> bytes:
@@ -748,8 +917,17 @@ class DLT645Server(ProtocolServer):
     # device registry
     # ------------------------------------------------------------------
     async def create_device(self, device_config: DeviceConfig) -> str:
+        # v1.19.0: DL/T 645-1997 / 2007 mode switch per device
+        spec_version = "2007"
+        if device_config.protocol_config:
+            spec_version = str(device_config.protocol_config.get("spec_version", "2007"))
+        if spec_version not in SPEC_VERSIONS:
+            raise ValueError(
+                f"dlt645 spec_version must be one of {SPEC_VERSIONS}, got {spec_version!r}")
+
         self._device_configs[device_config.id] = device_config
-        behavior = DLT645DeviceBehavior(device_config.points)
+        self._device_spec_versions[device_config.id] = spec_version
+        behavior = DLT645DeviceBehavior(device_config.points, spec_version=spec_version)
         behavior.set_config(device_config)
         self._behaviors[device_config.id] = behavior
         self._update_default_device(device_config.id)
@@ -770,6 +948,7 @@ class DLT645Server(ProtocolServer):
     async def remove_device(self, device_id: str) -> None:
         self._behaviors.pop(device_id, None)
         self._device_configs.pop(device_id, None)
+        self._device_spec_versions.pop(device_id, None)
         self._meter_addresses.pop(device_id, None)
         self._clear_default_device(device_id)
         self._log_debug("system", "device_remove", f"DLT645 device removed: {device_id}", device_id=device_id)
@@ -806,6 +985,12 @@ class DLT645Server(ProtocolServer):
                     "type": "string",
                     "default": "000000000001",
                     "description": "12-digit BCD meter address (e.g. 000000000001)"
+                },
+                "spec_version": {
+                    "type": "select",
+                    "default": "2007",
+                    "options": ["2007", "1997"],
+                    "description": "DL/T 645 specification version: 2007 (C=11H, 4-byte DI) or 1997 (C=01H, 2-byte DI such as 9010/B611)"
                 },
                 "port": {
                     "type": "number",

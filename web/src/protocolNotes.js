@@ -91,10 +91,12 @@ export const PROTOCOL_NOTES = {
       zh: [
         '请求中的表地址（12 位 BCD）必须与设备配置一致，也可以用通配地址 0xAAAAAAAAAAAA',
         '数据标识的 0x33 加解密由协议自动处理，客户端无需手工偏移',
+        '设备协议配置 spec_version 可切换 1997/2007 帧集：1997 模式读命令 C=01H、数据标识 2 字节（9010 正向有功总电能、B611 A相电压、B621 A相电流、B630 有功功率、B650 功率因数、A010 最大需量），广播地址 999999999999；2007 模式 C=11H、4 字节数据标识（默认）',
       ],
       en: [
         'The meter address (12-digit BCD) in requests must match the device configuration; wildcard address 0xAAAAAAAAAAAA is also accepted',
         'The 0x33 offset for data identifiers is handled automatically by the protocol, no manual shifting needed',
+        'Device protocol config spec_version switches the 1997/2007 frame set: 1997 mode reads with C=01H and 2-byte DIs (9010 total active energy, B611 phase-A voltage, B621 phase-A current, B630 active power, B650 power factor, A010 max demand), broadcast address 999999999999; 2007 mode C=11H with 4-byte DIs (default)',
       ],
     },
   },

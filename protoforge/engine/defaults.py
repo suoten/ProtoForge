@@ -143,7 +143,7 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
     "dlt645": {
         "host": "0.0.0.0", "port": 37120,
         "display_name": "DLT/T 645",
-        "description": "DLT/T 645-2007 Multi-function Energy Meter Protocol - China electric power industry standard, BCD encoding, +0x33 encryption, supports active/reactive energy, voltage/current/power data reading",
+        "description": "DLT/T 645 Multi-function Energy Meter Protocol - China electric power industry standard, BCD encoding, +0x33 encryption. Default DL/T 645-2007 mode (C=11H, 4-byte DI); per-device spec_version=1997 switches to DL/T 645-1997 (C=01H, 2-byte DI: 9010 energy, B611 voltage, B621 current, B630 power, B650 power factor)",
         "icon": "⚡",
     },
     "cjt188": {
@@ -432,6 +432,10 @@ PROTOCOL_DEVICE_CONFIG = {
         {"key": "energy_kwh", "label": "Energy Base (kWh)", "type": "number", "default": 12345.67, "description": "Active energy base for OI 0010 attr 02/04 arrays (total + 4 tariffs split 60/20/10/10%)"},
         {"key": "voltage", "label": "Voltage (V)", "type": "number", "default": 220.0, "description": "Phase voltage for OI 2000 attr 02 array (encoded V x 10 as long-unsigned)"},
         {"key": "current", "label": "Current (A)", "type": "number", "default": 1.0, "description": "Phase current for OI 2001 attr 02 array (encoded A x 1000 as double-long)"},
+    ],
+    "dlt645": [
+        {"key": "meter_address", "label": "Meter Address (BCD)", "type": "string", "default": "000000000001", "description": "12-digit BCD meter address (frames carry it low byte first)"},
+        {"key": "spec_version", "label": "Spec Version", "type": "select", "default": "2007", "options": ["2007", "1997"], "description": "DL/T 645 frame set: 2007 (C=11H read, 4-byte DI such as 00010000) or 1997 (C=01H read, 2-byte DI such as 9010/B611/B621/B630/B650; broadcast address 999999999999)"},
     ],
     "gdw1376": [
         {"key": "center_host", "label": "Master Station Address", "type": "string", "default": "127.0.0.1", "description": "Master station front-end (前置机) IP address to dial out to"},
