@@ -3,8 +3,8 @@
 <!-- PROJECT LOGO -->
 <br />
 <h1>🖥️ ProtoForge</h1>
-<p><b>一台电脑 = 34 种工业设备</b></p>
-<p><sub>ProtoForge — an open-source (MIT) industrial protocol simulator: 34 protocols (Modbus/S7/OPC-UA/IEC 104/DNP3/BACnet...), 138+ device templates, AI datasheet import, MCP server. Zero-hardware testing for SCADA/gateway/collector software.</sub></p>
+<p><b>一台电脑 = 39 种工业设备</b></p>
+<p><sub>ProtoForge — an open-source (MIT) industrial protocol simulator: 39 protocols (Modbus/S7/OPC-UA/IEC 104/DNP3/BACnet...), 138+ device templates, AI datasheet import, MCP server. Zero-hardware testing for SCADA/gateway/collector software.</sub></p>
 <p>零成本模拟 PLC、传感器、摄像头，测试你的上位机和物联网网关</p>
 
 [![Python](https://img.shields.io/static/v1?label=Python&message=3.10%2B&color=blue&logo=python&logoColor=white)](https://python.org)
@@ -28,12 +28,12 @@ docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin 
 | 🧩 **Desktop Pro 桌面省心版** | **¥499/年**（早鸟价，海外 $99/年自助购买） | 工控工程师与集成商：图形化报文诊断台（字段级解析 + 死因规则库：0/1 基偏移、float32 字节序对照）、Modbus TCP 实时抓包代理（中间人透明转发 + 逐帧解码 + 耗时标注 + 一键联调报告）、厂商实机联调预设（KEPServerEX AB CIP / 汇川 H5U / ThingsBoard Telemetry）、数据固定用户目录（升级不丢设备配置）、Pro VIP 群 + 邮件优先支持（目标 48h） | 国内：[爱发电 · Desktop Pro](https://ifdian.net/a/protoforge) ｜ 海外：[Gumroad · $99/年](https://suotenai.gumroad.com/l/protoforge-desktop-pro) |
 | 👥 **Team Pro 团队协作版** | **¥3,980/年**（海外 $590/年） | 3~20 人自动化集成商与工业软件团队：5 席位共享实例、行业插件包任选 1 套、售前工艺演示剧本（泵站/空压机站房/光储微电网，真实物理规律数据流）、24h 技术优先响应——给项目组买的共享调试环境，可开票签合同 | [suoten@163.com](mailto:suoten@163.com)（标题注明 "Team Pro"） |
 | 🔥 **48h 商业救火 / 加急协议通道** | **¥1,500–5,000/次**（海外 $500–1,500，可开票签合同） | 项目催验收：先用免费诊断初判死因，定位不了上传完整抓包，作者本人 48 小时内定位通讯故障（汇川隐式连接 / SL651 / Kepware 报错等）、冷门/私有协议加急定制，解决为止 | [suoten@163.com](mailto:suoten@163.com)（标题注明"加急"） |
-| 🏢 **Team CI / Enterprise 团队授权** | **$4,800/年**（国内 ¥28,000–35,000/年） | 测试/研发团队：把 34 协议模拟器嵌入每日 CI 流水线或团队共享点表实例——多实例并发、不限调用次数，含部署支持 | [suoten@163.com](mailto:suoten@163.com)（标题注明"Team CI"） |
+| 🏢 **Team CI / Enterprise 团队授权** | **$4,800/年**（国内 ¥28,000–35,000/年） | 测试/研发团队：把 39 协议模拟器嵌入每日 CI 流水线或团队共享点表实例——多实例并发、不限调用次数，含部署支持 | [suoten@163.com](mailto:suoten@163.com)（标题注明"Team CI"） |
 
 企业年度支持（部署护航/专属答疑/优先修复：Starter $990 · Business $2,490 · 定制开发 $150/h 起）见 [服务详情与联系方式](https://protoforge-sim-spui.zai.site/#services)。⚠️ ProtoForge 开源版永久免费，**除上方官方 Desktop Pro / Team Pro 外，任何以 ProtoForge 名义收取"软件授权费"的行为均与官方无关**，请勿上当并欢迎举报。
 
-**34 种协议** · **138+ 设备模板** · **9 种故障注入** · **协议录制回放** · **自动化测试引擎** · **测试数据闭环** · **性能基准** · ✅ Windows / Linux / macOS
-> ⚠️ **唯一官方仓库声明**：ProtoForge 的唯一官方仓库是 [suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 同步：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)）。GitHub 上其他同名或改名的仓库（如 sim-foundry 等）均为第三方搬运的旧版本快照，**不提供更新、新协议与支持**，最新版本（34 种协议 / 主站模式 / 桌面版 / 点表导入）以本仓库为准。发现疑似搬运仓库欢迎举报。
+**39 种协议** · **138+ 设备模板** · **9 种故障注入** · **协议录制回放** · **自动化测试引擎** · **测试数据闭环** · **性能基准** · ✅ Windows / Linux / macOS
+> ⚠️ **唯一官方仓库声明**：ProtoForge 的唯一官方仓库是 [suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 同步：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)）。GitHub 上其他同名或改名的仓库（如 sim-foundry 等）均为第三方搬运的旧版本快照，**不提供更新、新协议与支持**，最新版本（39 种协议 / 主站模式 / 桌面版 / 点表导入）以本仓库为准。发现疑似搬运仓库欢迎举报。
 
 ![仪表盘](docs/images/1.png)
 
@@ -63,7 +63,7 @@ docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin 
 |------|---------|------------|
 | 测 Modbus | 买 PLC（￥3000+） | 1 条命令启动虚拟设备 |
 | GB28181 联调 | 买摄像头（￥500+） | 自动注册、自动推流 |
-| 测 34 种协议 | 买各种厂商设备（￥50000+） | 一台电脑全部模拟 |
+| 测 39 种协议 | 买各种厂商设备（￥50000+） | 一台电脑全部模拟 |
 | 压力测试 | 部署几十台物理设备 | 一键生成 100 台虚拟设备 |
 | 给客户演示 | 带一堆硬件出差 | 笔记本上完整演示 |
 
@@ -204,7 +204,7 @@ WebSocket 零延迟推送，按协议/方向筛选，关键词搜索，支持暂
 
 ## ✨ 核心特性
 
-- **34 种工业协议** — 30 种从站仿真（Modbus TCP/RTU、OPC-UA Server/Client、MQTT、HTTP、GB28181、BACnet、Siemens S7/S7Comm-Plus、Mitsubishi MC、Omron FINS、Rockwell AB、OPC-DA、FANUC FOCAS、MTConnect、Mettler-Toledo、PROFINET IO、EtherCAT、IEC 60870-5-104、IEC 61850、CoAP、DDS、DLT/T 645、CJ/T 188、松下 MEWTOCOL、自定义 TCP/UDP、DNP3、Beckhoff ADS）+ 3 种主站模式（Modbus Master、S7 Master、IEC 104 Master）
+- **39 种工业协议** — 35 种从站/设备仿真（Modbus TCP/RTU、OPC-UA Server/Client、MQTT、MQTT Sparkplug B、HTTP、GB28181、BACnet、Siemens S7/S7Comm-Plus、Mitsubishi MC、Omron FINS、Rockwell AB、Beckhoff ADS、Atlas Copco Open Protocol、SL 651-2014 水文遥测、DL/T 698.45 面向对象电表、Q/GDW 376.1 用电信息采集、OPC-DA、FANUC FOCAS、MTConnect、Mettler-Toledo、PROFINET IO、EtherCAT、IEC 60870-5-104、IEC 61850、CoAP、DDS、DNP3、DLT/T 645（2007/1997）、CJ/T 188、松下 MEWTOCOL、自定义 TCP/UDP）+ 4 种主站模式（Modbus Master、S7 Master、IEC 104 Master、DNP3 Master）
 - **协议黄金用例门禁** — 25/30 服务端协议字节级黄金帧回归 + 3 主站协议回环集成（真实 socket 收发、CI 强制门禁），协议实现对照标准原文逐字节验证，杜绝"模拟器不像真设备"
 - **测试数据闭环（v1.10.0）** — 环境即代码（YAML manifest 进 Git，`protoforge env apply/diff/export`）、数据基线容差对比（回归结论直接出报告）、Allure2/归档 PDF 报告、测试计划 cron 定时执行 + 钉钉/企业微信/邮件/Webhook 通知、两次执行对比定位回归
 - **性能基准与大规模（v1.11.0）** — 1000 设备/10 万测点实测 tick 1.1ms；Modbus 线级读 P99 0.54ms、2458 读/秒；`protoforge benchmark` 一条命令复现官方数字，回退 >10% CI 门禁；性能白皮书随版本发布
@@ -438,7 +438,7 @@ protoforge demo
 `pip install -e .` 只安装核心协议（Modbus TCP/RTU、HTTP、GB28181、MC、FINS、AB、OPC-DA、FANUC、MTConnect、Toledo、PROFINET、EtherCAT、IEC 104、IEC 61850、CoAP、DDS、松下 MEWTOCOL 共 17 种，开箱即用）。以下 4 种协议需要额外依赖：
 
 ```bash
-pip install -e ".[all]"        # 安装全部 34 种协议
+pip install -e ".[all]"        # 安装全部 39 种协议
 pip install -e ".[opcua]"     # OPC-UA
 pip install -e ".[mqtt]"      # MQTT
 pip install -e ".[bacnet]"    # BACnet
@@ -1847,7 +1847,7 @@ PROTOFORGE_FAILOVER_STANDBY=http://standby:8000
 
 | 特性 | ProtoForge | Modbus Slave/Poll | Kepware | Node-RED Mock | 真实 PLC |
 | ---- | ---------- | ----------------- | ------- | ------------- | -------- |
-| **协议数量** | 34 种 | 仅 Modbus | 150+ (需付费驱动) | 仅 MQTT/HTTP | 单一品牌 |
+| **协议数量** | 39 种 | 仅 Modbus | 150+ (需付费驱动) | 仅 MQTT/HTTP | 单一品牌 |
 | **开源免费** | ✅ MIT | ❌ 付费 | ❌ 商业 | ✅ 但需自建 | ❌ |
 | **多协议同时仿真** | ✅ 34 种同时 | ❌ | ✅ (需购买驱动) | ❌ | ❌ |
 | **Web 管理界面** | ✅ 开箱即用 | ❌ 桌面软件 | ✅ | ❌ | 品牌专用 |
@@ -2223,22 +2223,25 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 
 **本迭代刚落地**
 
-- ✅ 协议端口 `port=0` OS 自动分配（CI 并行测试不抢端口）
-- ✅ tick_interval 亚秒级高频数据（0.05~60 秒，保存即热更新无需重启）
-- ✅ 设备详情「客户端访问地址」一键复制（Modbus 0/1 基双记法 + OPC UA 实际 NodeId，对接零猜测）
-- ✅ GB28181 录像查询与回放（RecordInfo + MANSRTSP 播控），附真实 wvp + ZLMediaKit 容器化回归
+- ✅ DL/T 698.45 面向对象电表/终端仿真——68 L C A HCS APDU FCS 16 链路层按 4 组真实抓帧校准（HCS/FCS 全中），GET/SET/ACTION + 黄金帧回归 12 例
+- ✅ Q/GDW 376.1 用电信息采集终端拨出仿真——登录/心跳/参数设置/控制确认/F129 抄表，8 帧真实抓帧逐字节校准，E2E 回归 31 例
+- ✅ DL/T 645-1997 模式——spec_version 切换 1997/2007 帧集（C=01H 读、2 字节数据标识 9010/B611 等），三帧公开真实抓帧逐字节校准
+- ✅ S7 块上传/下载 + python-snap7 3.8 兼容修复（奇数字节读 transport 0x09）
+- ✅ Atlas Copco Open Protocol (MIDS) 拧紧控制器仿真——TCP 4545 帧级服务器
+- ✅ MQTT Sparkplug B——birth/death 与 metric aliasing，兼容主流 Broker
+- ✅ SL 651-2014 水文遥测——RTU 拨出仿真 + 黄金帧回归
+- ✅ Beckhoff ADS 从站：AMS/ADS over TCP 48898 + pyads 全流程兼容（DeviceInfo/ReadState/Read/Write/ReadWrite + 符号句柄 0xF003/0xF005/0xF006）——倍福 TwinCAT 联调零硬件
+- ✅ GB28181 录像查询与回放/下载（RecordInfo + MANSRTSP 播控），附真实 wvp + ZLMediaKit 容器化回归
 - ✅ 互操作实测矩阵（第三方客户端实机验证，一条命令复跑）
 - ✅ Modbus DTU 反向连接 + 注册/心跳包（4G DTU 免公网 IP 直连透传云）
 - ✅ 点表线性缩放（raw×k+b 网关语义）+ 位枚举 Value Map（按标签写入/读值附标签）
 - ✅ IEC 104 M_IT_TB_1 累积量带 CP56Time2a 时标（电表/流量场景，可回退 TI 15）
-- ✅ Beckhoff ADS 从站：AMS/ADS over TCP 48898 + pyads 全流程兼容（DeviceInfo/ReadState/Read/Write/ReadWrite + 符号句柄 0xF003/0xF005/0xF006）——倍福 TwinCAT 联调零硬件
 
 **排队中（按需求热度排期）**
 
-- 🔜 IEC 104 M_IT_TB_1（带 CP56Time2a 时标的累积量遥测）
-- 🔜 S7 块上传/下载（含 python-snap7 兼容修复）
+- 🔜 EtherNet/IP 隐式 I/O（Assembly 周期数据生产）——等真实主站抓帧
 
-**协议心愿单（哪个先做看你的 👍）**：MQTT Sparkplug B · Beckhoff ADS · Atlas Copco Open Protocol · DL/T 698.45 · GDW 1376.1 · SL 651-2014 —— 去 [Issues](https://github.com/suoten/ProtoForge/issues) 留下你的场景，附脱敏报文/点表优先排期。
+**协议心愿单（哪个先做看你的 👍）**：IEC 61850 SCL/ICD 导入 —— 去 [Issues](https://github.com/suoten/ProtoForge/issues) 留下你的场景，附脱敏报文/点表优先排期。
 
 ## 🔗 相关项目
 

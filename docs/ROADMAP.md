@@ -72,14 +72,20 @@
 - ✅ **协议端口 port=0 动态分配**：OS 自动挑空闲端口（配置回填实际值），CI 并行测试不再抢端口。
 - ✅ **tick_interval 亚秒级高频数据**：系统设置改「数据生成周期」（0.05~60 秒）保存即热更新，无需重启。
 - ✅ **客户端访问地址一键复制**：设备详情直出 Modbus 0/1 基双记法（`4x0`/`40001` + 跨度）与 OPC-UA 实际 NodeId，上位机对接零猜测。
-- ✅ **GB28181 录像查询与回放**：RecordInfo + Playback（MANSRTSP 播控），NVR 多通道模拟器补齐国标 B4 链路；`scripts/wvp-regression` 提供与真实 wvp + ZLMediaKit 的容器化端到端回归（Issue#41）。
+- ✅ **GB28181 录像查询与回放/下载**：RecordInfo + Playback/Download（s=Playback、s=Download + SDP t= 时间范围，MANSRTSP 播控与倍速），NVR 多通道模拟器补齐国标 B2/B3/B4 链路；`scripts/wvp-regression` 提供与真实 wvp + ZLMediaKit 的容器化端到端回归（Issue#41）。
 - ✅ **互操作实测矩阵**：[docs/interop-matrix.md](interop-matrix.md) 用 pymodbus/asyncua/python-snap7/amqtt 独立第三方客户端逐项实测，可一条命令复跑。
 - ✅ **Modbus DTU 反向注册包**（`mode=dtu_client`）：DTU 主动外呼透传云/主站平台 + 自定义注册/心跳包（hex/ascii）+ 断线自动重连——4G DTU 免公网 IP 直连仿真器。
 - ✅ **点表线性缩放 + 位枚举 Value Map**：工程值 = raw×k+b 网关语义（模拟侧存工程值、寄存器走 wire raw，外部客户端按 k/b 还原），值映射按标签写入自动反解、读值附显示标签；CSV 导入导出与点位编辑界面同步支持。
 - ✅ **IEC 104 M_IT_TB_1**：int32/uint32 累积量默认带 CP56Time2a 时标上送（TI 37，电表/流量场景；`it_with_timestamp=false` 回退 TI 15）；顺带修正 CP56Time2a 毫秒域丢失亚秒的问题。
 - ✅ **Beckhoff ADS 从站**（v1.19.0）：AMS/ADS over TCP（48898）+ pyads 完整流程兼容——ReadDeviceInfo/ReadState/Read/Write/ReadWrite，符号名→句柄（0xF003）→按句柄读写（0xF005）→释放（0xF006）；bool/int16/int32/float/string 小端编码，只读符号写保护（1803）、未知符号（1810）；倍福 PLC/TwinCAT 联调零硬件。
-- 🔜 **S7 块上传/下载**：DB 块管理（含 python-snap7 块读取兼容修复）。
-- 🗓 **协议征集（按 👍 热度排期）**：MQTT Sparkplug B、Atlas Copco Open Protocol、DL/T 698.45、GDW 1376.1、SL 651-2014。
+- ✅ **S7 块上传/下载**（v1.19.0）：python-snap7 ≥3.8 全流程兼容——USERDATA Group3/Sub3 块信息查询（0x1D）、0x1E/0x1F 块上传（首片 36 字节紧凑块头，upload 剥离/full_upload 保留）、0x1A→0x1B 分片下载→0x1C 结束（块体写回 DB 数据区）；顺带修复奇数字节读（transport 0x09 octet string，消除 "trailing bytes" 报错）。
+- ✅ **MQTT Sparkplug B**（v1.19.0）：EVID/别名指标、BIRTH/DEATH 序列语义，兼容主流 Broker 的 Sparkplug 订阅端。
+- ✅ **Atlas Copco Open Protocol (MIDS)**（v1.19.0）：拧紧控制器仿真——comm/keepalive、last tightening 订阅推送（0060→0061→0062）、Pset/Job 列表与选择、VIN 下载、拧紧结果仿真（转矩×100 定点/角度整数度）；按官方 R2.8.0 规范 + node-open-protocol 参考实现，E2E 回归 12 例。
+- ✅ **SL 651-2014 水文监测数据通信规约**（v1.19.0）：遥测站拨出 TCP——测试报链路维持、加报周期上报（BCD 要素编码）、查询实时数据、断线自动重连；CRC16/要素编码按规约实现并以三帧公开真实抓帧逐字节验证，E2E 回归 12 例。
+- ✅ **DL/T 698.45 面向对象电表/终端**（v1.19.0）：68 L C A HCS APDU FCS 16 链路层按 4 组真实抓帧校准（HCS/FCS 8 个校验值全中）；GET Normal/List、SET/ACTION 写点位、+33H 扰码回显，黄金帧回归 12 例。
+- ✅ **Q/GDW 376.1 用电信息采集**（v1.19.0）：终端/集中器拨出 TCP——登录 AFN=02 F1、心跳 F3、复位、参数设置 AFN=04 存储并可 AFN=0A 原样回读、控制 AFN=05 确认、F129 有功总/分费率电能抄表；8 帧公开真实抓帧逐字节校准（应答全字节命中），E2E 回归 31 例。
+- ✅ **DL/T 645-1997 模式**（v1.19.0）：设备协议配置 `spec_version=1997` 切换 1997/2007 帧集——C=01H 读、2 字节数据标识（9010 电能、B611 电压、B621 电流、B630 功率、B650 功率因数、A010 最大需量）、应答 81H/错误应答 C1H；三帧公开真实抓帧逐字节校准，跨版本读互斥拒绝。
+- 🗓 **协议征集（按 👍 热度排期）**：IEC 61850 SCL/ICD 导入、EtherNet/IP 隐式 I/O（等真实主站抓帧）。
 
 ### v1.20 「团队与企业边界」— 企业版模块首发（规划）
 

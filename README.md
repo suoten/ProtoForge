@@ -25,7 +25,7 @@
 | 🧩 **Desktop Pro** | **$99/year** self-serve (¥499/year via Afdian) | For control engineers & integrators: visual Frame Doctor panel (field-level decode + failure-rule library + 9-protocol auto-detect + pcap batch upload), Modbus TCP capture proxy (MITM transparent forwarding + per-frame decode + latency annotation + one-click commissioning report), vendor presets (KEPServerEX AB CIP / Inovance H5U / ThingsBoard Telemetry), data safe across upgrades, Pro VIP group + priority email support (48 h target) | [Gumroad · Desktop Pro](https://suotenai.gumroad.com/l/protoforge-desktop-pro) (credit card, instant) ｜ [Afdian · Desktop Pro](https://ifdian.net/a/protoforge) |
 | 👥 **Team Pro** | **$590/year** (¥3,980/year in China) | 3–20 person integrators & industrial software teams: 5 shared seats, 1 industry plugin pack of your choice, pre-sales demo scenarios (pump station / air compressor / PV-storage microgrid with realistic physics), 24 h priority response — a shared debugging environment for the whole project team, invoiced & contracted | [suoten@163.com](mailto:suoten@163.com) (subject: "Team Pro") |
 | 🔥 **48 h Rescue / Expedited Protocol** | **¥1,500–5,000 per case** (overseas $500–1,500; invoice & contract available) | Deadline emergencies: the author personally locates comms faults via capture within 48 h (Inovance implicit I/O, SL651, Kepware errors…), or expedited custom/cold protocol development — work continues until resolved | [suoten@163.com](mailto:suoten@163.com) (subject: "Rescue") · free first-triage: paste your hex frame into the [online Frame Doctor](https://protoforge.jjtt.net/pro/index.html) |
-| 🏢 **Team CI License** | **$4,800/year** (¥28,000–35,000 in China) | Test / R&D teams: embed the 34-protocol simulator into your daily CI pipeline or a shared team point-table instance — multi-instance concurrency, unlimited runs, deployment support included | [suoten@163.com](mailto:suoten@163.com) (subject: "Team CI") |
+| 🏢 **Team CI License** | **$4,800/year** (¥28,000–35,000 in China) | Test / R&D teams: embed the 39-protocol simulator into your daily CI pipeline or a shared team point-table instance — multi-instance concurrency, unlimited runs, deployment support included | [suoten@163.com](mailto:suoten@163.com) (subject: "Team CI") |
 
 Enterprise annual support (Starter $990/yr · Business $2,490/yr · Custom development from $150/h): [services & contact](SERVICES.md). ⚠️ ProtoForge open-source is free forever — **except the official Desktop Pro / Team Pro above, anyone charging "software license fees" in the name of ProtoForge is not affiliated with this project.**
 
@@ -48,12 +48,12 @@ ProtoForge is an open-source IoT protocol simulation and testing platform. No ha
 | 3 | **Testing is all manual, regression takes all afternoon** | Every code change: create device→start→read→verify manually | Automated test engine: 13 assertion types, variable extraction, test suites, HTML reports + trend analysis |
 | 4 | **Can't reproduce customer site issues** | Client says "data was wrong at 3pm yesterday", no recording, can only guess | Protocol recording & replay: record→replay→verify fix, with Gzip compression |
 | 5 | **New hires don't understand protocols, takes a week** | Address offset, function codes, byte order all confused | 4-language code examples (Python/C#/Java/Go) per protocol, 138+ ready-to-use templates |
-| 6 | **Multi-protocol testing, takes a week to set up** | Testing Modbus+S7+MQTT simultaneously, find 3 different vendor devices | 34 protocols on one computer, Docker 30-second startup, generate 100 virtual devices with one click |
+| 6 | **Multi-protocol testing, takes a week to set up** | Testing Modbus+S7+MQTT simultaneously, find 3 different vendor devices | 39 protocols on one computer, Docker 30-second startup, generate 100 virtual devices with one click |
 | 7 | **Protocol security can't be tested** | OPC-UA certs/TLS/GB28181 SRTP, can't touch production, no test env | Auto certificate generation, TLS encryption, SRTP support, test security freely |
 
 ## ✨ Features
 
-- **34 Industrial Protocols** — 30 slave simulations (Modbus TCP/RTU, OPC-UA (Server/Client), MQTT, Sparkplug B, HTTP, GB28181, BACnet, Siemens S7/S7Comm-Plus, Mitsubishi MC, Omron FINS, Rockwell AB, Beckhoff ADS, Atlas Copco Open Protocol, SL 651-2014, OPC-DA, FANUC FOCAS, MTConnect, Mettler-Toledo, PROFINET IO, EtherCAT, IEC 60870-5-104, IEC 61850, CoAP, DDS, DNP3, DLT/T 645, CJ/T 188, Panasonic MEWTOCOL, Custom TCP/UDP and more) + 3 master modes (Modbus Master, S7 Master, IEC 104 Master)
+- **39 Industrial Protocols** — 35 slave/device simulations (Modbus TCP/RTU, OPC-UA (Server/Client), MQTT, Sparkplug B, HTTP, GB28181, BACnet, Siemens S7/S7Comm-Plus, Mitsubishi MC, Omron FINS, Rockwell AB, Beckhoff ADS, Atlas Copco Open Protocol, SL 651-2014, DL/T 698.45, Q/GDW 376.1, OPC-DA, FANUC FOCAS, MTConnect, Mettler-Toledo, PROFINET IO, EtherCAT, IEC 60870-5-104, IEC 61850, CoAP, DDS, DNP3, DLT/T 645 (2007/1997), CJ/T 188, Panasonic MEWTOCOL, Custom TCP/UDP and more) + 4 master modes (Modbus Master, S7 Master, IEC 104 Master, DNP3 Master)
 - **Wire-Level Golden Test Gate** — byte-exact golden frames across slave protocol cores + loopback integration for all 3 master modes, verified against real sockets and enforced as a non-exemptable CI merge gate, so the simulator speaks the standard, not an approximation
 - **Point-Table Import (v1.7.0)** — paste or upload a customer point table (Excel/CSV); auto-detects 15 vendor addressing dialects (Siemens DB/Mitsubishi D/Omron DM/Modbus 4xxxx/DLT645...), flags conflicts for review, then creates the device in one click; linear scaling (raw×k+b) and bit-enum Value Maps for gateway semantics (v1.19)
 - **Alarm Behavior Models (v1.8.0)** — alarm storm (burst/sustained), chattering and millisecond-resolution SOE event sequences for testing SCADA alarm systems; official demo scenarios (boiler/line/pump station) ship in `examples/scenarios/`; sensor drift now supports day-granularity aging
@@ -276,7 +276,7 @@ protoforge demo
 Core protocols (Modbus TCP/RTU, HTTP, GB28181, MC, FINS, AB, OPC-DA, FANUC, MTConnect, Toledo, PROFINET, EtherCAT, IEC 104, IEC 61850, CoAP, DDS — 17 total) work out of the box. These 4 require extra deps:
 
 ```bash
-pip install -e ".[all]"        # All 34 protocols
+pip install -e ".[all]"        # All 39 protocols
 pip install -e ".[opcua]"     # OPC-UA
 pip install -e ".[mqtt]"      # MQTT
 pip install -e ".[bacnet]"    # BACnet
@@ -425,9 +425,9 @@ Your acquisition program differentiates devices by `slave_id` — identical to r
 
 | Feature | ProtoForge | Modbus Slave/Poll | Kepware | Node-RED Mock | Real PLC |
 | ------- | ---------- | ----------------- | ------- | ------------- | -------- |
-| **Protocols** | 34 | Modbus only | 150+ (paid drivers) | MQTT/HTTP only | Single brand |
+| **Protocols** | 39 | Modbus only | 150+ (paid drivers) | MQTT/HTTP only | Single brand |
 | **Open Source** | ✅ MIT | ❌ Paid | ❌ Commercial | ✅ DIY | ❌ |
-| **Multi-protocol simultaneous** | ✅ 34 at once | ❌ | ✅ (paid) | ❌ | ❌ |
+| **Multi-protocol simultaneous** | ✅ 39 at once | ❌ | ✅ (paid) | ❌ | ❌ |
 | **Web UI** | ✅ Out of box | ❌ Desktop | ✅ | ❌ | Brand-specific |
 | **Device Templates** | ✅ 138+ | ❌ Manual | ✅ | ❌ | — |
 | **Batch Device Generation** | ✅ 100 with one click | ❌ | ✅ (paid) | ❌ | ❌ |
@@ -469,10 +469,14 @@ ProtoForge strictly follows industrial protocol standards:
 
 **Just shipped**
 
-- ✅ Beckhoff ADS slave: AMS/ADS over TCP 48898 + pyads full-flow compatibility — TwinCAT integration with zero hardware
+- ✅ DL/T 698.45 object-oriented meter/RTU simulation — 68-L-C-A-HCS-APDU-FCS-16 link layer calibrated against 4 groups of real captures (HCS/FCS all verified)
+- ✅ Q/GDW 376.1 power-collection terminal dial-out simulation — login/heartbeat/params/control/meter-reading, byte-exact against 8 real captures
+- ✅ DL/T 645-1997 mode — C=01H read, 2-byte DIs (9010/B611/B621/B630/B650), byte-exact against 3 public real captures
+- ✅ S7 block upload/download + python-snap7 3.8 compat (odd-length reads via transport 0x09)
 - ✅ Atlas Copco Open Protocol (MIDS) tightening-controller simulation — TCP 4545 frame-level server
 - ✅ MQTT Sparkplug B — birth/death & metric aliasing compatible with major brokers
 - ✅ SL 651-2014 hydrology telemetry — RTU push simulation with golden-frame regression
+- ✅ Beckhoff ADS slave: AMS/ADS over TCP 48898 + pyads full-flow compatibility — TwinCAT integration with zero hardware
 - ✅ IEC 104 M_IT_TB_1 accumulated telemetry with CP56Time2a timestamps (meter/flow scenarios, TI 15 fallback)
 - ✅ Point-table linear scaling (raw×k+b) + bit-enum Value Maps (gateway semantics)
 - ✅ Modbus DTU reverse connection + registration/heartbeat packets (4G DTU direct-connect without public IP)
@@ -481,10 +485,9 @@ ProtoForge strictly follows industrial protocol standards:
 
 **Queued (by demand)**
 
-- 🔜 S7 block upload/download (incl. python-snap7 compat fix)
-- 🔜 DL/T 698.45 · GDW 1376.1 power-industry protocol packs
+- 🔜 EtherNet/IP implicit I/O (Assembly instances) — waiting on real master captures
 
-**Protocol wishlist (your 👍 decides the order)**: DL/T 698.45 · GDW 1376.1 · IEC 61850 SCL/ICD import — drop your scenario (with sanitized captures/point tables if possible) in [Issues](https://github.com/suoten/ProtoForge/issues).
+**Protocol wishlist (your 👍 decides the order)**: IEC 61850 SCL/ICD import — drop your scenario (with sanitized captures/point tables if possible) in [Issues](https://github.com/suoten/ProtoForge/issues).
 
 ---
 
@@ -523,7 +526,7 @@ docker run -d --name protoforge \
 
 | Feature | Open Source (MIT) | Enterprise |
 | ------- | ----------------- | ---------- |
-| Protocols | 34, all included | 34 + custom protocols |
+| Protocols | 39, all included | 39 + custom protocols |
 | Device Templates | 138+ | 138+ + industry templates |
 | Concurrent Devices | Unlimited | Unlimited |
 | Web UI | ✅ Full | ✅ + branding |
@@ -556,7 +559,7 @@ docker run -d --name protoforge \
 
 | Project | Description | Repositories |
 | ------- | ----------- | ------------ |
-| [ProtoForge](https://github.com/suoten/ProtoForge) | This project — simulate 34 kinds of industrial devices on one machine | [Gitee](https://gitee.com/suoten/ProtoForge) · [GitHub](https://github.com/suoten/ProtoForge) |
+| [ProtoForge](https://github.com/suoten/ProtoForge) | This project — simulate 39 kinds of industrial devices on one machine | [Gitee](https://gitee.com/suoten/ProtoForge) · [GitHub](https://github.com/suoten/ProtoForge) |
 | [EdgeLiteGateway](https://github.com/suoten/EdgeLiteGateway) | Lightweight IoT edge gateway with 22 industrial protocols built-in | [Gitee](https://gitee.com/suoten/EdgeLiteGateway) · [GitHub](https://github.com/suoten/EdgeLiteGateway) |
 | [EdgeLiteGateway-Go](https://github.com/suoten/EdgeLiteGateway-Go) | Go implementation of the EdgeLite industrial gateway | [Gitee](https://gitee.com/suoten/EdgeLiteGateway-Go) · [GitHub](https://github.com/suoten/EdgeLiteGateway-Go) |
 | [GBDoctor](https://github.com/suoten/GBDoctor) | GB28181 video surveillance access diagnostic tool | [Gitee](https://gitee.com/suoten/GBDoctor) · [GitHub](https://github.com/suoten/GBDoctor) |
@@ -572,7 +575,7 @@ docker run -d --name protoforge \
 
 | Plan | What's included | Price |
 |------|-----------------|-------|
-| 🚦 **Starter Support** | Email support with 48-hour response · all 34 protocol cores & web UI · deployment help · upgrade guidance | **$990 / year** |
+| 🚦 **Starter Support** | Email support with 48-hour response · all 39 protocol cores & web UI · deployment help · upgrade guidance | **$990 / year** |
 | 🏭 **Business Support** | Everything in Starter with 24-hour priority response · one 2-hour guided onboarding session (screen share + text chat, no calls) · covers ProtoForge + EdgeLiteGateway · upgrade compatibility assurance | **$2,490 / year** |
 | 🎨 **Custom Development** | Protocol adaptation · device templates · OEM pre-installation · CI/CD integration · conformance pre-test consulting | **from $150 / hour** |
 
