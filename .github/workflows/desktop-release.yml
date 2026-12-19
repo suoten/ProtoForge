@@ -93,6 +93,7 @@ jobs:
       - name: Sync release to Gitee (发行版+便携包附件)
         if: startsWith(github.ref, 'refs/tags/')
         continue-on-error: true   # 尽力而为环节——同步失败不影响 GitHub 发布与构建绿
+        shell: bash   # FIXED: 必须显式 bash——Windows runner 默认 pwsh，会把 `\` 续行与 --asset 解析坏（v1.19.0 实测 ParserError，Gitee 未同步）
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}   # GitHub API 鉴权（匿名限流 60/h/ IP，CI 共享出口极易 403）
