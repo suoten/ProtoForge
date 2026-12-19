@@ -119,15 +119,15 @@ docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin 
 
 ![设备管理](docs/images/2.png)
 
-### 🌐 协议服务 — 30 种从站仿真 + 3 种主站模式
+### 🌐 协议服务 — 35 种从站/设备仿真 + 4 种主站模式
 
-Modbus TCP/RTU、OPC-UA、MQTT、HTTP、GB28181、BACnet、Siemens S7、Mitsubishi MC、Omron FINS、Rockwell AB、OPC-DA、FANUC FOCAS、MTConnect、Mettler-Toledo、PROFINET IO、EtherCAT、IEC 60870-5-104、IEC 61850、CoAP、DDS、Beckhoff ADS，全部支持独立配置端口和高级参数。
+Modbus TCP/RTU、OPC-UA、MQTT（含 Sparkplug B）、HTTP、GB28181、BACnet、Siemens S7/S7Comm-Plus、Mitsubishi MC、Omron FINS、Rockwell AB、Beckhoff ADS、Atlas Copco Open Protocol、SL 651-2014、DL/T 698.45、Q/GDW 376.1、OPC-DA、FANUC FOCAS、MTConnect、Mettler-Toledo、PROFINET IO、EtherCAT、IEC 60870-5-104、IEC 61850、CoAP、DDS、DNP3、DL/T 645（2007/1997）、CJ/T 188、松下 MEWTOCOL、自定义 TCP/UDP 等，全部支持独立配置端口和高级参数。
 
 ![协议服务](docs/images/3.png)
 
-### 🔗 主站模式（v1.9.0 新增）— 不只有仿真，还能连真实设备
+### 🔗 主站模式（Modbus/S7/IEC 104/DNP3）— 不只有仿真，还能连真实设备
 
-除了模拟从站，ProtoForge 现在可以**主动拨出**连接现场真实设备——Modbus Master（TCP/RTU-over-TCP/串口）、S7 Master（DB/M/I/Q 全地址）、IEC 104 Master（总召遥测遥信 + 遥控遥调）。远端数据进入本地点位存储：
+除了模拟从站，ProtoForge 现在可以**主动拨出**连接现场真实设备——Modbus Master（TCP/RTU-over-TCP/串口）、S7 Master（DB/M/I/Q 全地址）、IEC 104 Master（总召遥测遥信 + 遥控遥调）、DNP3 Master（Class 0/事件轮询 + G10/G41 遥控）。远端数据进入本地点位存储：
 
 - **协议转换免费获得** — SCADA 走 Modbus 采、上位机走 S7 读、调度走 104 遥信，同一个真实设备的数据随取随用
 - **测试引擎直接断言** — "读真实从站 → 断言响应值 → 记录报告"自动回归，无需新增任何测试步骤类型
@@ -205,7 +205,7 @@ WebSocket 零延迟推送，按协议/方向筛选，关键词搜索，支持暂
 ## ✨ 核心特性
 
 - **39 种工业协议** — 35 种从站/设备仿真（Modbus TCP/RTU、OPC-UA Server/Client、MQTT、MQTT Sparkplug B、HTTP、GB28181、BACnet、Siemens S7/S7Comm-Plus、Mitsubishi MC、Omron FINS、Rockwell AB、Beckhoff ADS、Atlas Copco Open Protocol、SL 651-2014 水文遥测、DL/T 698.45 面向对象电表、Q/GDW 376.1 用电信息采集、OPC-DA、FANUC FOCAS、MTConnect、Mettler-Toledo、PROFINET IO、EtherCAT、IEC 60870-5-104、IEC 61850、CoAP、DDS、DNP3、DLT/T 645（2007/1997）、CJ/T 188、松下 MEWTOCOL、自定义 TCP/UDP）+ 4 种主站模式（Modbus Master、S7 Master、IEC 104 Master、DNP3 Master）
-- **协议黄金用例门禁** — 25/30 服务端协议字节级黄金帧回归 + 3 主站协议回环集成（真实 socket 收发、CI 强制门禁），协议实现对照标准原文逐字节验证，杜绝"模拟器不像真设备"
+- **协议黄金用例门禁** — 服务端协议字节级黄金帧回归 + 4 种主站协议回环集成（真实 socket 收发、CI 强制门禁），协议实现对照标准原文逐字节验证，杜绝"模拟器不像真设备"
 - **测试数据闭环（v1.10.0）** — 环境即代码（YAML manifest 进 Git，`protoforge env apply/diff/export`）、数据基线容差对比（回归结论直接出报告）、Allure2/归档 PDF 报告、测试计划 cron 定时执行 + 钉钉/企业微信/邮件/Webhook 通知、两次执行对比定位回归
 - **性能基准与大规模（v1.11.0）** — 1000 设备/10 万测点实测 tick 1.1ms；Modbus 线级读 P99 0.54ms、2458 读/秒；`protoforge benchmark` 一条命令复现官方数字，回退 >10% CI 门禁；性能白皮书随版本发布
 - **点表导入（v1.7.0）** — 客户点表 Excel/CSV 粘贴或上传，自动识别西门子/三菱/欧姆龙/Modbus/DL-T645 等 15 类厂商地址风格，冲突与类型疑点预览确认后一键建设备
@@ -213,7 +213,7 @@ WebSocket 零延迟推送，按协议/方向筛选，关键词搜索，支持暂
 - **桌面版（v1.6.0）** — `protoforge desktop` 或双击便携包 exe：自动起服务 + 自动打开界面 + 可选系统托盘 + 新版本气泡提示；数据随 exe 目录走，解压即用
 - **`protoforge doctor` 一键自检** — 端口冲突、特权端口、依赖完整、数据库可写、容器网络拓扑逐项体检，部署类问题发 issue 前先自诊（支持 `--json`）
 - **全链路仿真** — 不只是模拟数据，完整模拟协议交互过程（如 GB28181：SIP注册→目录查询→INVITE→RTP视频推流→BYE）
-- **133 设备模板** — PLC、传感器、CNC、摄像头、HVAC、伺服驱动器、保护继电器、IED、环境传感器、微电网、智能电表、水/气/热表，选模板→起名字→一键创建
+- **138+ 设备模板** — PLC、传感器、CNC、摄像头、HVAC、伺服驱动器、保护继电器、IED、环境传感器、微电网、智能电表、水/气/热表，选模板→起名字→一键创建
 - **实时调试日志** — WebSocket 实时推送协议交互报文，按协议/方向/关键词筛选，点击查看详情，快速定位开发问题
 - **可视化场景编排** — 可视化设备联动规则编辑器，支持阈值/值变化/定时/脚本四种规则类型
 - **一键仿真测试** — 自动生成测试用例，智能诊断问题
@@ -552,7 +552,7 @@ OPC-UA 设备的每个测点 = 一个自定义节点，**测点的 address 就�
                     │  MQTT Broker        ←─ 端口 1883  │
                     │  HTTP Server        ←─ 端口 8080  │
                     │  GB28181 SIP        ←─ 端口 5060  │
-                    │  ...（30 种协议服务端 + 3 主站）      │
+                    │  ...（35 种协议服务端 + 4 主站）      │
                     └──────────┬──────────────────────┘
                                │ 标准 TCP/UDP 协议通信
                                │（和真实设备一模一样）
@@ -1436,10 +1436,10 @@ ProtoForge/
 │   ├── config.py             # 配置管理
 │   ├── db/                   # 数据库层（SQLite + PostgreSQL）
 │   ├── models/               # 数据模型
-│   ├── protocols/            # 30 种从站服务端 + master/ 主站实现
+│   ├── protocols/            # 35 种从站/设备服务端 + master/ 主站实现
 │   ├── testing/              # IoT 测试平台（计划/执行/合规检测）
 │   ├── sdk/                  # Python SDK（同步/异步）
-│   └── templates/            # 133 设备模板（JSON）
+│   └── templates/            # 138+ 设备模板（JSON）
 ├── sdk/                       # 多语言 SDK
 │   ├── java/                 # Java SDK
 │   ├── go/                   # Go SDK
@@ -1746,7 +1746,7 @@ protoforge mcp                        # 启动 MCP Server（stdio，供桌面客
 | --- | --- | --- |
 | 系统 | `server_info` | 验证连通性、版本、设备数（AI 第一步先调它） |
 | 协议 | `list_protocols` `start_protocol` `stop_protocol` | 协议服务管理 |
-| 模板 | `list_templates` `search_templates` | 133 个模板按协议/关键词检索 |
+| 模板 | `list_templates` `search_templates` | 138+ 个模板按协议/关键词检索 |
 | 设备 | `create_device` `list_devices` `get_device` `start_device` `stop_device` `delete_device` | 模板一键建设备（默认自动启动） |
 | 点位 | `read_points` `write_point` | 读写仿真点位（等同写真实 PLC 寄存器） |
 | 场景 | `list_scenarios` `start_scenario` `stop_scenario` | 场景编排控制 |
@@ -1849,9 +1849,9 @@ PROTOFORGE_FAILOVER_STANDBY=http://standby:8000
 | ---- | ---------- | ----------------- | ------- | ------------- | -------- |
 | **协议数量** | 39 种 | 仅 Modbus | 150+ (需付费驱动) | 仅 MQTT/HTTP | 单一品牌 |
 | **开源免费** | ✅ MIT | ❌ 付费 | ❌ 商业 | ✅ 但需自建 | ❌ |
-| **多协议同时仿真** | ✅ 34 种同时 | ❌ | ✅ (需购买驱动) | ❌ | ❌ |
+| **多协议同时仿真** | ✅ 39 种同时 | ❌ | ✅ (需购买驱动) | ❌ | ❌ |
 | **Web 管理界面** | ✅ 开箱即用 | ❌ 桌面软件 | ✅ | ❌ | 品牌专用 |
-| **设备模板库** | ✅ 133 模板 | ❌ 手动配置 | ✅ | ❌ | — |
+| **设备模板库** | ✅ 138+ 模板 | ❌ 手动配置 | ✅ | ❌ | — |
 | **批量设备生成** | ✅ 一键 100 台 | ❌ | ✅ (付费) | ❌ | ❌ |
 | **数据生成器** | ✅ 5 种 (随机/正弦/递增/渐变/固定) | ❌ 手动改值 | ❌ | ✅ 简单 | ✅ 真实数据 |
 | **异常码模拟** | ✅ 设备状态映射异常码 | ❌ | ❌ | ❌ | ✅ |
@@ -1861,7 +1861,7 @@ PROTOFORGE_FAILOVER_STANDBY=http://standby:8000
 | **中文支持** | ✅ 双语 | ❌ | ❌ | ❌ | — |
 | **成本** | **免费** | $69+ | $1,500+/驱动 | 免费 | $500+ |
 
-> 💡 **ProtoForge 的独特价值**：一台电脑同时仿真 34 种协议设备，零硬件成本。不是替代真实 PLC，而是让你在**没有硬件**时也能开发、测试、联调。
+> 💡 **ProtoForge 的独特价值**：一台电脑同时仿真 39 种协议设备，零硬件成本。不是替代真实 PLC，而是让你在**没有硬件**时也能开发、测试、联调。
 
 ### 协议一致性说明
 
@@ -1933,7 +1933,7 @@ protoforge run --host 0.0.0.0 --port 8000
 | **内存** | 256MB (10 台设备) | 512MB (50 台设备) | 1GB (100+ 台设备) |
 | **磁盘** | 100MB (应用) | 1GB (含数据) | — |
 | **并发设备** | 10 台 | 50 台 | 100+ 台 |
-| **协议端口** | 5 个同时 | 10 个同时 | 全部 30 种 |
+| **协议端口** | 5 个同时 | 10 个同时 | 全部 39 种 |
 
 > 💡 **树莓派实测**：在树莓派 4B (4GB) 上运行 50 台设备（Modbus + S7 + MQTT 同时），CPU 占用约 15%，内存约 180MB，完全流畅。
 
@@ -1948,8 +1948,8 @@ protoforge run --host 0.0.0.0 --port 8000
 
 | 功能 | 开源版 (MIT) | 企业版 |
 | ---- | ----------- | ------ |
-| **协议数量** | 34 种全支持（30 从站 + 3 主站 + OPC-UA Client） | 32 种 + 定制协议 |
-| **设备模板** | 133 模板 | 133 + 行业定制模板 |
+| **协议数量** | 39 种全支持（35 从站/设备仿真 + 4 主站） | 39 种 + 定制协议 |
+| **设备模板** | 138+ 模板 | 138+ + 行业定制模板 |
 | **同时仿真设备数** | 无限制 | 无限制 |
 | **Web 管理界面** | ✅ 完整功能 | ✅ + 品牌定制 |
 | **API 接口** | ✅ 完整 REST API | ✅ + gRPC 批量接口 |
@@ -2247,7 +2247,7 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 
 | 项目                                                           | 说明                                              | 仓库地址                                                                                                    |
 | ------------------------------------------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| [ProtoForge](https://github.com/suoten/ProtoForge) | 本项目 —— 一台电脑模拟 34 种工业设备的多协议仿真平台 | [Gitee](https://gitee.com/suoten/ProtoForge) · [GitHub](https://github.com/suoten/ProtoForge) |
+| [ProtoForge](https://github.com/suoten/ProtoForge) | 本项目 —— 一台电脑模拟 39 种工业设备的多协议仿真平台 | [Gitee](https://gitee.com/suoten/ProtoForge) · [GitHub](https://github.com/suoten/ProtoForge) |
 | [EdgeLiteGateway](https://github.com/suoten/EdgeLiteGateway) | 轻量级边缘计算物联网网关，22 种工业协议开箱即用 | [Gitee](https://gitee.com/suoten/EdgeLiteGateway) · [GitHub](https://github.com/suoten/EdgeLiteGateway) |
 | [EdgeLiteGateway-Go](https://github.com/suoten/EdgeLiteGateway-Go) | EdgeLite 工业网关 Go 版本，高性能重构实现 | [Gitee](https://gitee.com/suoten/EdgeLiteGateway-Go) · [GitHub](https://github.com/suoten/EdgeLiteGateway-Go) |
 | [GBDoctor](https://github.com/suoten/GBDoctor) | GB28181 视频监控接入诊断工具，现场接入问题一测即知 | [Gitee](https://gitee.com/suoten/GBDoctor) · [GitHub](https://github.com/suoten/GBDoctor) |
