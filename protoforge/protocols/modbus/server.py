@@ -21,11 +21,13 @@ from protoforge.protocols.modbus._common import (
     WRITE_FC_AREA_MAP,
     ModbusDataStore,
     ModbusDeviceBehavior,
+    join_words,
     parse_modbus_address,
     point_area,
     point_reg_count,
     scale_from_raw,
     scale_to_raw,
+    split_words,
 )
 
 logger = logging.getLogger(__name__)
@@ -760,11 +762,12 @@ class ModbusTcpServer(ProtocolServer):
             return []
         slave_id = self._slave_map.get(device_id, 1)
         now = time.time()
+        device_order = (config.protocol_config or {}).get("word_order") or "big"
         result = []
         for point in config.points:
             # FIXED: 从 store 读取（非 behavior），支持外部 Modbus 写入反映——双向写关键。
             # store 由 _apply_device_to_context（behavior→store）和原生帧处理器（外部写入→store）共同维护。
-            value = self._read_register(point, slave_id)
+            value = self._read_register(point, slave_id, word_order=point.word_order or device_order)
             # 线性缩放（v1.19）：store 存 wire raw，对外展示工程值 eng = raw×k+b
             value = scale_from_raw(point, value)
             result.append(PointValue(name=point.name, value=value, timestamp=now))
@@ -821,11 +824,15 @@ class ModbusTcpServer(ProtocolServer):
             },
         }
 
-    def _write_point_to_store(self, point: PointConfig, value: Any, store: ModbusDataStore) -> None:
+    def _write_point_to_store(self, point: PointConfig, value: Any, store: ModbusDataStore,
+                              word_order: str = "big") -> None:
         """将单个点位的值写入 Modbus 数据存储（提取自 _apply_device_to_context）。
 
         behavior/engine 侧为工程值，落寄存器前按 raw = (eng-offset)/factor 反变换，
         外部客户端按 eng=raw×k+b 还原工程量。
+
+        word_order：多寄存器值（float32/int32/uint32/float64）的字序，
+        "big"=高字在前（Modbus 标准），"little"=低字在前（mbmap v2 导入的部分厂商设备）。
         """
         value = scale_to_raw(point, value)
         try:
@@ -836,29 +843,29 @@ class ModbusTcpServer(ProtocolServer):
                 store.discrete_inputs[addr] = int(bool(value))
             elif area == "input":
                 if point.data_type.value in ("float32",):
-                    data = struct.pack(">f", float(value))
-                    store.input_regs[addr] = struct.unpack(">H", data[0:2])[0]
-                    store.input_regs[addr + 1] = struct.unpack(">H", data[2:4])[0]
+                    words = split_words(struct.pack(">f", float(value)), word_order)
+                    for i, w in enumerate(words):
+                        store.input_regs[addr + i] = w
                 else:
                     store.input_regs[addr] = int(value) & 0xFFFF
             elif point.data_type.value in ("bool",):
                 store.coils[addr] = int(bool(value))
             elif point.data_type.value in ("float32",):
-                data = struct.pack(">f", float(value))
-                store.holding_regs[addr] = struct.unpack(">H", data[0:2])[0]
-                store.holding_regs[addr + 1] = struct.unpack(">H", data[2:4])[0]
+                words = split_words(struct.pack(">f", float(value)), word_order)
+                for i, w in enumerate(words):
+                    store.holding_regs[addr + i] = w
             elif point.data_type.value in ("float64",):
-                data = struct.pack(">d", float(value))
-                for j in range(4):
-                    store.holding_regs[addr + j] = struct.unpack(">H", data[j * 2:j * 2 + 2])[0]
+                words = split_words(struct.pack(">d", float(value)), word_order)
+                for i, w in enumerate(words):
+                    store.holding_regs[addr + i] = w
             elif point.data_type.value in ("int32",):
-                data = struct.pack(">i", int(value))
-                store.holding_regs[addr] = struct.unpack(">H", data[0:2])[0]
-                store.holding_regs[addr + 1] = struct.unpack(">H", data[2:4])[0]
+                words = split_words(struct.pack(">i", int(value)), word_order)
+                for i, w in enumerate(words):
+                    store.holding_regs[addr + i] = w
             elif point.data_type.value in ("uint32",):
-                data = struct.pack(">I", int(value))
-                store.holding_regs[addr] = struct.unpack(">H", data[0:2])[0]
-                store.holding_regs[addr + 1] = struct.unpack(">H", data[2:4])[0]
+                words = split_words(struct.pack(">I", int(value)), word_order)
+                for i, w in enumerate(words):
+                    store.holding_regs[addr + i] = w
             elif point.data_type.value in ("string",):
                 encoded = str(value).encode("utf-8")
                 if len(encoded) % 2:
@@ -871,13 +878,22 @@ class ModbusTcpServer(ProtocolServer):
         except (ValueError, TypeError) as e:
             logger.warning("Failed to write register %s: %s", point.address, e)
 
+    def _effective_word_order(self, point: PointConfig, config: DeviceConfig | None) -> str:
+        """点级 word_order 覆盖设备级 protocol_config["word_order"]，默认 big。"""
+        order = point.word_order
+        if not order and config:
+            order = (config.protocol_config or {}).get("word_order")
+        return order if order in ("big", "little") else "big"
+
     def _apply_device_to_context(self, config: DeviceConfig) -> None:
         behavior = self._behaviors.get(config.id)
         slave_id = self._slave_map.get(config.id, 1)
         store = self._get_data_store(slave_id)
+        word_order = (config.protocol_config or {}).get("word_order") or "big"
         for point in config.points:
             value = behavior.get_value(point.name) if behavior else 0
-            self._write_point_to_store(point, value, store)
+            self._write_point_to_store(point, value, store,
+                                       word_order=point.word_order or word_order)
         # FIXED: 原生帧处理器直接读写 _data_stores，无需同步到 pymodbus context/SimData。
         # _sync_to_pymodbus_context 仅对 OldAPI 路径有效（self._context 为 None 时是空操作）。
         self._sync_to_pymodbus_context(slave_id, store)
@@ -896,7 +912,8 @@ class ModbusTcpServer(ProtocolServer):
             return
         slave_id = self._slave_map.get(device_id, 1)
         store = self._get_data_store(slave_id)
-        self._write_point_to_store(point, value, store)
+        word_order = point.word_order or (config.protocol_config or {}).get("word_order") or "big"
+        self._write_point_to_store(point, value, store, word_order=word_order)
         self._sync_to_pymodbus_context(slave_id, store)
 
     def _sync_to_pymodbus_context(self, slave_id: int, store: ModbusDataStore) -> None:
@@ -945,7 +962,7 @@ class ModbusTcpServer(ProtocolServer):
         except Exception as e:
             logger.debug("Failed to sync to pymodbus context: %s", e)
 
-    def _read_register(self, point: PointConfig, slave_id: int = 1) -> Any | None:
+    def _read_register(self, point: PointConfig, slave_id: int = 1, word_order: str = "big") -> Any | None:
         store = self._get_data_store(slave_id)
         try:
             address, area = parse_modbus_address(point.address)
@@ -972,16 +989,16 @@ class ModbusTcpServer(ProtocolServer):
                 return bool(regs_store.get(address, 0))
             elif dt in ("float32",):
                 regs = [regs_store.get(address + i, 0) for i in range(2)]
-                return struct.unpack(">f", struct.pack(">HH", *regs))[0]
+                return struct.unpack(">f", join_words(regs, word_order))[0]
             elif dt in ("float64",):
                 regs = [regs_store.get(address + i, 0) for i in range(4)]
-                return struct.unpack(">d", struct.pack(">HHHH", *regs))[0]
+                return struct.unpack(">d", join_words(regs, word_order))[0]
             elif dt in ("int32",):
                 regs = [regs_store.get(address + i, 0) for i in range(2)]
-                return struct.unpack(">i", struct.pack(">HH", *regs))[0]
+                return struct.unpack(">i", join_words(regs, word_order))[0]
             elif dt in ("uint32",):
                 regs = [regs_store.get(address + i, 0) for i in range(2)]
-                return struct.unpack(">I", struct.pack(">HH", *regs))[0]
+                return struct.unpack(">I", join_words(regs, word_order))[0]
             elif dt in ("int16",):
                 raw = regs_store.get(address, 0)
                 return struct.unpack(">h", struct.pack(">H", raw & 0xFFFF))[0]
@@ -1136,7 +1153,9 @@ class ModbusTcpServer(ProtocolServer):
             # freeze never engages, so the generator overwrites the push.
             if point is not None:
                 try:
-                    value = self._read_register(point, self._slave_map.get(device_id, 1))
+                    device_wo = (config.protocol_config or {}).get("word_order") if config else None
+                    wo = point.word_order or device_wo or "big"
+                    value = self._read_register(point, self._slave_map.get(device_id, 1), word_order=wo)
                 except Exception as e:
                     logger.debug("Failed to read back written value for %s.%s: %s", device_id, point_name, e)
             if value is None:

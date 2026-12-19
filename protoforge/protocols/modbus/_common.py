@@ -11,6 +11,30 @@ from protoforge.protocols.behavior import DefaultDeviceBehavior
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
+#  字序（word order）工具——支持 mbmap v2 等外部点位映射格式导入
+# ---------------------------------------------------------------------------
+
+VALID_WORD_ORDERS = ("big", "little")
+
+
+def split_words(data: bytes, word_order: str = "big") -> list[int]:
+    """把多字节大端数据拆成 16 位字序列（拆后按字序排列）。
+
+    word_order="big"（默认，Modbus 标准）：高字在前；
+    word_order="little"（部分厂商设备，如 ABB 变频器）：低字在前。
+    """
+    words = [struct.unpack(">H", data[i:i + 2])[0] for i in range(0, len(data), 2)]
+    return words[::-1] if word_order == "little" else words
+
+
+def join_words(regs: list[int], word_order: str = "big") -> bytes:
+    """把寄存器字序列按字序组装回大端多字节数据（split_words 的逆操作）。"""
+    if word_order == "little":
+        regs = regs[::-1]
+    return b"".join(struct.pack(">H", r & 0xFFFF) for r in regs)
+
+
+# ---------------------------------------------------------------------------
 #  Modbus 地址解析
 # ---------------------------------------------------------------------------
 

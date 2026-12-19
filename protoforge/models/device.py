@@ -140,6 +140,11 @@ class PointConfig(BaseModel):
     # 值为显示标签；模拟端写入标签时自动反解为对应数值
     value_map: dict[str, str] = Field(default_factory=dict)
 
+    # 多寄存器值（float32/int32/uint32/float64）的字序：None=跟随设备级
+    # protocol_config["word_order"]（默认 "big"，Modbus 标准高字在前）。
+    # 对接 mbmap v2 等外部点位映射格式时使用——部分厂商设备（如 ABB 变频器）为 little
+    word_order: Literal["big", "little"] | None = None
+
     @model_validator(mode="after")
     def validate_min_max(self):
         if self.min_value is not None and self.max_value is not None and self.min_value > self.max_value:

@@ -115,6 +115,21 @@ def main():
     audit_parser.add_argument("--web-dir", default="web", help="Path to web/ directory for Layer 2")
     audit_parser.add_argument("--openapi-file", default="", help="Path to openapi.json for Layer 2")
 
+    mbmap_parser = subparsers.add_parser(
+        "mbmap", help="mbmap v2 (.mbmap.json) register map conversion (issue #42)")
+    mbmap_sub = mbmap_parser.add_subparsers(dest="mbmap_command", help="mbmap commands")
+    mbmap_import = mbmap_sub.add_parser(
+        "import", help="Convert a .mbmap.json register map into a ProtoForge device template JSON")
+    mbmap_import.add_argument("input", nargs="?", default="",
+                              help="Path to the .mbmap.json file (required unless --batch-dir)")
+    mbmap_import.add_argument("-o", "--output", default="", help="Output template JSON path (default: stdout)")
+    mbmap_import.add_argument("--batch-dir", default="",
+                              help="Directory to scan recursively for *.mbmap.json files (outputs to --output dir)")
+    mbmap_export = mbmap_sub.add_parser(
+        "export", help="Convert a ProtoForge template JSON into mbmap v2 format")
+    mbmap_export.add_argument("input", help="Path to the ProtoForge template JSON file")
+    mbmap_export.add_argument("-o", "--output", default="", help="Output .mbmap.json path (default: stdout)")
+
     bench_parser = subparsers.add_parser("benchmark", help="Performance benchmark commands (v1.11.0)")
     bench_sub = bench_parser.add_subparsers(dest="bench_command", help="Benchmark commands")
     bench_sub.add_parser("scenarios", help="List built-in benchmark scenarios")
@@ -253,6 +268,10 @@ def main():
 
     if args.command == "audit":
         _audit_command(args)
+        return
+
+    if args.command == "mbmap":
+        _mbmap_command(args)
         return
 
     if args.command == "test":
@@ -852,6 +871,73 @@ def _env_command(args):
 
     print("Usage: protoforge env {export|apply|diff} ...")
     sys.exit(1)
+
+
+def _mbmap_command(args):
+    """mbmap import/export — mbmap v2 寄存器映射 ↔ ProtoForge 模板（issue #42）。"""
+    import json as _json
+    from pathlib import Path
+
+    from protoforge.mbmap import load_mbmap_file, mbmap_to_template, template_to_mbmap
+
+    cmd = getattr(args, "mbmap_command", None)
+
+    def _emit(path: str, data: dict) -> None:
+        text = _json.dumps(data, ensure_ascii=False, indent=2)
+        if path and path != "-":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text(text + "\n", encoding="utf-8")
+            print(f"+ written: {path}")
+        else:
+            print(text)
+
+    if cmd == "import":
+        if not args.input and not args.batch_dir:
+            print("error: provide either INPUT or --batch-dir (see: protoforge mbmap import -h)")
+            return
+        if args.batch_dir:
+            src = Path(args.batch_dir)
+            files = sorted(src.rglob("*.mbmap.json"))
+            if not files:
+                print(f"no *.mbmap.json files under {src}")
+                return
+            out_dir = Path(args.output or "mbmap-templates")
+            total_imported = total_regs = total_skipped = 0
+            ok = 0
+            for f in files:
+                try:
+                    tpl, report = mbmap_to_template(load_mbmap_file(str(f)))
+                except Exception as e:
+                    print(f"  ! {f}: parse error {e}")
+                    continue
+                ok += 1
+                total_imported += report["imported"]
+                total_regs += report["total_registers"]
+                total_skipped += len(report["skipped"])
+                rel = f.relative_to(src)
+                _emit(str(out_dir / rel.with_suffix(".template.json")), tpl)
+            print(f"+ batch: {ok}/{len(files)} maps converted, "
+                  f"{total_imported}/{total_regs} registers imported, {total_skipped} skipped "
+                  f"(see per-template notes)")
+        else:
+            tpl, report = mbmap_to_template(load_mbmap_file(args.input))
+            _emit(args.output, tpl)
+            print(f"+ {report['vendor']} {report['model']}: "
+                  f"{report['imported']}/{report['total_registers']} registers imported, "
+                  f"{len(report['skipped'])} skipped")
+            for reason, count in report["skip_reasons"].items():
+                print(f"    - {count}x {reason}")
+
+    elif cmd == "export":
+        src = Path(args.input)
+        tpl = _json.loads(src.read_text(encoding="utf-8"))
+        mbmap = template_to_mbmap(tpl)
+        default_name = f"{(mbmap.get('vendor') or 'device').lower().replace(' ', '-')}_{mbmap.get('model', 'device')}.mbmap.json"
+        _emit(args.output or default_name, mbmap)
+        print(f"+ exported {len(mbmap.get('registers', []))} registers")
+
+    else:
+        print("usage: protoforge mbmap import|export  (see --help)")
 
 
 def _baseline_command(args):
