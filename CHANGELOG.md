@@ -1,5 +1,32 @@
 # Changelog
 
+## v1.19.0 — 2026-12-19
+
+### ✨ 新功能 — mbmap v2 寄存器映射导入/导出 + Modbus 字序支持（issue #42，nobrega8 提议）
+
+接入 [mbmap-library](https://github.com/nobrega8/mbmap-library)（852 张真实设备
+寄存器映射 / 217 家厂商，CC0 许可），一次导入即把整个真实设备点位库变成仿真
+模板：
+
+- **Import**：`protoforge mbmap import <file.mbmap.json>` 将 mbmap v2 映射转为
+  设备模板——area→地址前缀、address_base 0/1 归一、scale/offset→工程量换算、
+  具名+内联枚举→value_map（十六进制键自动归一）、protocol/unit_id/access/unit
+  全部带过；`--batch-dir` 递归批量转换整个映射库
+- **Export**：`protoforge mbmap export <template.json>` 写回 spec 兼容的
+  `mbmap: 2` 映射（address_base=1）
+- **Modbus 引擎字序（word_order）**：big（Modbus 标准，高字在前）/ little
+  （ABB 变频器等厂商设备，低字在前）多寄存器拆装，读写路径全部感知；支持设备
+  级 protocol_config 与点级覆盖。此前 little 字序设备导入后 float32/int32 全是
+  错值，现在正确
+- **跳过可解释**：暂不支持的特性（64 位类型、寄存器内位域 bit/bits、SunSpec
+  scale_factor 指数寄存器引用、固件区间寄存器）逐条计数并写明原因，不静默丢弃
+- **全库冒烟**：852/852 映射全部转换成功，212,466/239,623 寄存器导入（88.7%），
+  跳过 27,157 点全部带原因；tests/test_mbmap.py 17 例，modbus 回归无新增失败
+
+**升级说明**：用 `protoforge mbmap import --batch-dir <mbmap-library>/maps -o
+templates` 一次拿到 850+ 真实设备模板；ABB 等字序敏感设备请在模板的
+protocol_config 里确认 word_order（导入已自动带过）。
+
 ## v1.18.2 — 2026-12-17
 
 ### ✨ 修复 — FANUC 官方 fwlib32 客户端兼容：实现 FOCAS1/Ethernet 原生线缆协议
