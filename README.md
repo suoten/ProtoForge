@@ -150,6 +150,7 @@ Enterprise annual support, private deployment, OEM pre-install and custom protoc
 
 ## Community
 
+- 💬 **[How are you using ProtoForge?](https://github.com/suoten/ProtoForge/discussions/44)** — fork users, I especially want to hear your scenarios and pain points
 - QQ group **866599071** (join answer: `ProtoForge`) — mainly Chinese-speaking users
 - Email `suoten@163.com`
 - Issues & PRs: [github.com/suoten/ProtoForge/issues](https://github.com/suoten/ProtoForge/issues)

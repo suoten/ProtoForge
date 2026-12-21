@@ -2252,6 +2252,7 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 
 ## 💬 社区交流
 
+- 💬 **[你在用 ProtoForge 做什么？](https://github.com/suoten/ProtoForge/discussions/44)** —— Fork 过仓库的用户特别想听你的故事：什么场景、卡在哪、改了什么
 [![QQ群](https://img.shields.io/badge/QQ%E7%BE%A4-866599071-eb1923?logo=tencentqq&logoColor=white)](https://qm.qq.com/cgi-bin/qm/qr?k=8jGiq7UgneoOCuc5SV-FOFsb49mlmEhK&jump_from=webapi&authKey=efY0P+0PSa3KjkWLsg4Kt1M7+pQZPv7iBiwRkn6e5u8MbzK8cklSKSwvY3WGrnFa) **进群答案：ProtoForge**
 
 > 💡 上方加群链接在部分设备/环境打不开时，直接在 QQ 里**手动搜索群号 866599071** 申请加入即可（同样的进群答案）。
