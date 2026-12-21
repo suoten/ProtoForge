@@ -1,0 +1,42 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.suoten/protoforge",
+  "title": "ProtoForge",
+  "description": "MCP server driving a simulated industrial IoT lab: 39 protocols, fault injection, capture triage.",
+  "repository": {
+    "url": "https://github.com/suoten/ProtoForge",
+    "source": "github"
+  },
+  "version": "1.19.2",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "protoforge-sim",
+      "version": "1.19.2",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PROTOFORGE_MCP_URL",
+          "description": "ProtoForge server URL (default: http://localhost:8000)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "PROTOFORGE_MCP_USERNAME",
+          "description": "ProtoForge login username (default: admin)",
+          "format": "string",
+          "isRequired": false
+        },
+        {
+          "name": "PROTOFORGE_MCP_PASSWORD",
+          "description": "ProtoForge login password (default: admin)",
+          "format": "string",
+          "isSecret": true,
+          "isRequired": false
+        }
+      ]
+    }
+  ]
+}

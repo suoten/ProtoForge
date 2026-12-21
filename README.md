@@ -76,6 +76,7 @@ ProtoForge is an open-source IoT protocol simulation and testing platform. No ha
 - **Multi-language SDK** — Python (sync/async), Java, Go, C#
 - **gRPC Remote Management** — 15 RPC methods, cross-language support
 - **MCP Server (v1.13.0)** — AI assistants (Claude Desktop / Cursor) drive the simulator over MCP: `protoforge mcp` (install extra with `pip install "protoforge-sim[mcp]"`), 23 tools covering templates → devices → points → tests → AI datasheet import
+  <!-- mcp-name: io.github.suoten/protoforge -->
 - **AI Point-Table Import (v1.13.1)** — feed vendor datasheets/manuals to an LLM (local Ollama by default, any OpenAI-compatible service supported): `protoforge ai extract-points manual.txt` → reviewable point table → `ai create-device`
 - **Database Backup & Restore** — One-click JSON export/import
 - **K8s Deployment** — Full Kubernetes deployment (one-command YAML)
