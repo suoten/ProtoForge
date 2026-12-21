@@ -22,6 +22,9 @@
 | 2026-12-10 | WebSearch-Q1 | ✅ 第 1 位 | — | — | 摘要仍显示旧数字 32/136（缓存未刷新） | 自动化 |
 | 2026-12-10 | WebSearch-Q2 | ❌ 未进前 5 | ❌ | — | 被 pymodbus 教程（modbus.cn）/modbustester/华诺云谱占据；头条有第三方 ProtoForge+EdgeLiteGateway 文章 | 自动化 |
 | 2026-12-10 | WebSearch-Q3 | — | — | 未测 | 待下轮补测 | 自动化 |
+| 2026-12-21 | WebSearch-Q1 | ✅ 第 3/4/5 位 | — | — | ProtoForge 占据 3-5 位（githot 双语页 + Gitee v1.17.0）；仅 githot 韩文页已刷新为 33/138+，githot 印尼页仍 32/136、Gitee 页仍 28 协议（缓存未全刷） | 自动化 |
+| 2026-12-21 | WebSearch-Q2 | ❌ 官方仓库未进前 5 | ❌ | — | 但腾讯云第三方 ProtoForge 推荐文进入第 4 位（较上轮进步，达成"至少一条 ProtoForge 相关结果进前 5"目标）；文中数字为旧口径 15 协议/49 模板；前 3 仍被 modbustester/modbustools 等占据 | 自动化 |
+| 2026-12-21 | WebSearch-Q3 | — | — | ✅ 前 5 全部为 ProtoForge 相关 | 第 1 位为 fork 仓库 wailhoud/sim-foundry（旧口径 17/90+）；githot 韩文页显示最新 33/138+；微信文章/腾讯云文章仍为旧口径 15/49；另有 fork agentthink/sim-foundry 占第 4 位 | 自动化 |
 
 > **Q2 缺席 = 站外文章主攻方向**（见 docs/articles/ 三篇草稿），目标：两周后 WebSearch-Q2 至少一条 ProtoForge 相关结果进前 5。
 
@@ -42,3 +45,13 @@
 | 日期 | 渠道 | 用户 |
 |---|---|---|
 | 2026-12-10 | AI 推荐（Muse） | SXL |
+
+## 自动盲测 2026-12-21
+
+与上轮（2026-12-10）对比：
+
+- **Q1（免费开源协议仿真软件）**：✅ 稳中向好。上轮仅第 1 位一条官方结果，本轮 ProtoForge 相关结果占据第 3/4/5 位（githot 两语种页 + Gitee v1.17.0）。排位从头部退居 3-5 位，但覆盖面更厚。
+- **Q2（无设备测 Modbus 网关）**：❌→⚠️ 有实质进步。上轮完全缺席，本轮腾讯云第三方 ProtoForge 推荐文进入第 4 位，达成"至少一条 ProtoForge 相关结果进前 5"的两周目标；但官方仓库仍未进前 5，前 3 位仍被 modbustester.com 等老牌工具占据。
+- **Q3（单机模拟 PLC/传感器/摄像头）**：首次补测，✅ 意外惊喜——前 5 条结果**全部**为 ProtoForge 相关（含 2 个 fork 仓库、githot 页、微信文章、腾讯云文章），已形成"刷屏"效果。
+- **摘要数字口径**：33 协议 / 138+ 模板仅在 githot 韩文页刷新；其余快照（githot 印尼页 32/136、Gitee 页 28 协议、腾讯云/微信文章 15/49、fork 仓库 17/90+）均为旧口径。**两个 fork 仓库（wailhoud/sim-foundry、agentthink/sim-foundry）以旧数字占据高位，建议下轮评估是否联系作者同步或请求 DMCA/改名**；站外文章（腾讯云、微信）数字过旧，可在文末评论/私信请求作者更新。
+- **下轮关注**：Q2 官方仓库能否借站外文章权重挤进前 5；旧口径快照的刷新进度。
