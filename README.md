@@ -3,9 +3,8 @@
 <!-- PROJECT LOGO -->
 <br />
 <h1>🖥️ ProtoForge</h1>
-<p><b>一台电脑 = 39 种工业设备</b></p>
-<p><sub>ProtoForge — an open-source (MIT) industrial protocol simulator: 39 protocols (Modbus/S7/OPC-UA/IEC 104/DNP3/BACnet...), 138+ device templates, AI datasheet import, MCP server. Zero-hardware testing for SCADA/gateway/collector software.</sub></p>
-<p>零成本模拟 PLC、传感器、摄像头，测试你的上位机和物联网网关</p>
+<p><b>One laptop = 39 industrial devices. Zero hardware.</b></p>
+<p><sub>Open-source (MIT) protocol simulator for testing SCADA / gateway / collector software: Modbus, Siemens S7, OPC-UA, IEC 104, DNP3, BACnet, GB28181, FANUC and 31 more — 138+ device templates, 9 fault injections, record/replay, and an MCP server so Claude/Cursor can drive the whole thing.</sub></p>
 
 [![Python](https://img.shields.io/static/v1?label=Python&message=3.10%2B&color=blue&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/static/v1?label=FastAPI&message=0.115%2B&color=green&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
@@ -14,36 +13,30 @@
 [![Docker](https://img.shields.io/static/v1?label=Docker&message=%E6%9E%81%E9%80%9F%E9%83%A8%E7%BD%B2&color=blue&logo=docker&logoColor=white)](https://hub.docker.com/r/suoten/protoforge)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suoten/protoforge)
 
-<p align="center"><img src="docs/images/protoforge_mcp_demo.gif" alt="AI 通过 MCP 驱动虚拟工业设备：创建 Modbus 电表 → 读取实时值 → 定位字序故障" width="860"></p>
-<p align="center"><sub>让 Claude 用一句话拉起虚拟电表 → 真实 Modbus TCP 读实时值 → 60 秒定位字序故障。全程无硬件。</sub></p>
+<p align="center"><img src="docs/images/protoforge_mcp_demo.gif" alt="AI drives a simulated industrial lab via MCP: create a Modbus power meter, read live values, triage a word-order fault" width="860"></p>
+<p align="center"><sub>Ask Claude to spin up a virtual power meter → poll live values over real Modbus TCP → triage a word-order fault. No hardware needed. (<a href="MCP_QUICKSTART.md">MCP quickstart</a>)</sub></p>
 
-[🚀 在线体验](https://protoforge.jjtt.net) · [🚀 新手保姆级教程](docs/新手保姆级教程.md) · [📖 5分钟上手](#-5分钟上手) · [💬 QQ交流群 866599071](https://qm.qq.com/cgi-bin/qm/qr?k=8jGiq7UgneoOCuc5SV-FOFsb49mlmEhK&jump_from=webapi&authKey=efY0P+0PSa3KjkWLsg4Kt1M7+pQZPv7iBiwRkn6e5u8MbzK8cklSKSwvY3WGrnFa) · [English（GitHub 默认）](https://github.com/suoten/ProtoForge)
+## ⚡ 30-second start (Docker)
 
 ```bash
 docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin -v protoforge-data:/app/data suoten/protoforge:latest
 ```
 
-> 浏览器打开 **http://localhost:8000**，用 `admin` / `admin` 登录
+Open **http://localhost:8000**, log in with `admin` / `admin` — devices are already running, your client can connect to port 5020 (Modbus TCP) right now.
 
-> 💼 **付费版本与服务（四档清晰价目）**：开源版（MIT）永久免费、已开源能力永不加锁（双向承诺），官方付费产品均由作者本人交付。卡在现场联调？先用官网内置的**工控报文免费诊断**贴几帧报错 Hex，秒出字段解析和疑似死因，定位不了再下单救火：
+Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same result, plus MCP tools for Claude/Cursor).
 
-| 产品 | 价格 | 适合谁 / 交付内容 | 购买 / 联系 |
-|------|------|------------------|------------|
-| 🧩 **Desktop Pro 桌面省心版** | **¥499/年**（早鸟价，海外 $99/年自助购买） | 工控工程师与集成商：图形化报文诊断台（字段级解析 + 死因规则库：0/1 基偏移、float32 字节序对照）、Modbus TCP 实时抓包代理（中间人透明转发 + 逐帧解码 + 耗时标注 + 一键联调报告）、厂商实机联调预设（KEPServerEX AB CIP / 汇川 H5U / ThingsBoard Telemetry）、数据固定用户目录（升级不丢设备配置）、Pro VIP 群 + 邮件优先支持（目标 48h） | 国内：[爱发电 · Desktop Pro](https://ifdian.net/a/protoforge) ｜ 海外：[Gumroad · $99/年](https://suotenai.gumroad.com/l/protoforge-desktop-pro) |
-| 👥 **Team Pro 团队协作版** | **¥3,980/年**（海外 $590/年） | 3~20 人自动化集成商与工业软件团队：5 席位共享实例、行业插件包任选 1 套、售前工艺演示剧本（泵站/空压机站房/光储微电网，真实物理规律数据流）、24h 技术优先响应——给项目组买的共享调试环境，可开票签合同 | [suoten@163.com](mailto:suoten@163.com)（标题注明 "Team Pro"） |
-| 🔥 **48h 商业救火 / 加急协议通道** | **¥1,500–5,000/次**（海外 $500–1,500，可开票签合同） | 项目催验收：先用免费诊断初判死因，定位不了上传完整抓包，作者本人 48 小时内定位通讯故障（汇川隐式连接 / SL651 / Kepware 报错等）、冷门/私有协议加急定制，解决为止 | [suoten@163.com](mailto:suoten@163.com)（标题注明"加急"） |
-| 🏢 **Team CI / Enterprise 团队授权** | **$4,800/年**（国内 ¥28,000–35,000/年） | 测试/研发团队：把 39 协议模拟器嵌入每日 CI 流水线或团队共享点表实例——多实例并发、不限调用次数，含部署支持 | [suoten@163.com](mailto:suoten@163.com)（标题注明"Team CI"） |
+[🚀 Live demo](https://protoforge.jjtt.net) · [📖 Docs (中文)](README_zh-CN.md) · [🤖 MCP Quickstart](MCP_QUICKSTART.md) · [💬 Community](#-社区交流)
 
-企业年度支持（部署护航/专属答疑/优先修复：Starter $990 · Business $2,490 · 定制开发 $150/h 起）见 [服务详情与联系方式](https://protoforge-sim-spui.zai.site/#services)。⚠️ ProtoForge 开源版永久免费，**除上方官方 Desktop Pro / Team Pro 外，任何以 ProtoForge 名义收取"软件授权费"的行为均与官方无关**，请勿上当并欢迎举报。
+**39 protocols** · **138+ device templates** · **9 fault injections** · **record & replay** · **CI test engine** · ✅ Windows / Linux / macOS
 
-**39 种协议** · **138+ 设备模板** · **9 种故障注入** · **协议录制回放** · **自动化测试引擎** · **测试数据闭环** · **性能基准** · ✅ Windows / Linux / macOS
-> ⚠️ **唯一官方仓库声明**：ProtoForge 的唯一官方仓库是 [suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 同步：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)）。GitHub 上其他同名或改名的仓库（如 sim-foundry 等）均为第三方搬运的旧版本快照，**不提供更新、新协议与支持**，最新版本（39 种协议 / 主站模式 / 桌面版 / 点表导入）以本仓库为准。发现疑似搬运仓库欢迎举报。
+> ⚠️ **Official repository**: [github.com/suoten/ProtoForge](https://github.com/suoten/ProtoForge) (Gitee mirror: [gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge), Docker image [suoten/protoforge](https://hub.docker.com/r/suoten/protoforge)). Same-named or renamed repos on GitHub/Gitee are third-party re-uploads that may lag months behind — always use the official repo.
+>
+> 💼 Open source (MIT) is **free forever — no feature gates**. Paid desktop editions & services are listed [at the end of this document](#-企业服务--专业支持).
 
 ![仪表盘](docs/images/1.png)
 
 </div>
-
-> ⚠️ **唯一官方仓库**：[github.com/suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 镜像：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)），Docker 镜像 [suoten/protoforge](https://hub.docker.com/r/suoten/protoforge)。其他同名仓库均为第三方转载，可能滞后数月。
 
 ---
 
@@ -2266,6 +2259,21 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 [![QQ群](https://img.shields.io/badge/QQ%E7%BE%A4-866599071-eb1923?logo=tencentqq&logoColor=white)](https://qm.qq.com/cgi-bin/qm/qr?k=8jGiq7UgneoOCuc5SV-FOFsb49mlmEhK&jump_from=webapi&authKey=efY0P+0PSa3KjkWLsg4Kt1M7+pQZPv7iBiwRkn6e5u8MbzK8cklSKSwvY3WGrnFa) **进群答案：ProtoForge**
 
 > 💡 上方加群链接在部分设备/环境打不开时，直接在 QQ 里**手动搜索群号 866599071** 申请加入即可（同样的进群答案）。
+
+***
+
+## 💼 付费版本（Desktop Pro / Team Pro / 救火 / Team CI）
+
+> 开源版（MIT）永久免费、已开源能力永不加锁（双向承诺），官方付费产品均由作者本人交付。卡在现场联调？先用官网内置的**工控报文免费诊断**贴几帧报错 Hex，秒出字段解析和疑似死因，定位不了再下单救火：
+
+| 产品 | 价格 | 适合谁 / 交付内容 | 购买 / 联系 |
+|------|------|------------------|------------|
+| 🧩 **Desktop Pro 桌面省心版** | **¥499/年**（早鸟价，海外 $99/年自助购买） | 工控工程师与集成商：图形化报文诊断台（字段级解析 + 死因规则库：0/1 基偏移、float32 字节序对照）、Modbus TCP 实时抓包代理（中间人透明转发 + 逐帧解码 + 耗时标注 + 一键联调报告）、厂商实机联调预设（KEPServerEX AB CIP / 汇川 H5U / ThingsBoard Telemetry）、数据固定用户目录（升级不丢设备配置）、Pro VIP 群 + 邮件优先支持（目标 48h） | 国内：[爱发电 · Desktop Pro](https://ifdian.net/a/protoforge) ｜ 海外：[Gumroad · $99/年](https://suotenai.gumroad.com/l/protoforge-desktop-pro) |
+| 👥 **Team Pro 团队协作版** | **¥3,980/年**（海外 $590/年） | 3~20 人自动化集成商与工业软件团队：5 席位共享实例、行业插件包任选 1 套、售前工艺演示剧本（泵站/空压机站房/光储微电网，真实物理规律数据流）、24h 技术优先响应——给项目组买的共享调试环境，可开票签合同 | [suoten@163.com](mailto:suoten@163.com)（标题注明 "Team Pro"） |
+| 🔥 **48h 商业救火 / 加急协议通道** | **¥1,500–5,000/次**（海外 $500–1,500，可开票签合同） | 项目催验收：先用免费诊断初判死因，定位不了上传完整抓包，作者本人 48 小时内定位通讯故障（汇川隐式连接 / SL651 / Kepware 报错等）、冷门/私有协议加急定制，解决为止 | [suoten@163.com](mailto:suoten@163.com)（标题注明"加急"） |
+| 🏢 **Team CI / Enterprise 团队授权** | **$4,800/年**（国内 ¥28,000–35,000/年） | 测试/研发团队：把 39 协议模拟器嵌入每日 CI 流水线或团队共享点表实例——多实例并发、不限调用次数，含部署支持 | [suoten@163.com](mailto:suoten@163.com)（标题注明"Team CI"） |
+
+企业年度支持（部署护航/专属答疑/优先修复：Starter $990 · Business $2,490 · 定制开发 $150/h 起）见 [服务详情与联系方式](https://protoforge-sim-spui.zai.site/#services)。⚠️ **除官方 Desktop Pro / Team Pro 外，任何以 ProtoForge 名义收取"软件授权费"的行为均与官方无关**，请勿上当并欢迎举报。
 
 ***
 
