@@ -2,7 +2,7 @@
 
 **IoT Protocol Simulation & Testing Platform**
 
-[![Python](https://flat.badgen.net/badge/Python/3.10+/blue)](https://python.org) [![FastAPI](https://flat.badgen.net/badge/FastAPI/0.115+/green)](https://fastapi.tiangolo.com) [![Vue3](https://flat.badgen.net/badge/Vue/3.x/brightgreen)](https://vuejs.org) [![Naive UI](https://flat.badgen.net/badge/Naive_UI/2.x/5f25d4)](https://naiveui.com) [![License](https://flat.badgen.net/badge/License/MIT/yellow)](LICENSE) [![中文文档](https://flat.badgen.net/badge/%E4%B8%AD%E6%96%87%E6%96%87%E6%A1%A3/README_zh--CN.md/green)](README_zh-CN.md)
+[![Python](https://flat.badgen.net/badge/Python/3.10+/blue)](https://python.org) [![FastAPI](https://flat.badgen.net/badge/FastAPI/0.115+/green)](https://fastapi.tiangolo.com) [![Vue3](https://flat.badgen.net/badge/Vue/3.x/brightgreen)](https://vuejs.org) [![Naive UI](https://flat.badgen.net/badge/Naive_UI/2.x/5f25d4)](https://naiveui.com) [![License](https://flat.badgen.net/badge/License/MIT/yellow)](LICENSE) [![中文文档](https://flat.badgen.net/badge/%E4%B8%AD%E6%96%87%E6%96%87%E6%A1%A3/README_zh--CN.md/green)](README_zh-CN.md) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suoten/protoforge)
 
 **Join Code: ProtoForge** — Chinese-speaking community (main user base)
 
