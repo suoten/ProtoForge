@@ -4,6 +4,9 @@
 
 [![Python](https://flat.badgen.net/badge/Python/3.10+/blue)](https://python.org) [![FastAPI](https://flat.badgen.net/badge/FastAPI/0.115+/green)](https://fastapi.tiangolo.com) [![Vue3](https://flat.badgen.net/badge/Vue/3.x/brightgreen)](https://vuejs.org) [![Naive UI](https://flat.badgen.net/badge/Naive_UI/2.x/5f25d4)](https://naiveui.com) [![License](https://flat.badgen.net/badge/License/MIT/yellow)](LICENSE) [![中文文档](https://flat.badgen.net/badge/%E4%B8%AD%E6%96%87%E6%96%87%E6%A1%A3/README_zh--CN.md/green)](README_zh-CN.md) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suoten/protoforge)
 
+<p align="center"><img src="docs/images/protoforge_mcp_demo.gif" alt="AI drives a simulated industrial lab via MCP: create a Modbus power meter, read live values, triage a word-order fault in 60 seconds" width="860"></p>
+<p align="center"><sub>Ask Claude to spin up a virtual power meter → poll live values over real Modbus TCP → triage a word-order fault. No hardware needed.</sub></p>
+
 **Join Code: ProtoForge** — Chinese-speaking community (main user base)
 
 [中文文档](README_zh-CN.md)
