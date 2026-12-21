@@ -115,6 +115,16 @@ Kepware / Node-RED / Ignition presets and CSV/point-table import are built in.
 
 Performance reference: single instance handles 500+ concurrent devices, Modbus read latency < 5 ms locally (see docs for the full benchmark table).
 
+## Documentation
+
+| Topic | Link |
+|---|---|
+| MCP server full guide (24 tools, AI datasheet import, AI triage) | [docs/en/mcp.md](docs/en/mcp.md) |
+| Getting started (5 minutes, password internals) | [docs/en/getting-started.md](docs/en/getting-started.md) |
+| Troubleshooting (persistence, VM networking, comms diagnosis, Modbus codes) | [docs/en/troubleshooting.md](docs/en/troubleshooting.md) |
+| MCP zero-to-register quickstart | [MCP_QUICKSTART.md](MCP_QUICKSTART.md) |
+| Full user guide & deep dives (中文) | [README_zh-CN.md](README_zh-CN.md) · [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
+
 ## Commercial editions & services
 
 Open source (MIT) is **free forever — no feature gates, no unlock limits**. Paid options, delivered personally by the author, buy time and convenience rather than features:
