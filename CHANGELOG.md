@@ -1,5 +1,30 @@
 # Changelog
 
+## v1.19.3 — 2026-12-21
+
+### 🔐 修复 — URL 敏感字符设备 ID 无法删除（含输入校验加固）
+
+- **根因**：历史途径创建的含 URL 敏感字符设备 ID（如
+  `device<script>alert(1)</script>`）使
+  `DELETE /api/v1/devices/{id}` 返回 405——Starlette 会先解码 `%2F`
+  再路由，路径被拆成两段无法匹配单段路径参数，设备成为 API 与界面
+  都无法删除的"僵尸设备"
+- **修复**：删除接口改用编码安全的路由匹配方式，僵尸设备可正常删除
+- **加固**：新增设备 ID 输入校验，含 URL 路由敏感字符（`/ ? # %` 等）
+  的 ID 在创建时即被拒绝并给出明确错误提示，杜绝再次产生此类 ID
+- **回归保障**：僵尸设备删除 + 非法 ID 创建拒绝均有自动化测试覆盖
+
+### 📦 生态 — MCP Registry 官方发布材料
+
+- 新增 `server.json`（MCP Registry 标准清单）与 mcp-name 规范字段，
+  具备提交官方 MCP Registry 的完整材料；README 增补 mcpservers.org
+  收录徽章与首屏演示 GIF（AI 经 MCP 驱动虚拟实验室）
+
+### 📝 文档
+
+- 商业支持页口径收敛：Business Support 仅覆盖 ProtoForge 平台本体，
+  与 EdgeLiteGateway 解耦
+
 ## v1.19.2 — 2026-12-19
 
 ### 🧪 测试 — Modbus 停机离线对抗用例对齐 Issue#39（无产品行为变更）
