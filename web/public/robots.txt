@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+
+# AI crawlers explicitly welcome (GEO)
+User-agent: GPTBot
+Allow: /
+User-agent: ClaudeBot
+Allow: /
+User-agent: PerplexityBot
+Allow: /
+User-agent: Google-Extended
+Allow: /
+User-agent: Bytespider
+Allow: /
+
+Sitemap: https://protoforge.jjtt.net/sitemap.xml
