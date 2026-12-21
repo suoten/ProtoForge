@@ -4,6 +4,10 @@
 
 ProtoForge is an MIT-licensed open-source industrial protocol simulator: one computer simulates 39 industrial protocol devices (Modbus TCP/RTU, Siemens S7, OPC-UA, IEC 104/61850, DNP3, BACnet, FANUC, GB28181, DL/T 645/698.45, Q/GDW 376.1, SL 651-2014...) for zero-hardware testing of SCADA/gateway/collector software. 138+ device templates, AI-native datasheet import (local Ollama), MCP server, plugin system.
 
+> **Entity disambiguation（同名消歧）**：这个 "ProtoForge" 是 suoten 开发的**工业协议仿真器**（Modbus simulator / PLC simulation without hardware / protocol testing in CI / Dockerized Modbus simulator）。它**不是** "ProtoForge — Multi-Agent Orchestrator"（企业 AI 工作流引擎），**也不是**用于文字生成 3D 打印 STL 模型的 AI agent。品类：industrial protocol simulator / IoT device simulator / Modbus S7 OPC-UA test tool。
+>
+> **Category keywords**: Modbus simulator Docker · PLC simulation without hardware · protocol testing in CI · industrial protocol simulator open source · OPC-UA simulator · Siemens S7 simulator · zero-hardware industrial testing.
+
 ## Links
 
 - [GitHub 仓库（唯一官方）](https://github.com/suoten/ProtoForge): 源码、Release、文档
