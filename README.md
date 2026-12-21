@@ -122,6 +122,12 @@ Performance reference: single instance handles 500+ concurrent devices, Modbus r
 | MCP server full guide (24 tools, AI datasheet import, AI triage) | [docs/en/mcp.md](docs/en/mcp.md) |
 | Getting started (5 minutes, password internals) | [docs/en/getting-started.md](docs/en/getting-started.md) |
 | Troubleshooting (persistence, VM networking, comms diagnosis, Modbus codes) | [docs/en/troubleshooting.md](docs/en/troubleshooting.md) |
+| Connecting clients — per-protocol examples & PLC address mapping | [docs/en/connecting-clients.md](docs/en/connecting-clients.md) |
+| Installation methods & ARM/Raspberry Pi | [docs/en/installation.md](docs/en/installation.md) |
+| Testing engine & scenario rule engine | [docs/en/testing-and-scenarios.md](docs/en/testing-and-scenarios.md) |
+| CLI, Python SDK, REST API, gRPC | [docs/en/cli-and-sdk.md](docs/en/cli-and-sdk.md) |
+| Operations — config, webhooks, upgrade, K8s, failover, comparison | [docs/en/operations.md](docs/en/operations.md) |
+| Development & integration — addressing, EdgeLite, security, project layout | [docs/en/development-and-integration.md](docs/en/development-and-integration.md) |
 | MCP zero-to-register quickstart | [MCP_QUICKSTART.md](MCP_QUICKSTART.md) |
 | Full user guide & deep dives (中文) | [README_zh-CN.md](README_zh-CN.md) · [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
 
