@@ -73,7 +73,7 @@ Everything in Starter, plus:
 
 - **24-business-hour** priority first response
 - One **2-hour guided onboarding session** — screen sharing plus written chat, no voice or video call needed; recording on request
-- Covers **ProtoForge + EdgeLiteGateway** under a single agreement
+- Covers the **entire ProtoForge platform** under a single agreement — all protocol cores, the web UI and the Desktop edition
 - Upgrade compatibility assurance: we test your scenario against new releases before you roll them out
 - Direct line to the maintainer for release-blocking issues
 
