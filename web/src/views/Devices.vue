@@ -1870,13 +1870,13 @@ async function toggleDevice(id, action) {
 }
 
 function confirmDeleteDevice(row) {
-  deleteDevice(row.id)  // FIXED: removed duplicate confirmation dialog - deleteDevice already shows confirmation
+  deleteDevice(row.id, row.name)  // FIXED: removed duplicate confirmation dialog - deleteDevice already shows confirmation
 }
 
-async function deleteDevice(id) {
+async function deleteDevice(id, name) {
   dialog.warning({
     title: t('devices.confirmDeleteDevice'),
-    content: t('devices.confirmDeleteDeviceDesc', { id }),
+    content: t('devices.confirmDeleteDeviceDesc', { id, name: name || id }),  // FIXED: 此前漏传 name，弹窗显示字面 "name"
     positiveText: t('common.delete'),
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {

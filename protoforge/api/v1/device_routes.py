@@ -28,6 +28,24 @@ from protoforge.models.device import DeviceConfig, PointConfig, normalize_point_
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+# FIXED(security): 设备 ID 只允许 URL 安全字符（RFC3986 unreserved）。
+# 含 '/'、'<'、'>' 等字符的 ID 在 Starlette 解码后无法匹配单段 path param，
+# DELETE /devices/{device_id} 返回 405——设备变成 API/UI 都删不掉的僵尸设备
+#（实测：'device<script>alert(1)</script>'）。入口校验堵新增，存量脏数据
+# 用 DELETE /api/v1/devices?id=<raw>（query 参数不参与路由匹配）删除。
+_DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_\-\.~]+$")
+
+
+def _validate_device_id(device_id: str) -> None:
+    if not _DEVICE_ID_RE.match(device_id or ""):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Device ID '{device_id}' contains characters not allowed. "
+                "Use letters, digits, '_', '-', '.', '~' only."
+            ),
+        )
+
 
 @router.get("/devices")
 async def list_devices(protocol: str | None = None, _user: dict[str, Any] = Depends(require_viewer)):
@@ -47,6 +65,7 @@ async def create_device(config: DeviceConfig, _user: dict[str, Any] = Depends(re
         raise HTTPException(status_code=400, detail="Device name must not exceed 128 characters")
     config.name = config.name.strip()
     config.id = config.id.strip()
+    _validate_device_id(config.id)
     # FIXED: 同设备点位地址重叠检测（多字节类型占多个寄存器，重叠互相覆盖数据）
     try:
         ensure_no_point_overlap(config.protocol, config.points)
@@ -341,6 +360,7 @@ async def clone_device(device_id: str, params: dict[str, Any] = Body(default={})
     original_config = instance.config
 
     new_id = params.get("new_id") or f"{device_id}-copy-{uuid.uuid4().hex[:6]}"
+    _validate_device_id(new_id)
     new_name = params.get("new_name") or f"{original_config.name} Copy"
     auto_start = params.get("auto_start", True)
 
@@ -712,6 +732,7 @@ async def import_point_table(req: PointTableImportRequest, _user: dict[str, Any]
     engine = _get_engine()
     db = _get_database()
     device_id = req.device_id.strip() or f"imported-{int(_time.time())}"
+    _validate_device_id(device_id)
     device_name = req.device_name.strip() or f"导入点表-{_time.strftime('%Y%m%d-%H%M%S')}"
 
     try:
@@ -1002,6 +1023,17 @@ async def get_device_connection_guide(device_id: str, request: Request, _user: d
         "host_warning": host_warning,
         "docker_port_hint": docker_port_hint,
     }
+
+
+@router.delete("/devices")
+async def delete_device_by_query(
+    id: str = Query(..., description="Device id (raw, any characters — not routed through the path)"),
+    _user: dict[str, Any] = Depends(require_operator),
+):
+    """FIXED(security): query 版删除——存量设备 ID 含 '/' 等字符时
+    DELETE /devices/{device_id} 无法路由匹配（405），此入口用 query 参数
+    传递任意 ID，确保僵尸设备可删。"""
+    return await delete_device(id, _user)
 
 
 @router.delete("/devices/{device_id}")

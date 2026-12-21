@@ -164,7 +164,8 @@ class ProtoForgeClient:
         return self._get(f"/devices/{device_id}")
 
     def delete_device(self, device_id: str) -> dict[str, Any]:
-        return self._delete(f"/devices/{device_id}")
+        # FIXED(security): 走 query 版路由——ID 含 '/' 等字符时 path 版会 405（无法路由匹配）
+        return self._delete("/devices", params={"id": device_id})
 
     def read_points(self, device_id: str) -> list[Any]:
         return self._unwrap_list(f"/devices/{device_id}/points", "points")
@@ -681,7 +682,8 @@ class AsyncProtoForgeClient:
         return await self._get(f"/devices/{device_id}")
 
     async def delete_device(self, device_id: str) -> dict[str, Any]:
-        return await self._delete(f"/devices/{device_id}")
+        # FIXED(security): 走 query 版路由——ID 含 '/' 等字符时 path 版会 405（无法路由匹配）
+        return await self._delete("/devices", params={"id": device_id})
 
     async def read_points(self, device_id: str) -> list[Any]:
         return await self._unwrap_list(f"/devices/{device_id}/points", "points")
