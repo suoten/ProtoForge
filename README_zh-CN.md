@@ -23,27 +23,16 @@
 docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin -v protoforge-data:/app/data suoten/protoforge:latest
 ```
 
-> 浏览器打开 **http://localhost:8000**，用 `admin` / `admin` 登录
+> 浏览器打开 **http://localhost:8000**，用 `admin` / `admin` 登录 —— 设备已在运行，Modbus 客户端现在就能连 `localhost:5020`。
 
-> 💼 **付费版本与服务（四档清晰价目）**：开源版（MIT）永久免费、已开源能力永不加锁（双向承诺），官方付费产品均由作者本人交付。卡在现场联调？先用官网内置的**工控报文免费诊断**贴几帧报错 Hex，秒出字段解析和疑似死因，定位不了再下单救火：
-
-| 产品 | 价格 | 适合谁 / 交付内容 | 购买 / 联系 |
-|------|------|------------------|------------|
-| 🧩 **Desktop Pro 桌面省心版** | **¥499/年**（早鸟价，海外 $99/年自助购买） | 工控工程师与集成商：图形化报文诊断台（字段级解析 + 死因规则库：0/1 基偏移、float32 字节序对照）、Modbus TCP 实时抓包代理（中间人透明转发 + 逐帧解码 + 耗时标注 + 一键联调报告）、厂商实机联调预设（KEPServerEX AB CIP / 汇川 H5U / ThingsBoard Telemetry）、数据固定用户目录（升级不丢设备配置）、Pro VIP 群 + 邮件优先支持（目标 48h） | 国内：[爱发电 · Desktop Pro](https://ifdian.net/a/protoforge) ｜ 海外：[Gumroad · $99/年](https://suotenai.gumroad.com/l/protoforge-desktop-pro) |
-| 👥 **Team Pro 团队协作版** | **¥3,980/年**（海外 $590/年） | 3~20 人自动化集成商与工业软件团队：5 席位共享实例、行业插件包任选 1 套、售前工艺演示剧本（泵站/空压机站房/光储微电网，真实物理规律数据流）、24h 技术优先响应——给项目组买的共享调试环境，可开票签合同 | [suoten@163.com](mailto:suoten@163.com)（标题注明 "Team Pro"） |
-| 🔥 **48h 商业救火 / 加急协议通道** | **¥1,500–5,000/次**（海外 $500–1,500，可开票签合同） | 项目催验收：先用免费诊断初判死因，定位不了上传完整抓包，作者本人 48 小时内定位通讯故障（汇川隐式连接 / SL651 / Kepware 报错等）、冷门/私有协议加急定制，解决为止 | [suoten@163.com](mailto:suoten@163.com)（标题注明"加急"） |
-| 🏢 **Team CI / Enterprise 团队授权** | **$4,800/年**（国内 ¥28,000–35,000/年） | 测试/研发团队：把 39 协议模拟器嵌入每日 CI 流水线或团队共享点表实例——多实例并发、不限调用次数，含部署支持 | [suoten@163.com](mailto:suoten@163.com)（标题注明"Team CI"） |
-
-企业年度支持（部署护航/专属答疑/优先修复：Starter $990 · Business $2,490 · 定制开发 $150/h 起）见 [服务详情与联系方式](https://protoforge-sim-spui.zai.site/#services)。⚠️ ProtoForge 开源版永久免费，**除上方官方 Desktop Pro / Team Pro 外，任何以 ProtoForge 名义收取"软件授权费"的行为均与官方无关**，请勿上当并欢迎举报。
+> 💼 开源版（MIT）**永久免费、已开源能力永不加锁**。付费版本与专业服务见[文末说明](#-企业服务--专业支持)。
 
 **39 种协议** · **138+ 设备模板** · **9 种故障注入** · **协议录制回放** · **自动化测试引擎** · **测试数据闭环** · **性能基准** · ✅ Windows / Linux / macOS
-> ⚠️ **唯一官方仓库声明**：ProtoForge 的唯一官方仓库是 [suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 同步：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)）。GitHub 上其他同名或改名的仓库（如 sim-foundry 等）均为第三方搬运的旧版本快照，**不提供更新、新协议与支持**，最新版本（39 种协议 / 主站模式 / 桌面版 / 点表导入）以本仓库为准。发现疑似搬运仓库欢迎举报。
+> ⚠️ **唯一官方仓库**：ProtoForge 的唯一官方仓库是 [suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 同步：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)）。GitHub 上其他同名或改名的仓库均为第三方搬运的旧版本快照，**不提供更新、新协议与支持**，最新版本以本仓库为准。发现疑似搬运仓库欢迎举报。
 
 ![仪表盘](docs/images/1.png)
 
 </div>
-
-> ⚠️ **唯一官方仓库**：[github.com/suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 镜像：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)），Docker 镜像 [suoten/protoforge](https://hub.docker.com/r/suoten/protoforge)。其他同名仓库均为第三方转载，可能滞后数月。
 
 ---
 
@@ -2266,6 +2255,21 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 [![QQ群](https://img.shields.io/badge/QQ%E7%BE%A4-866599071-eb1923?logo=tencentqq&logoColor=white)](https://qm.qq.com/cgi-bin/qm/qr?k=8jGiq7UgneoOCuc5SV-FOFsb49mlmEhK&jump_from=webapi&authKey=efY0P+0PSa3KjkWLsg4Kt1M7+pQZPv7iBiwRkn6e5u8MbzK8cklSKSwvY3WGrnFa) **进群答案：ProtoForge**
 
 > 💡 上方加群链接在部分设备/环境打不开时，直接在 QQ 里**手动搜索群号 866599071** 申请加入即可（同样的进群答案）。
+
+***
+
+## 💼 付费版本（Desktop Pro / Team Pro / 救火 / Team CI）
+
+> 开源版（MIT）永久免费、已开源能力永不加锁（双向承诺），官方付费产品均由作者本人交付。卡在现场联调？先用官网内置的**工控报文免费诊断**贴几帧报错 Hex，秒出字段解析和疑似死因，定位不了再下单救火：
+
+| 产品 | 价格 | 适合谁 / 交付内容 | 购买 / 联系 |
+|------|------|------------------|------------|
+| 🧩 **Desktop Pro 桌面省心版** | **¥499/年**（早鸟价，海外 $99/年自助购买） | 工控工程师与集成商：图形化报文诊断台（字段级解析 + 死因规则库：0/1 基偏移、float32 字节序对照）、Modbus TCP 实时抓包代理（中间人透明转发 + 逐帧解码 + 耗时标注 + 一键联调报告）、厂商实机联调预设（KEPServerEX AB CIP / 汇川 H5U / ThingsBoard Telemetry）、数据固定用户目录（升级不丢设备配置）、Pro VIP 群 + 邮件优先支持（目标 48h） | 国内：[爱发电 · Desktop Pro](https://ifdian.net/a/protoforge) ｜ 海外：[Gumroad · $99/年](https://suotenai.gumroad.com/l/protoforge-desktop-pro) |
+| 👥 **Team Pro 团队协作版** | **¥3,980/年**（海外 $590/年） | 3~20 人自动化集成商与工业软件团队：5 席位共享实例、行业插件包任选 1 套、售前工艺演示剧本（泵站/空压机站房/光储微电网，真实物理规律数据流）、24h 技术优先响应——给项目组买的共享调试环境，可开票签合同 | [suoten@163.com](mailto:suoten@163.com)（标题注明 "Team Pro"） |
+| 🔥 **48h 商业救火 / 加急协议通道** | **¥1,500–5,000/次**（海外 $500–1,500，可开票签合同） | 项目催验收：先用免费诊断初判死因，定位不了上传完整抓包，作者本人 48 小时内定位通讯故障（汇川隐式连接 / SL651 / Kepware 报错等）、冷门/私有协议加急定制，解决为止 | [suoten@163.com](mailto:suoten@163.com)（标题注明"加急"） |
+| 🏢 **Team CI / Enterprise 团队授权** | **$4,800/年**（国内 ¥28,000–35,000/年） | 测试/研发团队：把 39 协议模拟器嵌入每日 CI 流水线或团队共享点表实例——多实例并发、不限调用次数，含部署支持 | [suoten@163.com](mailto:suoten@163.com)（标题注明"Team CI"） |
+
+企业年度支持（部署护航/专属答疑/优先修复：Starter $990 · Business $2,490 · 定制开发 $150/h 起）见 [服务详情与联系方式](https://protoforge-sim-spui.zai.site/#services)。⚠️ **除官方 Desktop Pro / Team Pro 外，任何以 ProtoForge 名义收取"软件授权费"的行为均与官方无关**，请勿上当并欢迎举报。
 
 ***
 
