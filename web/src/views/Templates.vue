@@ -12,7 +12,10 @@
         <n-button type="primary" @click="doSearch" :loading="searching">{{ t('templates.search') }}</n-button>
         <n-select v-model:value="filterTag" :options="tagOptions" :placeholder="t('templates.filterByTag')" clearable style="width: 160px" />
       </n-space>
-      <n-button type="primary" @click="showCreateModal = true">{{ t('templates.createTemplate') }}</n-button>
+      <n-space>
+        <n-button secondary type="primary" @click="showSclImport = true">{{ t('templates.importScl') }}</n-button>
+        <n-button type="primary" @click="showCreateModal = true">{{ t('templates.createTemplate') }}</n-button>
+      </n-space>
     </n-space>
     <n-grid v-if="filteredTemplates.length > 0" :cols="3" :x-gap="16" :y-gap="16">
       <n-gi v-for="tpl in filteredTemplates" :key="tpl.id">
@@ -158,6 +161,7 @@
         </n-space>
       </template>
     </n-modal>
+    <SclImport v-model:show="showSclImport" @imported="onSclImported" />
     </n-spin>
   </n-space>
 </template>
@@ -166,6 +170,7 @@
 import { ref, computed, onMounted, h, unref } from 'vue'
 import { NSpace, NSelect, NInput, NButton, NGrid, NGi, NCard, NTag, NDescriptions, NDescriptionsItem, NModal, NForm, NFormItem, NInputNumber, NDivider, NDataTable, NDynamicTags, NSpin, useMessage, useDialog } from 'naive-ui'
 import api from '../api.js'
+import SclImport from '../components/SclImport.vue'
 import { useI18n } from '../i18n.js'
 import { dataTypeOptions as _dataTypeOptions, generatorTypeOptions as _generatorTypeOptions, accessModeOptions as _accessModeOptions, generatorConfigSchema as _generatorConfigSchema } from '../constants.js'
 import { nextFreeModbusAddress, nextPointName } from '../utils.js'
@@ -186,6 +191,7 @@ const searching = ref(false)
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
 const showInstantiateModal = ref(false)
+const showSclImport = ref(false)
 const creating = ref(false)
 const saving = ref(false)
 const instantiating = ref(false)
@@ -435,6 +441,14 @@ function openInstantiate(tpl) {
   selectedTemplate.value = tpl
   instantiateForm.value = { device_id: '', device_name: tpl.name }
   showInstantiateModal.value = true
+}
+
+async function onSclImported(tpl) {
+  await loadData()
+  if (tpl) {
+    const fresh = templates.value.find(item => item.id === tpl.id) || tpl
+    openInstantiate(fresh)
+  }
 }
 
 async function instantiateDevice() {

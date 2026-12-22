@@ -5,6 +5,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from protoforge.api.v1._helpers import (
     _get_database,
@@ -194,6 +195,90 @@ async def export_template(template_id: str, _user: dict[str, Any] = Depends(requ
     data = template.model_dump() if hasattr(template, 'model_dump') else template.dict() if hasattr(template, 'dict') else dict(template)
     data["schema_version"] = "1.0"
     return JSONResponse(content=data, headers={"Content-Disposition": f'attachment; filename="template_{template_id}.json"'})
+
+
+class SCLImportRequest(BaseModel):
+    scl: str
+    ied: str = ""
+    filename: str = ""
+
+
+class SCLInspectRequest(BaseModel):
+    scl: str
+    filename: str = ""
+
+
+@router.post("/templates/inspect-scl")
+async def inspect_scl_template(
+    req: SCLInspectRequest,
+    _user: dict[str, Any] = Depends(require_viewer),
+):
+    """解析 SCL 并返回 IED 概况/点表摘要（不落库，供导入向导预览）。"""
+    from protoforge.iec61850_scl import SCLParseError, parse_scl, scl_inspection
+
+    try:
+        doc = parse_scl(req.scl, source_name=req.filename or "<api>")
+    except SCLParseError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not doc.ieds:
+        raise HTTPException(status_code=400, detail="SCL document contains no <IED>")
+    return scl_inspection(doc)
+
+
+@router.post("/templates/import-scl")
+async def import_scl_template(
+    req: SCLImportRequest,
+    _user: dict[str, Any] = Depends(require_operator),
+):
+    """IEC 61850 SCL/ICD/CID/SCD → 设备模板（注册到 TemplateManager 并持久化）。"""
+    from protoforge.iec61850_scl import (
+        SCLParseError,
+        build_report,
+        ied_to_template,
+        parse_scl,
+    )
+
+    try:
+        doc = parse_scl(req.scl, source_name=req.filename or "<api>")
+    except SCLParseError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    if not doc.ieds:
+        raise HTTPException(status_code=400, detail="SCL document contains no <IED>")
+
+    if req.ied:
+        ied = doc.get_ied(req.ied)
+        if ied is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"IED '{req.ied}' not found (available: {', '.join(doc.ied_names)})",
+            )
+    elif len(doc.ieds) == 1:
+        ied = doc.ieds[0]
+    else:
+        raise HTTPException(
+            status_code=400,
+            detail=f"multiple IEDs found ({', '.join(doc.ied_names)}); specify 'ied'",
+        )
+
+    try:
+        template = TemplateDetail(**ied_to_template(ied, doc))
+        tm = _get_template_manager()
+        tm.add_template(template)
+    except (ValueError, TypeError) as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+    db = _get_database()
+    if db:
+        try:
+            await db.save_template(template)
+        except Exception as db_err:
+            logger.exception("Failed to persist SCL-imported template %s: %s",
+                             template.id, db_err)
+
+    return {
+        "template": template.model_dump(),
+        "report": build_report(doc, ied),
+    }
 
 
 @router.post("/templates/import")  # FIXED-P1: 独立模板导入端点

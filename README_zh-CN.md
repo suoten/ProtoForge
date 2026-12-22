@@ -203,6 +203,7 @@ WebSocket 零延迟推送，按协议/方向筛选，关键词搜索，支持暂
 - **测试数据闭环（v1.10.0）** — 环境即代码（YAML manifest 进 Git，`protoforge env apply/diff/export`）、数据基线容差对比（回归结论直接出报告）、Allure2/归档 PDF 报告、测试计划 cron 定时执行 + 钉钉/企业微信/邮件/Webhook 通知、两次执行对比定位回归
 - **性能基准与大规模（v1.11.0）** — 1000 设备/10 万测点实测 tick 1.1ms；Modbus 线级读 P99 0.54ms、2458 读/秒；`protoforge benchmark` 一条命令复现官方数字，回退 >10% CI 门禁；性能白皮书随版本发布
 - **点表导入（v1.7.0）** — 客户点表 Excel/CSV 粘贴或上传，自动识别西门子/三菱/欧姆龙/Modbus/DL-T645 等 15 类厂商地址风格，冲突与类型疑点预览确认后一键建设备
+- **IEC 61850 SCL/ICD 导入** — 上传真实装置 `.icd/.cid/.scd` 文件（多 IED 可选），按 `DataTypeTemplates` 递归展开 DO/SDO/DA/BDA 生成 ProtoForge 模板：模板页「导入 SCL/ICD」向导（解析预览、跳过原因、点表摘要、导入后一键实例化），或 `protoforge scl import` CLI / `POST /api/v1/templates/import-scl`，支持枚举 value_map，生成模板可直接实例化并接入内置 MMS 从站
 - **告警行为学（v1.8.0）** — 告警风暴（突发/持续）、抖动 chattering、SOE 毫秒时标事件序列三大行为模型；配套官方演示场景（锅炉房/产线/泵站，`examples/scenarios/` 一键导入）；传感器漂移支持按天粒度——测告警系统的数据不再是"假"的
 - **桌面版（v1.6.0）** — `protoforge desktop` 或双击便携包 exe：自动起服务 + 自动打开界面 + 可选系统托盘 + 新版本气泡提示；数据随 exe 目录走，解压即用
 - **`protoforge doctor` 一键自检** — 端口冲突、特权端口、依赖完整、数据库可写、容器网络拓扑逐项体检，部署类问题发 issue 前先自诊（支持 `--json`）
@@ -2230,12 +2231,13 @@ Token 可以在浏览器开发者工具（F12）→ Application → Local Storag
 - ✅ Modbus DTU 反向连接 + 注册/心跳包（4G DTU 免公网 IP 直连透传云）
 - ✅ 点表线性缩放（raw×k+b 网关语义）+ 位枚举 Value Map（按标签写入/读值附标签）
 - ✅ IEC 104 M_IT_TB_1 累积量带 CP56Time2a 时标（电表/流量场景，可回退 TI 15）
+- ✅ IEC 61850 SCL/ICD 导入——按 `DataTypeTemplates` 递归展开真实装置点表，Web 模板页导入向导 / CLI / API 三端闭环，预览确认后一键生成模板并实例化为设备，对接内置 MMS 从站
 
 **排队中（按需求热度排期）**
 
 - 🔜 EtherNet/IP 隐式 I/O（Assembly 周期数据生产）——等真实主站抓帧
 
-**协议心愿单（哪个先做看你的 👍）**：IEC 61850 SCL/ICD 导入 —— 去 [Issues](https://github.com/suoten/ProtoForge/issues) 留下你的场景，附脱敏报文/点表优先排期。
+**协议心愿单（哪个先做看你的 👍）**：去 [Issues](https://github.com/suoten/ProtoForge/issues) 留下你的场景，附脱敏报文/点表优先排期。
 
 ## 🔗 相关项目
 

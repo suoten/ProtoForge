@@ -130,6 +130,24 @@ def main():
     mbmap_export.add_argument("input", help="Path to the ProtoForge template JSON file")
     mbmap_export.add_argument("-o", "--output", default="", help="Output .mbmap.json path (default: stdout)")
 
+    scl_parser = subparsers.add_parser(
+        "scl", help="IEC 61850 SCL/ICD/CID/SCD import (generate device templates)")
+    scl_sub = scl_parser.add_subparsers(dest="scl_command", help="SCL commands")
+    scl_import = scl_sub.add_parser(
+        "import", help="Expand an SCL/ICD/CID/SCD file into ProtoForge device template JSON")
+    scl_import.add_argument("input", nargs="?", default="",
+                            help="Path to the SCL file, or '-' for stdin (required unless --batch-dir)")
+    scl_import.add_argument("-o", "--output", default="",
+                            help="Output template JSON path (or directory for multiple IEDs / --batch-dir; default: stdout or scl-templates/)")
+    scl_import.add_argument("--ied", default="",
+                            help="Select one IED by name (case-insensitive)")
+    scl_import.add_argument("--batch-dir", default="",
+                            help="Directory to scan recursively for *.icd/*.cid/*.scd/*.scl files")
+    scl_import.add_argument("--list", action="store_true",
+                            help="List IEDs in the file with point/skip counts and exit")
+    scl_import.add_argument("--report", default="",
+                            help="Write a JSON conversion report to this path")
+
     bench_parser = subparsers.add_parser("benchmark", help="Performance benchmark commands (v1.11.0)")
     bench_sub = bench_parser.add_subparsers(dest="bench_command", help="Benchmark commands")
     bench_sub.add_parser("scenarios", help="List built-in benchmark scenarios")
@@ -272,6 +290,10 @@ def main():
 
     if args.command == "mbmap":
         _mbmap_command(args)
+        return
+
+    if args.command == "scl":
+        _scl_command(args)
         return
 
     if args.command == "test":
@@ -938,6 +960,171 @@ def _mbmap_command(args):
 
     else:
         print("usage: protoforge mbmap import|export  (see --help)")
+
+
+def _scl_command(args):
+    """scl import — IEC 61850 SCL/ICD/CID/SCD → ProtoForge 设备模板。"""
+    import json as _json
+    from pathlib import Path
+
+    from protoforge.iec61850_scl import (
+        SUPPORTED_EXTENSIONS,
+        SCLParseError,
+        build_report,
+        ied_to_template,
+        parse_scl,
+        parse_scl_file,
+    )
+
+    cmd = getattr(args, "scl_command", None)
+    if cmd != "import":
+        print("usage: protoforge scl import INPUT [options]  (see --help)")
+        return
+
+    if not args.input and not args.batch_dir:
+        print("error: provide either INPUT or --batch-dir (see: protoforge scl import -h)")
+        return
+
+    reports: list[dict] = []
+
+    def _emit(path: str, data: dict) -> None:
+        text = _json.dumps(data, ensure_ascii=False, indent=2)
+        if path and path != "-":
+            out_path = Path(path)
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            out_path.write_text(text + "\n", encoding="utf-8")
+            print(f"+ written: {path}")
+        else:
+            print(text)
+
+    def _write_report(path: str, reports_done: list[dict], batch: bool) -> None:
+        if not path:
+            return
+        payload = {"reports": reports_done} if batch else reports_done[-1]
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(
+            _json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        print(f"+ report: {path}")
+
+    def _print_ied(ied, report: dict, stream) -> None:
+        print(
+            f"+ {ied.name}: {len(ied.points)} point(s) imported, "
+            f"{len(ied.skipped)} skipped",
+            file=stream,
+        )
+        for reason, count in report.get("skip_reasons", {}).items():
+            print(f"    - {count}x {reason}", file=stream)
+
+    if args.batch_dir:
+        src = Path(args.batch_dir)
+        if not src.exists():
+            print(f"error: batch directory not found: {src}")
+            return
+        files = sorted(
+            p for p in src.rglob("*")
+            if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS
+        )
+        if not files:
+            print(f"no SCL files ({', '.join(SUPPORTED_EXTENSIONS)}) under {src}")
+            return
+        out_dir = Path(args.output or "scl-templates")
+        ok = total_imported = total_skipped = written = 0
+        for f in files:
+            try:
+                doc = parse_scl_file(f)
+            except SCLParseError as e:
+                print(f"  ! {f}: {e}")
+                continue
+            if args.ied:
+                selected = doc.get_ied(args.ied)
+                if selected is None:
+                    print(f"  ! {f}: IED '{args.ied}' not found "
+                          f"(available: {', '.join(doc.ied_names) or '-'})")
+                    continue
+                targets = [selected]
+            else:
+                targets = doc.ieds
+            if not targets:
+                print(f"  ! {f}: no <IED> found")
+                continue
+            ok += 1
+            rel_parent = f.relative_to(src).parent
+            for ied in targets:
+                tpl = ied_to_template(ied, doc)
+                report = build_report(doc, ied)
+                reports.append(report)
+                total_imported += len(ied.points)
+                total_skipped += len(ied.skipped)
+                written += 1
+                _emit(str(out_dir / rel_parent / f"{tpl['id']}.json"), tpl)
+                _print_ied(ied, report, sys.stdout)
+        _write_report(args.report, reports, batch=True)
+        print(
+            f"+ batch: {ok}/{len(files)} files parsed, {written} template(s) written, "
+            f"{total_imported} point(s) imported, {total_skipped} skipped"
+        )
+        return
+
+    if args.input == "-":
+        raw = sys.stdin.buffer.read()
+        doc = parse_scl(raw, source_name="<stdin>")
+    else:
+        doc = parse_scl_file(args.input)
+
+    if args.list:
+        print(f"{doc.source or args.input}: {len(doc.ieds)} IED(s)")
+        for ied in doc.ieds:
+            print(
+                f"  {ied.name}: {len(ied.points)} point(s), "
+                f"{len(ied.skipped)} skipped, "
+                f"LDs={','.join(ied.logical_devices) or '-'}, "
+                f"LNs={ied.logical_nodes}"
+            )
+        reports.append(build_report(doc))
+        _write_report(args.report, reports, batch=False)
+        return
+
+    if not doc.ieds:
+        print("error: SCL document contains no <IED>")
+        return
+
+    if args.ied:
+        selected = doc.get_ied(args.ied)
+        if selected is None:
+            print(f"error: IED '{args.ied}' not found "
+                  f"(available: {', '.join(doc.ied_names) or '-'})")
+            return
+        targets = [selected]
+    else:
+        targets = list(doc.ieds)
+
+    if len(targets) == 1:
+        ied = targets[0]
+        tpl = ied_to_template(ied, doc)
+        report = build_report(doc, ied)
+        reports.append(report)
+        _emit(args.output, tpl)
+        # 模板输出到 stdout 时，把摘要写到 stderr，保证 stdout 是纯 JSON
+        _print_ied(ied, report, sys.stdout if args.output else sys.stderr)
+        _write_report(args.report, reports, batch=False)
+        return
+
+    if args.output and Path(args.output).suffix.lower() == ".json":
+        print("error: multiple IEDs found; use --ied NAME or set --output to a directory")
+        return
+
+    out_dir = Path(args.output or "scl-templates")
+    for ied in targets:
+        tpl = ied_to_template(ied, doc)
+        report = build_report(doc, ied)
+        reports.append(report)
+        _emit(str(out_dir / f"{tpl['id']}.json"), tpl)
+        _print_ied(ied, report, sys.stdout)
+    _write_report(args.report, reports, batch=False)
+    print(f"+ {len(targets)} IED template(s) written to {out_dir}")
 
 
 def _baseline_command(args):

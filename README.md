@@ -63,6 +63,8 @@ Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same resu
 
 **Master modes** — not just simulation: Modbus Master (TCP/RTU-over-TCP/serial), S7 Master (DB/M/I/Q), IEC 104 Master (interrogation + commands), DNP3 Master (Class 0/events + G10/G41). Pull data from real field devices and get protocol conversion for free — same data served over Modbus, S7 and IEC 104 simultaneously.
 
+**IEC 61850 SCL/ICD import** — expand a real `.icd/.cid/.scd` file (multi-IED selection, recursive LNodeType/DOType/DAType, SDO/BDA leaves, enum value maps, skip-reason report) into a ProtoForge device template via the Templates page **Import SCL/ICD** wizard (preview → import → instantiate in one flow), `protoforge scl import`, or `POST /api/v1/templates/import-scl`, ready for the built-in MMS server.
+
 **Frame Doctor-style field parser** — paste a hex frame, see it decoded field-by-field (Wireshark style) with CRC/CS/BCC verification, across 9 protocols.
 
 **138+ device templates** — PLCs, sensors, CNC machines, cameras, meters, IEDs, building controllers. One click to create, values generated with realistic physics.

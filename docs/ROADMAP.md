@@ -85,7 +85,8 @@
 - ✅ **DL/T 698.45 面向对象电表/终端**（v1.19.0）：68 L C A HCS APDU FCS 16 链路层按 4 组真实抓帧校准（HCS/FCS 8 个校验值全中）；GET Normal/List、SET/ACTION 写点位、+33H 扰码回显，黄金帧回归 12 例。
 - ✅ **Q/GDW 376.1 用电信息采集**（v1.19.0）：终端/集中器拨出 TCP——登录 AFN=02 F1、心跳 F3、复位、参数设置 AFN=04 存储并可 AFN=0A 原样回读、控制 AFN=05 确认、F129 有功总/分费率电能抄表；8 帧公开真实抓帧逐字节校准（应答全字节命中），E2E 回归 31 例。
 - ✅ **DL/T 645-1997 模式**（v1.19.0）：设备协议配置 `spec_version=1997` 切换 1997/2007 帧集——C=01H 读、2 字节数据标识（9010 电能、B611 电压、B621 电流、B630 功率、B650 功率因数、A010 最大需量）、应答 81H/错误应答 C1H；三帧公开真实抓帧逐字节校准，跨版本读互斥拒绝。
-- 🗓 **协议征集（按 👍 热度排期）**：IEC 61850 SCL/ICD 导入、EtherNet/IP 隐式 I/O（等真实主站抓帧）。
+- ✅ **IEC 61850 SCL/ICD 导入**（v1.20.0）：解析 `.icd/.cid/.scd/.scl`，按 `DataTypeTemplates` 递归展开 DO/SDO/DA/BDA 为 `LD/LN.DO...DA` 点表，支持多 IED、枚举 value_map、跳过原因报告；`protoforge scl import` CLI + `POST /api/v1/templates/import-scl`，Web 模板页「导入 SCL/ICD」向导预览后一键生成模板并实例化为设备，直接对接内置 MMS 从站。
+- 🗓 **协议征集（按 👍 热度排期）**：EtherNet/IP 隐式 I/O（等真实主站抓帧）。
 
 ### v1.20 「团队与企业边界」— 企业版模块首发（规划）
 

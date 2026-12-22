@@ -309,6 +309,9 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   deleteTemplate: (id) => d(api.delete(`/templates/${id}`)),
   updateTemplate: (id, data) => d(api.put(`/templates/${id}`, data)),
   searchTemplates: (params) => d(api.get('/templates/search', { params })).then(r => normalizeList(r, 'templates')),
+  // IEC 61850 SCL/ICD 导入：解析预览 + 生成模板
+  inspectScl: (payload) => d(api.post('/templates/inspect-scl', payload)),
+  importSclTemplate: (payload) => d(api.post('/templates/import-scl', payload)),
   listTemplateTags: () => d(api.get('/templates/tags')).then(r => {
     if (r && Array.isArray(r.tags)) return r.tags  // FIXED: removed dead Array.isArray(r) branch
     return []
