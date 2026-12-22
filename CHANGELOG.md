@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.20.0 — 2026-12-22
+
+### ✨ 新增 — IEC 61850 SCL/ICD 导入（CLI + API + Web 闭环）
+
+- 新增 `protoforge.iec61850_scl`：解析 `.icd / .cid / .scd / .scl`
+  （忽略 XML 命名空间，兼容 Ed.1/Ed.2），按 `DataTypeTemplates` 的
+  `LNodeType → DOType → DAType` 递归展开 DO/SDO/DA/BDA 叶子，生成与内置
+  IEC 61850 MMS 从站直接兼容的 `LD/LN.DO...DA` 点地址
+- 支持多 IED / 多 LDevice / LLN0；`bType` 映射到 ProtoForge 数据类型，
+  `Enum` / `Dbpos` / `Tcmd` 展开为 `value_map`，FC 决定读写权限，MX
+  测量值默认随机游走；缺失类型、递归引用、不支持 `bType`、重复地址等
+  跳过并输出逐条原因报告
+- CLI：`protoforge scl import <file> [-o out] [--ied NAME] [--list]
+  [--batch-dir DIR] [--report FILE]`（支持 stdin 与批量目录）
+- API：`POST /api/v1/templates/import-scl`（解析并注册/持久化模板），
+  `POST /api/v1/templates/inspect-scl`（解析预览 IED 列表、点数/跳过统计
+  与点表摘要）；生成模板可直接实例化 IEC 61850 设备
+- Web UI：模板页新增「导入 SCL/ICD」向导——上传或粘贴 SCL、解析预览并
+  切换 IED、查看跳过原因与点表、一键导入为模板并直接实例化设备，
+  完整闭环到设备列表；中英文 i18n 与重新构建的 `web/dist` 同步
+- 新增 `tests/test_iec61850_scl.py` 61 例：解析/展开/类型映射/CLI/API，
+  以及与 `IEC61850Server` 的 MMS Read / Write / GetNameList 联调
+
 ## v1.19.3 — 2026-12-21
 
 ### 🔐 修复 — URL 敏感字符设备 ID 无法删除（含输入校验加固）
