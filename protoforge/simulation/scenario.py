@@ -113,7 +113,7 @@ class Scenario:
             actions.append(CollaborationAction(
                 target_device_id=rule.target_device_id,
                 target_point=rule.target_point,
-                action_type=action_type if action_type in ("set", "toggle", "increment", "decrement", "delay") else "set",
+                action_type=action_type if action_type in ("set", "toggle", "increment", "decrement", "delay", "expression") else "set",
                 value=rule.target_value,
             ))
         if not actions:

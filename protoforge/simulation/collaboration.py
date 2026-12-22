@@ -64,8 +64,9 @@ class CollaborationAction(BaseModel):
 
     target_device_id: str
     target_point: str = ""  # inject_fault 动作可为空（作用于整个设备）
-    action_type: Literal["set", "toggle", "increment", "decrement", "delay", "inject_fault"] = "set"
-    value: Any = None  # set 的目标值 / increment&decrement 的步长（默认 1）/ inject_fault 的故障配置 dict
+    action_type: Literal["set", "toggle", "increment", "decrement", "delay", "inject_fault", "expression"] = "set"
+    value: Any = None  # set 的目标值 / increment&decrement 的步长（默认 1）/ inject_fault 的故障配置 dict /
+    # expression 的表达式字符串（如 "value * 0.8"，value=源点位当前值，current=目标点位当前值）
     delay: float = 0.0  # 秒；>0 时在该动作前等待，用于链式延迟
 
 
@@ -210,14 +211,17 @@ class DeviceCollaboration:
                 rule.id, rule.source_device_id, rule.source_point, source_value, rule.condition,
             )
             try:
-                await self._trigger_chain(rule)
+                await self._trigger_chain(rule, source_value)
             except Exception as e:
                 logger.warning("Collaboration rule %s chain error: %s", rule.id, e)
 
         return triggered
 
-    async def _trigger_chain(self, rule: CollaborationRule) -> None:
-        """顺序执行规则的动作链。delay 动作用 asyncio.sleep 实现链式延迟。"""
+    async def _trigger_chain(self, rule: CollaborationRule, source_value: Any = None) -> None:
+        """顺序执行规则的动作链。delay 动作用 asyncio.sleep 实现链式延迟。
+
+        :param source_value: 源点位当前值，供 expression 动作实时计算目标值。
+        """
         for action in rule.actions:
             if action.delay > 0:
                 await asyncio.sleep(action.delay)
@@ -237,7 +241,14 @@ class DeviceCollaboration:
                 logger.debug("_trigger_chain: ignored exception: %s", e)
                 current = None
 
-            new_value = self._compute_action_value(action, current)
+            new_value = self._compute_action_value(action, current, source_value)
+            if new_value is None and action.action_type == "expression":
+                # 表达式求值失败或结果为 None —— 跳过写入，避免把 None 落到设备点位
+                logger.warning(
+                    "Collaboration expression action skipped (eval failed/None): %s.%s expr=%s (rule %s)",
+                    action.target_device_id, action.target_point, action.value, rule.id,
+                )
+                continue
             try:
                 ok = await self._on_write(action.target_device_id, action.target_point, new_value)
                 if not ok:
@@ -282,10 +293,24 @@ class DeviceCollaboration:
             )
 
     @staticmethod
-    def _compute_action_value(action: CollaborationAction, current: Any) -> Any:
+    def _compute_action_value(action: CollaborationAction, current: Any, source_value: Any = None) -> Any:
         """根据动作类型计算要写入的新值。"""
         if action.action_type == "set":
             return action.value
+        if action.action_type == "expression":
+            # 表达式动作（社区需求：水厂加药"泵频率=流量×投加系数"类比例联动）
+            # 可用变量: value=源点位当前值, current=目标点位当前值
+            expr = action.value if isinstance(action.value, str) else None
+            if not expr:
+                logger.warning("Expression action missing expression string: %s", action)
+                return None
+            try:
+                from protoforge.engine.generator import SafeEval
+                evaluator = SafeEval({"value": source_value, "current": current})
+                return evaluator.eval_expr(expr)
+            except Exception as e:
+                logger.warning("Expression action eval error ('%s'): %s", expr, e)
+                return None
         if action.action_type == "toggle":
             # 布尔翻转；非布尔当前值按 falsy 处理
             return not bool(current)

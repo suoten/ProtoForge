@@ -149,6 +149,75 @@ async def test_increment_defaults_to_step_one():
     assert store.data["ctr"]["n"] == 1  # 0 + default step 1
 
 
+@pytest.mark.asyncio
+async def test_expression_action_computes_from_source_value():
+    """社区需求（水厂智能加药）：泵频率 = 源流量 × 投加系数。"""
+    store = FakeDeviceStore({"flow": {"raw_flow": 600.0}, "pump": {"freq": 0.0}})
+    collab = _make_collab(store)
+    collab.add_rule(CollaborationRule(
+        id="r-expr", source_device_id="flow", source_point="raw_flow",
+        condition={"operator": ">", "value": 0},
+        actions=[CollaborationAction(target_device_id="pump", target_point="freq", action_type="expression", value="value * 0.06")],
+    ))
+
+    triggered = await collab.tick()
+
+    assert triggered == 1
+    assert store.data["pump"]["freq"] == pytest.approx(36.0)  # 600 * 0.06
+
+    # 源值变化 → 下次触发按新值实时计算
+    store.data["flow"]["raw_flow"] = 250.0
+    await collab.tick()
+    assert store.data["pump"]["freq"] == pytest.approx(15.0)
+
+
+@pytest.mark.asyncio
+async def test_expression_action_can_reference_target_current_value():
+    store = FakeDeviceStore({"src": {"val": 10}, "ctr": {"n": 5}})
+    collab = _make_collab(store)
+    collab.add_rule(CollaborationRule(
+        id="r-expr-cur", source_device_id="src", source_point="val",
+        condition={"operator": "==", "value": 10},
+        actions=[CollaborationAction(target_device_id="ctr", target_point="n", action_type="expression", value="current + value")],
+    ))
+
+    await collab.tick()
+    assert store.data["ctr"]["n"] == pytest.approx(15.0)  # 5 + 10
+
+
+@pytest.mark.asyncio
+async def test_expression_action_invalid_expression_skips_write():
+    store = FakeDeviceStore({"src": {"val": 10}, "tgt": {"n": 0}})
+    collab = _make_collab(store)
+    collab.add_rule(CollaborationRule(
+        id="r-expr-bad", source_device_id="src", source_point="val",
+        condition={"operator": "==", "value": 10},
+        actions=[CollaborationAction(target_device_id="tgt", target_point="n", action_type="expression", value="value *")],
+    ))
+
+    triggered = await collab.tick()
+
+    # 表达式语法错误 → 求值失败返回 None → 跳过写入
+    assert triggered == 1
+    assert store.data["tgt"]["n"] == 0
+    assert len(store.write_log) == 0
+
+
+@pytest.mark.asyncio
+async def test_expression_action_missing_expression_skips_write():
+    store = FakeDeviceStore({"src": {"val": 10}, "tgt": {"n": 0}})
+    collab = _make_collab(store)
+    collab.add_rule(CollaborationRule(
+        id="r-expr-empty", source_device_id="src", source_point="val",
+        condition={"operator": "==", "value": 10},
+        actions=[CollaborationAction(target_device_id="tgt", target_point="n", action_type="expression", value=None)],
+    ))
+
+    await collab.tick()
+    assert store.data["tgt"]["n"] == 0
+    assert len(store.write_log) == 0
+
+
 # ---------------------------------------------------------------------------
 #  Chain with delay
 # ---------------------------------------------------------------------------

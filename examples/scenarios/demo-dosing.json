@@ -1,0 +1,181 @@
+{
+  "id": "demo-dosing",
+  "name": "演示场景 — 水厂智能加药",
+  "description": "水厂加药间仿真：原水流量计正弦波动（模拟全天用水量变化），加药泵频率按流量比例实时联动（expression 表达式动作：频率=流量×投加系数），流量过低停泵、药剂罐低液位报警、药剂累计消耗定时递增。",
+  "devices": [
+    {
+      "id": "raw-water-meter",
+      "name": "原水流量计",
+      "protocol": "modbus_tcp",
+      "points": [
+        {
+          "name": "raw_flow",
+          "address": "40010",
+          "data_type": "float32",
+          "unit": "m³/h",
+          "access": "r",
+          "generator_type": "sine",
+          "description": "原水瞬时流量",
+          "generator_config": {
+            "min": 200,
+            "max": 800,
+            "period": 300
+          }
+        }
+      ],
+      "protocol_config": {
+        "slave_id": 5
+      }
+    },
+    {
+      "id": "dosing-pump",
+      "name": "加药泵",
+      "protocol": "modbus_tcp",
+      "points": [
+        {
+          "name": "pump_run",
+          "address": "00030",
+          "data_type": "bool",
+          "unit": "",
+          "access": "rw",
+          "generator_type": "fixed",
+          "description": "泵运行状态"
+        },
+        {
+          "name": "dosing_freq",
+          "address": "40040",
+          "data_type": "float32",
+          "unit": "Hz",
+          "access": "rw",
+          "generator_type": "fixed",
+          "description": "泵运行频率（由比例联动规则实时计算）"
+        },
+        {
+          "name": "chem_level",
+          "address": "40042",
+          "data_type": "float32",
+          "unit": "m",
+          "access": "r",
+          "generator_type": "sine",
+          "description": "药剂罐液位",
+          "generator_config": {
+            "min": 0.3,
+            "max": 1.2,
+            "period": 900
+          }
+        },
+        {
+          "name": "chem_accum",
+          "address": "40044",
+          "data_type": "float32",
+          "unit": "kg",
+          "access": "rw",
+          "generator_type": "fixed",
+          "description": "药剂累计投加量"
+        },
+        {
+          "name": "low_level_alarm",
+          "address": "00031",
+          "data_type": "bool",
+          "unit": "",
+          "access": "r",
+          "generator_type": "fixed",
+          "description": "药剂罐低液位报警"
+        }
+      ],
+      "protocol_config": {
+        "slave_id": 6
+      }
+    }
+  ],
+  "rules": [
+    {
+      "id": "r-dosing-proportional",
+      "name": "比例投加：泵频率 = 流量 × 0.06（表达式动作）",
+      "rule_type": "collaboration",
+      "source_device_id": "raw-water-meter",
+      "source_point": "raw_flow",
+      "condition": {
+        "operator": ">=",
+        "value": 50
+      },
+      "actions": [
+        {
+          "target_device_id": "dosing-pump",
+          "target_point": "dosing_freq",
+          "action_type": "expression",
+          "value": "value * 0.06"
+        }
+      ],
+      "cooldown": 2
+    },
+    {
+      "id": "r-pump-on",
+      "name": "流量达标→启泵",
+      "rule_type": "threshold",
+      "source_device_id": "raw-water-meter",
+      "source_point": "raw_flow",
+      "condition": {
+        "operator": ">=",
+        "value": 50
+      },
+      "target_device_id": "dosing-pump",
+      "target_point": "pump_run",
+      "target_value": 1
+    },
+    {
+      "id": "r-pump-off",
+      "name": "流量过低→停泵并归零频率",
+      "rule_type": "collaboration",
+      "source_device_id": "raw-water-meter",
+      "source_point": "raw_flow",
+      "condition": {
+        "operator": "<",
+        "value": 50
+      },
+      "actions": [
+        {
+          "target_device_id": "dosing-pump",
+          "target_point": "pump_run",
+          "action_type": "set",
+          "value": 0
+        },
+        {
+          "target_device_id": "dosing-pump",
+          "target_point": "dosing_freq",
+          "action_type": "set",
+          "value": 0
+        }
+      ]
+    },
+    {
+      "id": "r-chem-alarm",
+      "name": "药剂罐低液位→报警",
+      "rule_type": "threshold",
+      "source_device_id": "dosing-pump",
+      "source_point": "chem_level",
+      "condition": {
+        "operator": "<",
+        "value": 0.5
+      },
+      "target_device_id": "dosing-pump",
+      "target_point": "low_level_alarm",
+      "target_value": 1
+    },
+    {
+      "id": "r-chem-consume",
+      "name": "药剂累计投加量：每60秒+1.2kg",
+      "rule_type": "timer",
+      "source_device_id": "dosing-pump",
+      "source_point": "chem_accum",
+      "condition": {
+        "interval": 60,
+        "action": "increment",
+        "step": 1.2
+      },
+      "target_device_id": "dosing-pump",
+      "target_point": "chem_accum",
+      "target_value": 1.2
+    }
+  ]
+}
