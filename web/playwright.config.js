@@ -19,8 +19,8 @@ export default defineConfig({
     },
   ],
   webServer: process.env.CI ? {
-    command: 'cd .. && pip install -e ".[all]" && PROTOFORGE_NO_AUTH=1 protoforge run --port 8765',
-    port: 8765,
+    command: 'cd .. && PROTOFORGE_ADMIN_PASSWORD=admin protoforge run --host 127.0.0.1 --port 8000',
+    url: 'http://127.0.0.1:8000/health',
     reuseExistingServer: !process.env.CI,
     timeout: 60000,
   } : undefined,

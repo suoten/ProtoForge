@@ -154,6 +154,7 @@ target/
 
 # Playwright test results
 web/test-results/
+web/playwright-report/
 
 # EdgeLite integration debug scripts (contain credentials, not for repo)
 scripts/debug_*.py

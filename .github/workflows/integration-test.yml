@@ -134,3 +134,45 @@ jobs:
       - name: Stop ProtoForge Server
         if: always()
         run: pkill -f "uvicorn protoforge" || true
+
+  # v1.20.0: real-browser regression for the IEC 61850 SCL/ICD import closed loop
+  # (Templates → paste/upload SCL → preview/switch IED → import → instantiate → device list).
+  e2e-scl-import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: Install ProtoForge
+        run: pip install -e ".[all,dev]"
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm install
+      - name: Build frontend
+        working-directory: web
+        run: npm run build
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      # Playwright's webServer (enabled by CI=true) starts ProtoForge on
+      # 127.0.0.1:8000 with PROTOFORGE_ADMIN_PASSWORD=admin.
+      - name: Run SCL import Playwright E2E
+        working-directory: web
+        env:
+          BASE_URL: http://127.0.0.1:8000
+          E2E_USERNAME: admin
+          E2E_PASSWORD: admin
+        run: npx playwright test e2e/scl_import.spec.js --project=chromium --reporter=list
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-scl-import-report
+          path: web/playwright-report
+          if-no-files-found: ignore
