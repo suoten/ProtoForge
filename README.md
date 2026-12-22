@@ -6,7 +6,7 @@
 
 An open-source (MIT) protocol simulator for testing SCADA / gateway / collector software: Modbus, Siemens S7, OPC-UA, IEC 104, DNP3, BACnet, GB28181, FANUC and 31 more — 138+ device templates, 9 fault injections, record & replay, and an MCP server so Claude/Cursor can drive the whole thing.
 
-**Use cases**: Modbus simulator in Docker · PLC simulation without hardware · protocol testing in CI · OPC-UA / S7 / IEC 104 / DNP3 / BACnet device simulation · industrial protocol test tool.
+**Use cases**: Modbus simulator in Docker · PLC simulation without hardware · protocol testing in CI · OPC-UA / S7 / IEC 104 / DNP3 / BACnet device simulation · industrial protocol test tool · **vocational / university training labs** (a full PLC & protocol training rack for the cost of a Docker host).
 
 [![Python](https://img.shields.io/static/v1?label=Python&message=3.10%2B&color=blue&logo=python&logoColor=white)](https://python.org)
 [![FastAPI](https://img.shields.io/static/v1?label=FastAPI&message=0.115%2B&color=green&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com)
