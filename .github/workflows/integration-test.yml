@@ -138,7 +138,8 @@ jobs:
   # v1.20.0: real-browser regression for the IEC 61850 SCL/ICD import closed loop
   # (Templates → paste/upload SCL → preview/switch IED → import → instantiate → device list).
   e2e-scl-import:
-    runs-on: ubuntu-latest
+    # Pin 24.04: Playwright 1.51 does not support the ubuntu-latest (26.04) runner.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
       - name: Set up Python
