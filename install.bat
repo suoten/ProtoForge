@@ -63,10 +63,15 @@ if not errorlevel 1 (
     echo.
 )
 
-python protoforge\installer.py --no-start
+REM FIXED(用户实测: 安装失败时真实报错被滚出可视区，截图只见兜底提示无法求助):
+REM 用 PowerShell Tee-Object 把安装器输出同时打到控制台和日志文件，失败时直接展示日志路径。
+set "PF_INSTALL_LOG=%TEMP%\protoforge_install.log"
+powershell -NoProfile -Command "& python 'protoforge\installer.py' --no-start 2>&1 | Tee-Object -FilePath ($env:TEMP + '\protoforge_install.log'); if ($null -eq $LASTEXITCODE) { exit 1 } else { exit $LASTEXITCODE }"
 if %errorlevel% neq 0 (
     echo.
-    echo   [ERROR] Installation or startup failed. Check the error messages above.
+    echo   [ERROR] Installation or startup failed. Real error messages are shown above.
+    echo   Log saved to: %PF_INSTALL_LOG%
+    echo   ^(把上面滚屏内容或此日志文件发给作者即可快速定位^)
     echo   Tip: if this keeps failing, use quickstart.bat instead
     echo   ^(or the portable ProtoForge.exe if you have the portable package^).
     echo.
