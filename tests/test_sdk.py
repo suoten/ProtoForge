@@ -48,6 +48,8 @@ def _mock_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"id": "dev1", "name": "Test Device"})
     if path == "/devices/dev1" and method == "DELETE":
         return httpx.Response(200, json={"status": "deleted"})
+    if path == "/devices" and method == "DELETE" and request.url.params.get("id") == "dev1":
+        return httpx.Response(200, json={"status": "deleted"})
     if path == "/devices/dev1" and method == "PUT":
         return httpx.Response(200, json={"id": "dev1", "updated": True})
     if path == "/devices/dev1/start" and method == "POST":
