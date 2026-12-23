@@ -260,7 +260,8 @@ class DeviceCollaboration:
 
                 try:
                     from protoforge.engine.generator import SafeEval
-                    evaluator = SafeEval({"value": source_value, "current": current, "src": src})
+                    # time：供平滑波动类表达式使用（如 反馈值 = 设定值 + math.sin(time*…)*幅度）
+                    evaluator = SafeEval({"value": source_value, "current": current, "src": src, "time": time.time()})
                     new_value = evaluator.eval_expr(expr)
                 except Exception as e:
                     logger.warning("Expression action eval error ('%s'): %s", expr, e)

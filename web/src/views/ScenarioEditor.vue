@@ -158,8 +158,10 @@ const DeviceNode = defineComponent({
       h('div', { style: { fontSize: '10px', color: '#999', marginTop: '4px' } },
         `${props.data?.pointCount || 0} ${t('common.pointCount')}`),
       // FIXED: Vue Flow 计算连线坐标依赖 Handle，自定义节点没有连接桩时所有关联的边都不会渲染
-      h(Handle, { type: 'target', position: Position.Left, style: { opacity: 0, pointerEvents: 'none' } }),
-      h(Handle, { type: 'source', position: Position.Right, style: { opacity: 0, pointerEvents: 'none' } }),
+      // FIXED(社区反馈 2026-12-23): 连接桩此前 opacity:0 + pointerEvents:none —— 用户在画布上
+      // 拖不出规则线（社区用户问"这条规则线是怎么画出来的"）。改为显示连接桩（可拖拽连线）。
+      h(Handle, { type: 'target', position: Position.Left }),
+      h(Handle, { type: 'source', position: Position.Right }),
     ])
   }
 })

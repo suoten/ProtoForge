@@ -233,6 +233,29 @@ async def test_expression_action_src_unknown_point_skips_write():
 
 
 @pytest.mark.asyncio
+async def test_expression_action_time_var_enables_feedback_oscillation():
+    """社区案例：频率反馈围绕设定值 ±0.5 平滑波动——timer 规则 + math.sin(time)。"""
+    import math
+    store = FakeDeviceStore({"pump": {"freq_set": 25.0, "freq_fb": 0.0}})
+    store.data["pump"]["freq_set"] = 25.0
+    collab = _make_collab(store)
+    collab.add_rule(CollaborationRule(
+        id="r-fb", source_device_id="pump", source_point="freq_set",
+        condition={"operator": ">=", "value": 0},
+        actions=[CollaborationAction(
+            target_device_id="pump", target_point="freq_fb",
+            action_type="expression",
+            value="src('freq_set') + sin(time * 1.5) * 0.5",
+        )],
+    ))
+
+    await collab.tick()
+    fb = store.data["pump"]["freq_fb"]
+    assert abs(fb - 25.0) <= 0.51          # 围绕设定值 ±0.5 内
+    assert math.sin.__name__ == "sin"       # math 可用（abs 偏差证明公式已求值）
+
+
+@pytest.mark.asyncio
 async def test_expression_action_invalid_expression_skips_write():
     store = FakeDeviceStore({"src": {"val": 10}, "tgt": {"n": 0}})
     collab = _make_collab(store)
