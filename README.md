@@ -134,6 +134,7 @@ Performance reference: single instance handles 500+ concurrent devices, Modbus r
 | Operations — config, webhooks, upgrade, K8s, failover, comparison | [docs/en/operations.md](docs/en/operations.md) |
 | Development & integration — addressing, EdgeLite, security, project layout | [docs/en/development-and-integration.md](docs/en/development-and-integration.md) |
 | MCP zero-to-register quickstart | [MCP_QUICKSTART.md](MCP_QUICKSTART.md) |
+| Agent Skill for WorkBuddy / Claude / Cursor (SKILL.md) + MCP setup guide | [skills/README.md](skills/README.md) |
 | Full user guide & deep dives (中文) | [README_zh-CN.md](README_zh-CN.md) · [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
 
 ## Commercial editions & services
