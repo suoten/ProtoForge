@@ -12,6 +12,7 @@ PROTOCOL_MESSAGES: dict[str, dict[str, str]] = {
         "service_stopped": "S7 service stopped",
         "device_created": "S7 device created {name}",
         "device_removed": "S7 device removed {id}",
+        "rack_slot_autofix": "S7 rack/slot {req} already occupied, auto-assigned {assigned} to '{name}'",
         "point_written": "Write {area}{db_number} offset {offset}",
         "block_download": "S7 block download committed: device {device} DB{db} ({size} bytes)",
     },

@@ -1564,6 +1564,34 @@ class S7Server(ProtocolServer):
         if not isinstance(slot, int) or slot < 0 or slot > 31:
             raise ValueError(f"S7 slot must be between 0 and 31 (got {slot})")
 
+        # FIXED(社区反馈 2026-12-23): 相同 rack/slot 的多台设备会静默覆盖路由
+        # （_rack_slot_map 单键映射，后建覆盖先建，先建设备从此无法被路由到）。
+        # 碰撞时自动顺延 slot 保证每台设备都可路由，并输出警告日志。
+        req_rack, req_slot = rack, slot
+        if (rack, slot) in self._rack_slot_map:
+            while (rack, slot) in self._rack_slot_map:
+                slot += 1
+                if slot > 31:
+                    slot = 0
+                    rack += 1
+                    if rack > 7:
+                        raise ValueError(
+                            f"S7 rack/slot address space exhausted (8 racks x 32 slots, "
+                            f"requested {req_rack}/{req_slot})"
+                        )
+            logger.warning(
+                "S7 rack/slot %d/%d already occupied by another device, "
+                "auto-assigned %d/%d to '%s' (id=%s) — set unique rack/slot in "
+                "protocol_config to pin the address",
+                req_rack, req_slot, rack, slot, device_config.name, device_id,
+            )
+            self._log_debug("system", "device_create",
+                            msg("s7", "rack_slot_autofix",
+                                req=f"{req_rack}/{req_slot}",
+                                assigned=f"{rack}/{slot}",
+                                name=device_config.name),
+                            device_id=device_id)
+
         self._device_info[device_id] = {
             "module_name": device_config.name,
             "serial_number": f"PF-{device_id[:8].upper()}",
