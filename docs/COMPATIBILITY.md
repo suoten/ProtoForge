@@ -25,6 +25,7 @@
 | pymodbus（`framer=RTU` over TCP） | RTU 帧+CRC 直走 TCP | ✅ | v1.16.2 发布验证 |
 | 通用组态软件 TCP 驱动 / Modbus Poll 等 | MBAP 读写（FC01-06/15/16） | ✅ | README 常规场景 |
 | 汇川 PLC/HMI（H5U/AM/MD 系列） | Modbus RTU/TCP 主从互连 | ✅ | 2026-10/11 真实联调 |
+| KEPServerEX 6（Modbus TCP 驱动，Float 点位） | 400001 区 Float 读写（地址 1 基与 ProtoForge 40001 直接对应，无需换算） | ✅（Float 需 `word_order: "little"`） | 2026-12-23 用户真实联调：地址/质量/时间戳全部同步但 Float 值乱序（22.9583 → -2.94E-013，典型 ABCD/CDAB 词序交换特征），设备 protocol_config 加 `"word_order": "little"` 后对齐。累加器（total）等 2 寄存器点同样受词序影响 |
 
 ## S7 / OPC-UA / HTTP / FOCAS / MTConnect
 

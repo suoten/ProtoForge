@@ -898,6 +898,8 @@ result = client.read_holding_registers(address=0, count=2, slave_id=2)
 4. Kepware 中新建设备，slave_id 与 ProtoForge 中一致
 5. Kepware 中添加点位，地址与 ProtoForge 中一致
 
+> ⚠️ **Float / 32 位点位注意词序**：ProtoForge 默认 big-endian（ABCD），KEPServerEX 等部分客户端默认按 CDAB 解 Float——表现为值错乱（如 22.9583 被读成 -2.9E-013）但地址、质量、时间戳都正常。在设备协议配置（protocol_config）加 `"word_order": "little"`（或单点级配置）即可对齐，真实案例见 [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)。
+
 **就是这么简单——ProtoForge 对你的网关来说，和一台真实 PLC 没有任何区别。**
 
 > 💡 **核心理解**：ProtoForge 不是网关，不采集数据，不转发数据。它是「被采集的对象」——一台虚拟设备。你的网关/SCADA/采集程序去连它，就像连真实设备一样。
