@@ -5,6 +5,8 @@
 
 ## 1. OSCHINA 开源中国（官方帮助页流程已核实）
 
+**✅ 软件收录已投递（2026-12-23，审核中；官方口径约 1 个工作日）**——通过前不出现在"我的软件"列表，站内消息通知结果；通过后连投第二步的三条 v1.21.x 发版资讯。
+
 **第一步：投递软件收录（一次性）**
 
 入口：OSCHINA 首页右上角个人信息 → 投递资讯 / 软件 → 软件；审核约 1 个工作日。
@@ -36,9 +38,9 @@ ProtoForge 是一个 MIT 开源的工业协议仿真平台，在一台电脑上�
 
 联动：Gitee 仓库发 release 可触发"Gitee 快讯"自动推到 OSCHINA（在 Gitee 仓库设置里开启）。
 
-## 2. HelloGitHub 月刊（官网 Submit 入口已核实）
+## 2. HelloGitHub（✅ 项目已被社区收录——2026-12-23 表单实测提示"该项目已存在"）
 
-入口：hellogithub.com → Submit（自荐）。
+**不要重复投稿**，改走认领（Badge）流程：打开 https://hellogithub.com/en/badge?full_name=suoten/ProtoForge → 复制徽章代码 → 贴入 README 并提交 README 文件名 → 官方审核通过即认领成功（享受更多推荐权益）。徽章代码拿到后同步更新本文件与两个 README。
 
 角度：HelloGitHub 偏"入门、有趣、快速上手"——主打"一条 Docker 命令，笔记本变 39 种工业协议设备的实验室"。
 

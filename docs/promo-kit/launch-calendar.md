@@ -2,7 +2,7 @@
 
 > 原则：每周 1 个大动作 + 2-3 个轻动作；海外渠道（Show HN/dev.to/Reddit）按 promo-kit 原节奏放在 Week 4 单独窗口，不与中文渠道混排。所有素材都在 docs/promo-kit/。
 
-> **📌 进度更新（2026-12-23 二次核对）**：~~W1 周一 PR #23567 补徽章~~ 条目 12-18 已带 score 徽章（合规），今日顺手 34→39 并评论，剩每周跟催合并；阮一峰 issue #15268、awesome-industrial issue #30 已提前完成；**GitHubDaily issue [#1739](https://github.com/GitHubDaily/GitHubDaily/issues/1739) 已提交**；~~PulseMCP~~（官方暂停收录取）/ ~~mcp.so~~（付费）跳过；《39 协议端口速查表》已生成（assets/）；**仅剩需登录：OSCHINA 软件收录、HelloGitHub 官网表单**，其余按表执行。
+> **📌 进度更新（2026-12-23 二次核对）**：~~W1 周一 PR #23567 补徽章~~ 条目 12-18 已带 score 徽章（合规），今日顺手 34→39 并评论，剩每周跟催合并；阮一峰 issue #15268、awesome-industrial issue #30 已提前完成；**GitHubDaily issue [#1739](https://github.com/GitHubDaily/GitHubDaily/issues/1739) 已提交**；~~PulseMCP~~（官方暂停收录取）/ ~~mcp.so~~（付费）跳过；《39 协议端口速查表》已生成（assets/）；**OSCHINA 软件收录已投递（2026-12-23，审核中，约 1 个工作日）**；**HelloGitHub 已收录 → 改走 badge 认领（等用户复制徽章代码发回）**；其余按表执行。
 
 ## Week 1（12/22-12/28）——临门一脚
 

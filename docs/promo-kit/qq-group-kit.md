@@ -17,7 +17,7 @@ MIT 开源工业协议仿真器 ProtoForge 官方交流群。Modbus/S7/OPC-UA/IE
 【3 分钟跑通】docker run -d --name protoforge -p 8000:8000 suoten/protoforge → 打开 localhost:8000（admin/admin），Modbus 客户端连 localhost:5020 立刻有数据。
 【群文件】01_新人必读：快速上手 + T1-T4 教程 + 39 协议端口速查表
 【提问姿势】说清：协议 + 客户端版本 + 现象 + 关键报文截图；报文解析用在线 Frame Doctor：protoforge.jjtt.net/pro
-【每周答疑】周五 20:30 集中答疑（平时 @群主 也行）
+【每周答疑】周五 14:30 集中答疑（平时 @群主 也行）
 【顺手 star】用得顺手，GitHub/Gitee 点个 star 是对作者最大的支持 ⭐
 ```
 
@@ -35,11 +35,10 @@ S7/V 区、字节序、 CLOSE_WAIT 这类怪问题直接问，群里踩过的坑
 
 ```text
 01_新人必读/
-  README_zh-CN（导出 PDF）
-  T1 Modbus TCP 快速上手 / T2 故障注入与异常码 / T3 RTU over TCP / T4 IEC 104
-  （docs/tutorials/ 已有，直接打包）
+  ProtoForge-README_zh-CN.pdf（✅ 已生成，docs/promo-kit/assets/）
+  T1-T4_新手教程合集.pdf（✅ 已生成，含封面共 10 页）
 02_资料速查/
-  《39 协议端口速查表》（✅ 已生成：docs/promo-kit/assets/39-protocols-port-cheatsheet.md，上架前导出 PDF/图片即可）
+  39协议端口速查表.pdf（✅ 已生成，3 页）
   点表 CSV 模板包（examples/ 打包）
 03_视频与文章/
   60 秒演示视频、3 篇实战文章 PDF
@@ -51,7 +50,7 @@ S7/V 区、字节序、 CLOSE_WAIT 这类怪问题直接问，群里踩过的坑
 
 ## 5. 每周节奏（活跃 ≠ 灌水）
 
-- 周五 20:30 固定答疑 30 分钟，纪要放群文件 04；
+- 周五 14:30 固定答疑 30 分钟，纪要放群文件 04；
 - 每周一发一条"本周更新"：release / 新文章 / 群文件新增；
 - 新人提问 30 分钟内必须有人响应（前期靠作者本人，中期培养 2-3 个热心群友）；
 - 每月把 1 个群内排障案例整理成文章发掘金/CSDN（群 → 内容 → 新群员的循环）；
