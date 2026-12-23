@@ -48,6 +48,8 @@ from pydantic import BaseModel, Field
 
 logger = logging.getLogger(__name__)
 
+_UNSET = object()  # "changed" 条件首次评估的哨兵（区别于 None 值）
+
 # 回调类型
 WritePointCallback = Callable[[str, str, Any], Awaitable[bool]]
 ReadPointCallback = Callable[[str, str], Any]
@@ -159,6 +161,7 @@ class DeviceCollaboration:
         self._on_inject_fault = on_inject_fault
         self._rules: list[CollaborationRule] = []
         self._last_trigger: dict[str, float] = {}  # rule_id -> last trigger timestamp
+        self._last_source_values: dict[str, Any] = {}  # rule_id -> 源点位上次值（"changed" 条件用）
 
     def add_rule(self, rule: CollaborationRule) -> None:
         self._rules.append(rule)
@@ -167,6 +170,7 @@ class DeviceCollaboration:
     def remove_rule(self, rule_id: str) -> None:
         self._rules = [r for r in self._rules if r.id != rule_id]
         self._last_trigger.pop(rule_id, None)
+        self._last_source_values.pop(rule_id, None)
 
     @property
     def rules(self) -> list[CollaborationRule]:
@@ -200,7 +204,32 @@ class DeviceCollaboration:
             if source_value is None:
                 continue
 
-            if not evaluate_condition(source_value, rule.condition):
+            # FIXED(社区反馈 2026-12-23): 新增 "changed" 条件（值变化触发/边沿触发）——
+            # 反馈值跟随设定值类联动需要在源值变化时才重算（如 泵频率设定变化→反馈重算）。
+            # condition: {"operator": "changed", "value": <最小变化量, 缺省 0=任意变化>}。
+            # 规则首次注册的第一次 tick 视为变化（完成联动初始化）。
+            op = str((rule.condition or {}).get("operator", "")).strip().lower()
+            if op == "changed":
+                prev = self._last_source_values.get(rule.id, _UNSET)
+                self._last_source_values[rule.id] = source_value
+                try:
+                    min_delta = float(rule.condition.get("value", 0) or 0)
+                except (TypeError, ValueError):
+                    min_delta = 0.0
+                if prev is _UNSET:
+                    pass  # 首次评估：视为变化，完成联动初始化
+                elif prev == source_value:
+                    continue
+                elif min_delta > 0:
+                    try:
+                        if abs(float(source_value) - float(prev)) < min_delta:
+                            continue
+                    except (TypeError, ValueError):
+                        pass
+            # FIXED(社区反馈 2026-12-23): 协同规则支持多条件 AND/OR
+            # （condition: {"conditions": [{operator, value}, ...], "logic": "and|or"}，
+            #   与 scenario 引擎阈值规则的多条件格式一致）
+            elif not self._evaluate_rule_conditions(source_value, rule.condition):
                 continue
 
             # 满足条件 → 触发动作链
@@ -216,6 +245,18 @@ class DeviceCollaboration:
                 logger.warning("Collaboration rule %s chain error: %s", rule.id, e)
 
         return triggered
+
+    def _evaluate_rule_conditions(self, value: Any, condition: dict[str, Any]) -> bool:
+        """评估规则条件：支持单条件或 {"conditions": [...], "logic": "and|or"} 多条件
+        （与 scenario 引擎阈值规则的多条件格式一致）。"""
+        conds = condition.get("conditions") if isinstance(condition, dict) else None
+        if not conds or not isinstance(conds, list):
+            return evaluate_condition(value, condition)
+        logic = str(condition.get("logic", "and")).strip().lower()
+        results = [evaluate_condition(value, c) for c in conds if isinstance(c, dict) and c]
+        if not results:
+            return False
+        return all(results) if logic == "and" else any(results)
 
     async def _trigger_chain(self, rule: CollaborationRule, source_value: Any = None) -> None:
         """顺序执行规则的动作链。delay 动作用 asyncio.sleep 实现链式延迟。

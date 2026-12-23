@@ -69,9 +69,23 @@
           <n-select v-model:value="newRule.sourcePoint" :options="sourcePointOptions" filterable tag
                     :placeholder="t('scenarioEditor.sourcePointPlaceholder')" />
         </n-form-item>
+        <!-- FIXED(社区反馈 2026-12-23): 条件支持多行 AND/OR（后端 threshold/collaboration 均已支持
+             {"conditions": [...], "logic": "and|or"}）；operator=changed（变化触发）时为单条件语义 -->
         <n-form-item :label="t('scenarioEditor.condition')">
-          <n-select v-model:value="newRule.operator" :options="operatorOptions" :placeholder="t('common.selectPlaceholder')" style="width: 140px" />
-          <n-input-number v-model:value="newRule.threshold" style="width: 150px" />
+          <div style="width: 100%">
+            <div v-for="(c, i) in newRule.conditions" :key="i" style="display: flex; gap: 6px; margin-bottom: 4px; align-items: center">
+              <n-select v-model:value="c.operator" :options="operatorOptions" size="small" style="width: 135px" :placeholder="t('common.selectPlaceholder')" />
+              <n-input-number v-model:value="c.value" size="small" style="width: 140px" />
+              <n-button v-if="newRule.conditions.length > 1 && i > 0" size="tiny" type="error"
+                        @click="newRule.conditions.splice(i, 1)">{{ t('common.delete') }}</n-button>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center">
+              <n-button size="tiny" dashed @click="newRule.conditions.push({ operator: '>', value: 0 })"
+                        v-if="newRule.conditions[0]?.operator !== 'changed'">＋{{ t('scenarioEditor.addCondition') }}</n-button>
+              <n-select v-if="newRule.conditions.length > 1" v-model:value="newRule.logic" size="small"
+                        :options="logicOptions" style="width: 150px" />
+            </div>
+          </div>
         </n-form-item>
         <n-form-item :label="t('scenarioEditor.targetPoint')">
           <n-select v-model:value="newRule.targetPoint" :options="targetPointOptions" filterable tag
@@ -254,6 +268,11 @@ const operatorOptions = computed(() => [
   { label: t('scenarioEditor.lessEqual'), value: '<=' },
   { label: t('scenarioEditor.equal'), value: '==' },
   { label: t('scenarioEditor.notEqual'), value: '!=' },
+  { label: t('scenarioEditor.opChanged'), value: 'changed' },  // v1.22.4: 值变化触发（边沿）
+])
+const logicOptions = computed(() => [
+  { label: t('scenarioEditor.logicAnd'), value: 'and' },
+  { label: t('scenarioEditor.logicOr'), value: 'or' },
 ])
 const ruleTypeOptions = computed(() => [
   { label: t('scenarioEditor.thresholdTrigger'), value: 'threshold' },
@@ -290,7 +309,7 @@ function onConnect(params) {
   pendingConnection.value = params
   ruleEdgeCtx.value = { source: params.source, target: params.target }
   editingEdgeId.value = null
-  newRule.value = { name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', expression: '', cooldown: 0 }
+  newRule.value = { name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', expression: '', cooldown: 0, conditions: [{ operator: '>', value: 0 }], logic: 'and' }
   showRuleModal.value = true
 }
 
@@ -302,7 +321,7 @@ function openSelfRule(deviceId) {
   editingEdgeId.value = null
   pendingConnection.value = { source: flowId, target: flowId }
   ruleEdgeCtx.value = { source: flowId, target: flowId }
-  newRule.value = { name: '', ruleType: 'collaboration', sourcePoint: '', operator: '==', threshold: 1, targetPoint: '', targetValue: 'true', expression: '', cooldown: 0 }
+  newRule.value = { name: '', ruleType: 'collaboration', sourcePoint: '', operator: '==', threshold: 1, targetPoint: '', targetValue: 'true', expression: '', cooldown: 0, conditions: [{ operator: '==', value: 1 }], logic: 'and' }
   showRuleModal.value = true
 }
 
@@ -360,8 +379,12 @@ function savePoints() {
 function confirmRule() {
   if (!newRule.value.name?.trim()) { message.warning(t('scenarioEditor.ruleNameRequired') || 'Rule name is required'); return }  // FIXED: validate empty rule name
   if (!newRule.value.sourcePoint?.trim()) { message.warning(t('scenarioEditor.sourcePointRequired') || 'Source point is required'); return }  // FIXED: validate empty source point
-  if (!newRule.value.operator) { message.warning(t('scenarioEditor.operatorRequired') || 'Operator is required'); return }  // FIXED: validate empty operator
-  const ruleLabel = `${newRule.value.name}: ${newRule.value.sourcePoint} ${newRule.value.operator} ${newRule.value.threshold}`
+  if (!newRule.value.conditions?.length) { message.warning(t('scenarioEditor.conditionRequired') || 'Condition is required'); return }
+  // 同步首行条件到 operator/threshold（保存映射与标签使用）
+  newRule.value.operator = newRule.value.conditions[0].operator
+  newRule.value.threshold = newRule.value.conditions[0].value
+  const condLabel = newRule.value.conditions.map(c => `${c.operator} ${c.value}`).join(newRule.value.logic === 'or' ? ' 或 ' : ' 且 ')
+  const ruleLabel = `${newRule.value.name}: ${newRule.value.sourcePoint} ${condLabel}`
   if (editingEdgeId.value) {
     const edge = edges.value.find(e => e.id === editingEdgeId.value)
     if (edge) {
@@ -466,6 +489,9 @@ async function loadScenario(scenarioId) {
       cooldown: rule.cooldown ?? rule.condition?.cooldown ?? 0,
       actionType: rule.actionType || rule.condition?.action || rule.actions?.[0]?.action_type || 'set',
       expression: rule.expression ?? rule.actions?.find(a => a.action_type === 'expression')?.value ?? '',
+      conditions: rule.condition?.conditions?.length ? rule.condition.conditions
+        : [{ operator: rule.condition?.operator || '>', value: rule.condition?.value ?? 0 }],
+      logic: rule.condition?.logic || 'and',
     })
     const deviceIds = new Set((scenario.devices || []).map(d => d.id))
     const orphanRules = []
@@ -523,13 +549,18 @@ async function saveScenarioLayout() {
         enabled: true,
       }
       // FIXED(社区案例): expression 动作必须走协同引擎（scenario 引擎不支持表达式），
-      // 存为 rule_type=collaboration + actions 数组；协同规则统一走 actions 链
-      if (r.ruleType === 'collaboration' || r.actionType === 'expression') {
+      // 存为 rule_type=collaboration + actions 数组；协同规则统一走 actions 链。
+      // operator=changed（值变化触发）同样只有协同引擎支持，强制路由。
+      if (r.ruleType === 'collaboration' || r.actionType === 'expression' || r.operator === 'changed') {
         const actionValue = r.actionType === 'expression' ? (r.expression || 'value') : (r.targetValue || 'true')
+        const cond = { operator: r.operator || '>', value: r.threshold || 0 }
+        if (r.conditions?.length > 1 && r.conditions[0].operator !== 'changed') {
+          cond.conditions = r.conditions; cond.logic = r.logic || 'and'
+        }
         return {
           ...base,
           rule_type: 'collaboration',
-          condition: { operator: r.operator || '>', value: r.threshold || 0 },
+          condition: cond,
           actions: [{
             target_device_id: base.target_device_id,
             target_point: base.target_point,
@@ -538,6 +569,10 @@ async function saveScenarioLayout() {
           }],
           cooldown: r.cooldown || 0,
         }
+      }
+      const legacyCond = { operator: r.operator || '>', value: r.threshold || 0 }
+      if (r.conditions?.length > 1) {
+        legacyCond.conditions = r.conditions; legacyCond.logic = r.logic || 'and'
       }
       return {
         ...base,

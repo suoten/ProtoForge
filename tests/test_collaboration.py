@@ -232,6 +232,72 @@ async def test_expression_action_src_unknown_point_skips_write():
     assert len(store.write_log) == 0
 
 
+# ---------------------------------------------------------------------------
+#  "changed" 条件（值变化触发/边沿触发）—— 社区案例：泵频率设定变化→反馈重算
+# ---------------------------------------------------------------------------
+
+def _changed_rule(store_ref, target_point="freq_fb"):
+    return CollaborationRule(
+        id="r-changed", source_device_id="pump", source_point="freq_set",
+        condition={"operator": "changed", "value": 0},
+        actions=[CollaborationAction(
+            target_device_id="pump", target_point=target_point,
+            action_type="expression", value="src('freq_set') * 2",
+        )],
+    )
+
+
+@pytest.mark.asyncio
+async def test_changed_condition_first_tick_triggers_then_only_on_change():
+    """首次评估触发（联动初始化）→ 值不变不触发 → 值变化触发。"""
+    store = FakeDeviceStore({"pump": {"freq_set": 25.0, "freq_fb": 0.0}})
+    collab = _make_collab(store)
+    collab.add_rule(_changed_rule(store))
+
+    await collab.tick()  # 首次：初始化联动
+    assert store.data["pump"]["freq_fb"] == pytest.approx(50.0)
+
+    await collab.tick()  # 值未变：不触发
+    t1 = await collab.tick()
+    assert t1 == 0
+
+    store.data["pump"]["freq_set"] = 30.0
+    t2 = await collab.tick()
+    assert t2 == 1
+    assert store.data["pump"]["freq_fb"] == pytest.approx(60.0)
+
+
+@pytest.mark.asyncio
+async def test_changed_condition_with_min_delta():
+    """最小变化量：变化幅度小于 delta 不触发。"""
+    store = FakeDeviceStore({"pump": {"freq_set": 25.0, "freq_fb": 0.0}})
+    collab = _make_collab(store)
+    rule = _changed_rule(store)
+    rule.condition = {"operator": "changed", "value": 5}
+    collab.add_rule(rule)
+
+    await collab.tick()  # 首次初始化
+    store.data["pump"]["freq_set"] = 27.0  # 变化 2 < 5
+    t1 = await collab.tick()
+    assert t1 == 0
+    store.data["pump"]["freq_set"] = 33.0  # 变化 6 >= 5
+    t2 = await collab.tick()
+    assert t2 == 1
+    assert store.data["pump"]["freq_fb"] == pytest.approx(66.0)
+
+
+@pytest.mark.asyncio
+async def test_changed_condition_uses_on_change_operator():
+    """源点位值本身就是变化语义的写路径仍正常（值变化→表达式重算目标）。"""
+    store = FakeDeviceStore({"pump": {"freq_set": 10.0, "freq_fb": 0.0}})
+    collab = _make_collab(store)
+    collab.add_rule(_changed_rule(store))
+    await collab.tick()
+    store.data["pump"]["freq_set"] = 20.0
+    await collab.tick()
+    assert store.data["pump"]["freq_fb"] == pytest.approx(40.0)
+
+
 @pytest.mark.asyncio
 async def test_expression_action_time_var_enables_feedback_oscillation():
     """社区案例：频率反馈围绕设定值 ±0.5 平滑波动——timer 规则 + math.sin(time)。"""
