@@ -21,3 +21,17 @@
 - **Show HN +24h**：Reddit r/PLC 回复型破冰、r/selfhosted 独立帖
 - **Show HN +48h**：dev.to 对比文章、V2EX/linux.do 中文帖
 - **Show HN +1 周**：视频录制（60s 脚本）双传
+
+## 2026-12 新增素材（增长冲刺包）
+
+> 日常执行以 `launch-calendar.md` 的 4 周排期为准；上面的 Show HN 协同节奏保留为 Week 4 海外窗口。
+
+| 文件 | 用途 |
+|---|---|
+| `lists-pr-kit.md` | awesome-mcp-servers PR #23567 补 Glama 徽章指引 + 工业类精选列表 PR 文案 |
+| `mcp-directories.md` | PulseMCP / mcp.so / Cline 等海外 MCP 目录补交与认领 |
+| `china-directories.md` | OSCHINA 收录 / HelloGitHub / 阮一峰周刊 / GitHubDaily / Gitee GVP 提交文案 |
+| `articles-publishing.md` | 3 篇中文文章的掘金/知乎/CSDN 发布配置（协议数统一 39） |
+| `qq-group-kit.md` | QQ 群增长包：群公告/欢迎语/群文件目录/钩子段/视频简介模板 |
+| `launch-calendar.md` | 4 周发布排期与周度数据复盘表 |
+| `assets/` | 海报与封面图（QQ 群封面 / 公众号头图 / 海外分享卡） |
