@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.21.0 — 2026-12-23
 
 ### ✨ 新增 — 协同引擎 expression 表达式动作（社区用户需求驱动）
 
@@ -15,6 +15,22 @@
 - 新增 `examples/scenarios/demo-dosing.json` 水厂智能加药示例场景：原水流量计
   正弦波动 + 加药泵比例联动 + 停泵/低液位报警/药剂累计消耗
 - 新增 4 例协同引擎表达式动作单测（比例计算/引用目标当前值/非法表达式跳过）
+
+### ✨ 新增 — Modbus 词序（word_order）表单化 + RTU 支持（社区用户联调驱动）
+
+- **来源**：QQ 群用户 KEPServerEX 6 + Modbus TCP Float 真实联调：地址/质量/
+  时间戳全部同步但值乱序（22.9583 → -2.9E-013，ABCD/CDAB 词序交换），此前
+  修复需要用户手写 protocol_config JSON
+- 设备配置表单新增 "Register Word Order (32-bit)" 下拉框（modbus_tcp +
+  modbus_rtu）：前端按 `/protocols/{name}/device-config` 数据驱动渲染，
+  存量前端包无需重建即自动出现
+- **Modbus RTU 服务器补齐 word_order 支持**：写入/读取路径（float32/float64/
+  int32/uint32）支持设备级 + 点级词序，语义与 TCP 服务器一致——此前 RTU
+  多寄存器值硬编码 ABCD，连 JSON 配置都不生效
+- 新增 4 例 RTU 词序单测：ABCD 默认、CDAB 读写往返、点级覆盖设备级、int32
+  little 往返
+- 兼容性案例已记录 `docs/COMPATIBILITY.md`（KEPServerEX 6 + Float →
+  `word_order: "little"`），README_zh Kepware 对接小节新增词序警告块
 
 ### 🔧 修复 — install.bat 安装失败时真实报错被滚出可视区
 
