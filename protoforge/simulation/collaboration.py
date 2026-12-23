@@ -241,14 +241,54 @@ class DeviceCollaboration:
                 logger.debug("_trigger_chain: ignored exception: %s", e)
                 current = None
 
-            new_value = self._compute_action_value(action, current, source_value)
-            if new_value is None and action.action_type == "expression":
-                # 表达式求值失败或结果为 None —— 跳过写入，避免把 None 落到设备点位
-                logger.warning(
-                    "Collaboration expression action skipped (eval failed/None): %s.%s expr=%s (rule %s)",
-                    action.target_device_id, action.target_point, action.value, rule.id,
-                )
+            if action.action_type == "expression":
+                # 表达式动作在链内联求值：除 value/current 外，注入 src('point_name')
+                # 访问器读取源设备任意点位 —— 支持跨点计算（社区案例：加药泵流量
+                # = 频率 × 冲程 × 系数，两个变量都在源设备上）。
+                expr = action.value if isinstance(action.value, str) else None
+                if not expr:
+                    logger.warning("Expression action missing expression string: %s", action)
+                    continue
+
+                def src(name: str, _dev: str = rule.source_device_id) -> Any:
+                    """读取源设备任意点位当前值（表达式内使用 src('point_name')）。"""
+                    try:
+                        return self._on_read(_dev, name)
+                    except Exception as e:
+                        logger.debug("Expression src('%s') read failed: %s", name, e)
+                        return None
+
+                try:
+                    from protoforge.engine.generator import SafeEval
+                    evaluator = SafeEval({"value": source_value, "current": current, "src": src})
+                    new_value = evaluator.eval_expr(expr)
+                except Exception as e:
+                    logger.warning("Expression action eval error ('%s'): %s", expr, e)
+                    new_value = None
+
+                if new_value is None:
+                    # 表达式求值失败或结果为 None —— 跳过写入，避免把 None 落到设备点位
+                    logger.warning(
+                        "Collaboration expression action skipped (eval failed/None): %s.%s expr=%s (rule %s)",
+                        action.target_device_id, action.target_point, action.value, rule.id,
+                    )
+                    continue
+
+                try:
+                    ok = await self._on_write(action.target_device_id, action.target_point, new_value)
+                    if not ok:
+                        logger.warning(
+                            "Collaboration write rejected: %s.%s = %s (rule %s)",
+                            action.target_device_id, action.target_point, new_value, rule.id,
+                        )
+                except Exception as e:
+                    logger.warning(
+                        "Collaboration write error: %s.%s (rule %s): %s",
+                        action.target_device_id, action.target_point, rule.id, e,
+                    )
                 continue
+
+            new_value = self._compute_action_value(action, current, source_value)
             try:
                 ok = await self._on_write(action.target_device_id, action.target_point, new_value)
                 if not ok:

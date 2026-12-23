@@ -186,6 +186,53 @@ async def test_expression_action_can_reference_target_current_value():
 
 
 @pytest.mark.asyncio
+async def test_expression_action_src_accessor_reads_source_device_points():
+    """社区案例（水厂加药泵）：流量 = 频率 × 冲程 × 系数 —— 两个变量都在源设备上，
+    用 src('point_name') 跨点引用。"""
+    store = FakeDeviceStore({
+        "pump": {"pump_freq": 40.0, "pump_stroke": 50.0},
+        "meter": {"flow_rate": 0.0},
+    })
+    collab = _make_collab(store)
+    collab.add_rule(CollaborationRule(
+        id="r-dosing", source_device_id="pump", source_point="pump_freq",
+        condition={"operator": ">=", "value": 0},
+        actions=[CollaborationAction(
+            target_device_id="meter", target_point="flow_rate",
+            action_type="expression", value="value * src('pump_stroke') / 100 * 3.6",
+        )],
+    ))
+
+    await collab.tick()
+    assert store.data["meter"]["flow_rate"] == pytest.approx(72.0)  # 40 × 50% × 3.6
+
+    # 任一变量变化都正确联动
+    store.data["pump"]["pump_freq"] = 20.0
+    store.data["pump"]["pump_stroke"] = 80.0
+    await collab.tick()
+    assert store.data["meter"]["flow_rate"] == pytest.approx(57.6)  # 20 × 80% × 3.6
+
+
+@pytest.mark.asyncio
+async def test_expression_action_src_unknown_point_skips_write():
+    """src() 引用不存在的点位返回 None → 表达式求值失败 → 跳过写入。"""
+    store = FakeDeviceStore({"pump": {"pump_freq": 10.0}, "meter": {"flow_rate": 0.0}})
+    collab = _make_collab(store)
+    collab.add_rule(CollaborationRule(
+        id="r-bad-src", source_device_id="pump", source_point="pump_freq",
+        condition={"operator": ">=", "value": 0},
+        actions=[CollaborationAction(
+            target_device_id="meter", target_point="flow_rate",
+            action_type="expression", value="value * src('no_such_point')",
+        )],
+    ))
+
+    await collab.tick()
+    assert store.data["meter"]["flow_rate"] == 0.0
+    assert len(store.write_log) == 0
+
+
+@pytest.mark.asyncio
 async def test_expression_action_invalid_expression_skips_write():
     store = FakeDeviceStore({"src": {"val": 10}, "tgt": {"n": 0}})
     collab = _make_collab(store)
