@@ -68,6 +68,10 @@ jobs:
           # 从未被同步——Gitee 标签页曾停在 v1.11.1，Gitee 用户按标签下载拿到的是旧版。
           # 显式全量推送 tags（--force 对齐历史轻量 tag）。
           git push gitee --tags --force || echo "! tags 推送失败（不阻塞）"
+          # 清理 Gitee 对强推 ref 自动生成的 cl-backup-* 备份标签（已积累 61 个污染标签页）
+          for t in $(git ls-remote --tags gitee "refs/tags/cl-backup-*" | cut -d/ -f3 | grep -v '\^{}' | sort -u); do
+            git push gitee --delete "refs/tags/$t" >/dev/null 2>&1 || true
+          done
 
       - name: Override Gitee README with Chinese version
         if: always() && steps.token.outputs.configured == 'true'
