@@ -22,6 +22,7 @@ from protoforge.protocols.modbus._common import (
     point_reg_count,
     scale_from_raw,
     scale_to_raw,
+    split_words,
 )
 
 logger = logging.getLogger(__name__)
@@ -623,7 +624,7 @@ class ModbusRtuServer(ProtocolServer):
         device_id, point = target
         if value is None:
             try:
-                value = self._read_register(point, slave_id)
+                value = self._read_register(point, slave_id, word_order=self._effective_word_order(point, config))
             except Exception as e:
                 logger.debug("RTU read-back after external write failed for %s: %s", point.name, e)
             if value is None:
@@ -909,7 +910,7 @@ class ModbusRtuServer(ProtocolServer):
         for point in config.points:
             # FIXED(Issue#8): 从 store 读取（非 behavior），支持外部 Modbus 写入反映——
             # 与 TCP server 保持一致，否则外部写入的数据在 read_points 中丢失。
-            value = self._read_register(point, slave_id)
+            value = self._read_register(point, slave_id, word_order=self._effective_word_order(point, config))
             # 线性缩放（v1.19）：store 存 wire raw，对外展示工程值 eng = raw×k+b
             value = scale_from_raw(point, value)
             result.append(PointValue(name=point.name, value=value, timestamp=now))
@@ -976,7 +977,20 @@ class ModbusRtuServer(ProtocolServer):
             },
         }
 
-    def _write_point_to_store(self, point: PointConfig, value: Any, store: ModbusDataStore) -> None:
+    def _effective_word_order(self, point: PointConfig, config: DeviceConfig | None = None) -> str:
+        """点级 word_order 覆盖设备级 protocol_config["word_order"]，默认 big（与 TCP server 一致）。"""
+        order = getattr(point, "word_order", None)
+        if not order and config:
+            order = (config.protocol_config or {}).get("word_order")
+        return order if order in ("big", "little") else "big"
+
+    def _write_point_to_store(self, point: PointConfig, value: Any, store: ModbusDataStore,
+                              word_order: str = "big") -> None:
+        """将单个点位的值写入 Modbus RTU 数据存储。
+
+        word_order：多寄存器值（float32/float64/int32/uint32）的字序，
+        "big"=高字在前（ABCD，Modbus 标准），"little"=低字在前（CDAB，KEPServerEX 等客户端默认）。
+        """
         """将单个点位的值写入 Modbus 数据存储（提取自 _apply_device_to_context）。
 
         behavior/engine 侧为工程值，落寄存器前按 raw = (eng-offset)/factor 反变换，
@@ -994,21 +1008,21 @@ class ModbusRtuServer(ProtocolServer):
             elif point.data_type.value in ("bool",):
                 store.coils[addr] = int(bool(value))
             elif point.data_type.value in ("float32",):
-                data = struct.pack(">f", float(value))
-                store.holding_regs[addr] = struct.unpack(">H", data[0:2])[0]
-                store.holding_regs[addr + 1] = struct.unpack(">H", data[2:4])[0]
+                words = split_words(struct.pack(">f", float(value)), word_order)
+                for j, w in enumerate(words):
+                    store.holding_regs[addr + j] = w
             elif point.data_type.value in ("float64",):
-                data = struct.pack(">d", float(value))
-                for j in range(4):
-                    store.holding_regs[addr + j] = struct.unpack(">H", data[j * 2:j * 2 + 2])[0]
+                words = split_words(struct.pack(">d", float(value)), word_order)
+                for j, w in enumerate(words):
+                    store.holding_regs[addr + j] = w
             elif point.data_type.value in ("int32",):
-                data = struct.pack(">i", int(value))
-                store.holding_regs[addr] = struct.unpack(">H", data[0:2])[0]
-                store.holding_regs[addr + 1] = struct.unpack(">H", data[2:4])[0]
+                words = split_words(struct.pack(">i", int(value)), word_order)
+                for j, w in enumerate(words):
+                    store.holding_regs[addr + j] = w
             elif point.data_type.value in ("uint32",):
-                data = struct.pack(">I", int(value))
-                store.holding_regs[addr] = struct.unpack(">H", data[0:2])[0]
-                store.holding_regs[addr + 1] = struct.unpack(">H", data[2:4])[0]
+                words = split_words(struct.pack(">I", int(value)), word_order)
+                for j, w in enumerate(words):
+                    store.holding_regs[addr + j] = w
             elif point.data_type.value in ("string",):
                 encoded = str(value).encode("utf-8")
                 for j in range(0, min(len(encoded), 62), 2):
@@ -1024,7 +1038,7 @@ class ModbusRtuServer(ProtocolServer):
         store = self._get_data_store(slave_id)
         for point in config.points:
             value = behavior.get_value(point.name) if behavior else 0
-            self._write_point_to_store(point, value, store)
+            self._write_point_to_store(point, value, store, word_order=self._effective_word_order(point, config))
 
     async def sync_point_value(self, device_id: str, point_name: str, value: Any) -> None:
         """内部同步：直接更新 Modbus 数据存储，绕过访问控制检查。"""
@@ -1036,9 +1050,9 @@ class ModbusRtuServer(ProtocolServer):
             return
         slave_id = self._slave_map.get(device_id, 1)
         store = self._get_data_store(slave_id)
-        self._write_point_to_store(point, value, store)
+        self._write_point_to_store(point, value, store, word_order=self._effective_word_order(point, config))
 
-    def _read_register(self, point: PointConfig, slave_id: int = 1) -> Any | None:
+    def _read_register(self, point: PointConfig, slave_id: int = 1, word_order: str = "big") -> Any | None:
         store = self._get_data_store(slave_id)
         try:
             address, area = parse_modbus_address(point.address)
@@ -1062,15 +1076,23 @@ class ModbusRtuServer(ProtocolServer):
                 return bool(regs_store.get(address, 0))
             elif dt in ("float32",):
                 regs = [regs_store.get(address + i, 0) for i in range(2)]
+                if word_order == "little":
+                    regs = regs[::-1]
                 return struct.unpack(">f", struct.pack(">HH", *regs))[0]
             elif dt in ("float64",):
                 regs = [regs_store.get(address + i, 0) for i in range(4)]
+                if word_order == "little":
+                    regs = regs[::-1]
                 return struct.unpack(">d", struct.pack(">HHHH", *regs))[0]
             elif dt in ("int32",):
                 regs = [regs_store.get(address + i, 0) for i in range(2)]
+                if word_order == "little":
+                    regs = regs[::-1]
                 return struct.unpack(">i", struct.pack(">HH", *regs))[0]
             elif dt in ("uint32",):
                 regs = [regs_store.get(address + i, 0) for i in range(2)]
+                if word_order == "little":
+                    regs = regs[::-1]
                 return struct.unpack(">I", struct.pack(">HH", *regs))[0]
             elif dt in ("int16",):
                 raw = regs_store.get(address, 0)
