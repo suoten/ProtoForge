@@ -13,6 +13,7 @@
 [![License](https://img.shields.io/static/v1?label=License&message=MIT&color=yellow&logo=opensourceinitiative&logoColor=white)](LICENSE)
 [![Docker](https://img.shields.io/static/v1?label=Docker&message=%E6%9E%81%E9%80%9F%E9%83%A8%E7%BD%B2&color=blue&logo=docker&logoColor=white)](https://hub.docker.com/r/suoten/protoforge)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suoten/protoforge)
+[![ProtoForge MCP on mcprush](https://mcprush.com/badge/protoforge-mcp/score.svg)](https://mcprush.com/to/protoforge-mcp?ref=badge)
 
 <p align="center"><img src="docs/images/protoforge_mcp_demo.gif" alt="AI 通过 MCP 驱动虚拟工业设备：创建 Modbus 电表 → 读取实时值 → 定位字序故障" width="860"></p>
 <p align="center"><sub>让 Claude 用一句话拉起虚拟电表 → 真实 Modbus TCP 读实时值 → 60 秒定位字序故障。全程无硬件。</sub></p>
