@@ -157,6 +157,12 @@ const DeviceNode = defineComponent({
       }),
       h('div', { style: { fontSize: '10px', color: '#999', marginTop: '4px' } },
         `${props.data?.pointCount || 0} ${t('common.pointCount')}`),
+      // FIXED(社区反馈 2026-12-23): 设备自身加规则（状态机类，如 开机→执行中→完成）拖拽
+      // 自环连线不可用 —— 节点上加"＋规则"按钮，点击直接弹出规则配置（源=目标=本设备）。
+      h('a', {
+        style: { fontSize: '11px', color: '#1677ff', cursor: 'pointer', marginTop: '4px', display: 'inline-block' },
+        onClick: (e) => { e.stopPropagation(); openSelfRule(props.data?.deviceId) }
+      }, `＋${t('scenarioEditor.addRule')}`),
       // FIXED: Vue Flow 计算连线坐标依赖 Handle，自定义节点没有连接桩时所有关联的边都不会渲染
       // FIXED(社区反馈 2026-12-23): 连接桩此前 opacity:0 + pointerEvents:none —— 用户在画布上
       // 拖不出规则线（社区用户问"这条规则线是怎么画出来的"）。改为显示连接桩（可拖拽连线）。
@@ -284,6 +290,17 @@ function onConnect(params) {
   showRuleModal.value = true
 }
 
+// FIXED(社区反馈 2026-12-23): 设备自身加规则（状态机类）——自环连线拖拽不可用，
+// 提供按钮入口：源=目标=本设备，直接弹出规则配置。
+function openSelfRule(deviceId) {
+  const flowId = `node-${deviceId}`
+  if (!nodes.value.find(n => n.id === flowId)) return
+  editingEdgeId.value = null
+  pendingConnection.value = { source: flowId, target: flowId }
+  newRule.value = { name: '', ruleType: 'collaboration', sourcePoint: '', operator: '==', threshold: 1, targetPoint: '', targetValue: 'true', expression: '', cooldown: 0 }
+  showRuleModal.value = true
+}
+
 function onNodeDoubleClick({ node }) {
   const deviceData = node.data || {}
   editingDevice.value = { nodeId: node.id, label: deviceData.label, deviceId: deviceData.deviceId }
@@ -339,7 +356,10 @@ function confirmRule() {
     }
     editingEdgeId.value = null
   } else if (pendingConnection.value) {
-    addEdges([{
+    // FIXED(社区反馈 2026-12-23): 自环规则（设备自身加规则）经 addEdges 不可靠，
+    // 统一直接推入 edges（与 loadScenario 一致，RuleEdge 已支持自环渲染）。
+    edges.value.push({
+      id: `edge-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
       ...pendingConnection.value,
       type: 'rule',
       data: {
@@ -347,7 +367,7 @@ function confirmRule() {
         rule: { ...newRule.value },
       },
       animated: true,
-    }])
+    })
   }
   showRuleModal.value = false
   pendingConnection.value = null
