@@ -64,6 +64,10 @@ jobs:
             sleep 20
           done
           [ "$ok" = "1" ] || { echo "! 三次镜像推送均失败（不阻塞下方首页覆写）"; exit 1; }
+          # FIXED(2026-12-23): --follow-tags 只推附注标签，发版用的轻量 tag（git tag vX.Y.Z）
+          # 从未被同步——Gitee 标签页曾停在 v1.11.1，Gitee 用户按标签下载拿到的是旧版。
+          # 显式全量推送 tags（--force 对齐历史轻量 tag）。
+          git push gitee --tags --force || echo "! tags 推送失败（不阻塞）"
 
       - name: Override Gitee README with Chinese version
         if: always() && steps.token.outputs.configured == 'true'
