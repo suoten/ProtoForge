@@ -39,7 +39,7 @@ S7/V 区、字节序、 CLOSE_WAIT 这类怪问题直接问，群里踩过的坑
   T1 Modbus TCP 快速上手 / T2 故障注入与异常码 / T3 RTU over TCP / T4 IEC 104
   （docs/tutorials/ 已有，直接打包）
 02_资料速查/
-  《39 协议端口速查表》【待制作：下次发版前从 README/文档汇总生成】
+  《39 协议端口速查表》（✅ 已生成：docs/promo-kit/assets/39-protocols-port-cheatsheet.md，上架前导出 PDF/图片即可）
   点表 CSV 模板包（examples/ 打包）
 03_视频与文章/
   60 秒演示视频、3 篇实战文章 PDF

@@ -2,7 +2,7 @@
 
 > 原则：每周 1 个大动作 + 2-3 个轻动作；海外渠道（Show HN/dev.to/Reddit）按 promo-kit 原节奏放在 Week 4 单独窗口，不与中文渠道混排。所有素材都在 docs/promo-kit/。
 
-> **📌 进度更新（2026-12-23 二次核对）**：~~W1 周一 PR #23567 补徽章~~ **复核发现条目 12-18 就已带 score 徽章（合规）；今日顺手把条目/描述 34→39 并评论，剩每周跟催合并**；阮一峰 issue #15268、awesome-industrial issue #30 均已提前完成；**待投：OSCHINA 软件收录、HelloGitHub 官网表单、GitHubDaily、PulseMCP**，其余按表执行。
+> **📌 进度更新（2026-12-23 二次核对）**：~~W1 周一 PR #23567 补徽章~~ 条目 12-18 已带 score 徽章（合规），今日顺手 34→39 并评论，剩每周跟催合并；阮一峰 issue #15268、awesome-industrial issue #30 已提前完成；**GitHubDaily issue [#1739](https://github.com/GitHubDaily/GitHubDaily/issues/1739) 已提交**；~~PulseMCP~~（官方暂停收录取）/ ~~mcp.so~~（付费）跳过；《39 协议端口速查表》已生成（assets/）；**仅剩需登录：OSCHINA 软件收录、HelloGitHub 官网表单**，其余按表执行。
 
 ## Week 1（12/22-12/28）——临门一脚
 
@@ -22,7 +22,7 @@
 | 周一 | 阮一峰科技爱好者周刊 issue 自荐 | china-directories.md §3 |
 | 周二 | CSDN 发文章 02（S7-200 Smart 排障，长尾最强） | articles-publishing.md 篇二 |
 | 周三 | GitHubDaily issue 投稿 | china-directories.md §4 |
-| 周四 | PulseMCP 提交 + mcp.so 核实是否已收录 | mcp-directories.md §1-§2 |
+| 周四 | ~~PulseMCP 提交~~（2026-12-23 官方暂停收录取，跳过）＋ ~~mcp.so~~（付费收录，跳过）；改为：知乎回答 ×1 / 整理群文件速查表上架 | mcp-directories.md §1-§2 |
 | 周五 | 周答疑；B 站发 60s 视频（脚本 video-script.md），简介与置顶评论按群钩子模板 | qq-group-kit.md §6 |
 | 周日 | 数据记录 | 本文件末尾表 |
 

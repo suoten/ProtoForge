@@ -12,11 +12,11 @@
 - ⏳ awesome-mcp-servers PR #23567 等徽章 → 见 `lists-pr-kit.md` §1
 - ⏳ M8ven 认领（原计划不变）
 
-## 1. PulseMCP（已核实：官网导航有 Submit server/client 入口）
+## 1. PulseMCP（⚠️ 2026-12-23 实测：官方暂停收录取 submissions）
 
-入口：https://www.pulsemcp.com → "Submit server/client"
+/submit 页面公告：新增收录与既有 listing 变更**全部暂停**，重开时间未定；期间他们自动从 Official MCP Registry 抓取——ProtoForge 已在 Registry，重开后会被自动收录。**当前无需动作**，重开后按下方素材提交：
 
-表单要素（直接粘贴）：
+入口：https://www.pulsemcp.com → "Submit server/client"。表单要素（直接粘贴）：
 
 - Server name: `ProtoForge`
 - One-liner:

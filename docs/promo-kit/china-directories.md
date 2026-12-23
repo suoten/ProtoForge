@@ -67,7 +67,7 @@ ProtoForge 是一个 MIT 开源的工业协议仿真平台，在一台电脑上�
 
 ## 4. GitHubDaily（issue 投稿；入口经第三方汇总一致，提交前看仓库当前说明）
 
-入口：github.com/GitHubDaily → Issues（按现有投稿 issue 格式）。
+入口：github.com/GitHubDaily → Issues（按现有投稿 issue 格式）。**✅ 已提交：issue [#1739](https://github.com/GitHubDaily/GitHubDaily/issues/1739)（2026-12-23），等待编辑筛选。**
 
 文案：
 
