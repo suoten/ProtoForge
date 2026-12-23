@@ -283,11 +283,16 @@ PROTOCOL_DEVICE_CONFIG = {
     ],
     "gb28181": [
         {"key": "sip_server_id", "label": "Upstream SIP Server ID", "type": "string", "default": "34020000002000000001", "description": "National standard upstream platform 20-digit code (center code 8 digits + industry code 2 digits + type code 3 digits + network ID 7 digits)"},
-        {"key": "sip_domain", "label": "SIP Domain Code", "type": "string", "default": "3402000000", "description": "SIP server domain code (10-digit administrative division code)"},
+        # FIXED(UX): 原 sip_domain 字段服务端从不读取（create_device 只认 realm），是"填了不生效"的幽灵字段。
+        # 改名为 realm（服务端对历史 sip_domain 值做了兜底兼容）；401 挑战也会自动纠正 realm
+        {"key": "realm", "label": "SIP Realm (Domain)", "type": "string", "default": "3402000000", "description": "SIP digest realm, usually the platform SIP domain code (first 10 digits of the device code). Auto-corrected from the platform 401 challenge; legacy sip_domain values are still honored"},
         {"key": "sip_server_addr", "label": "Upstream SIP Server Address", "type": "string", "default": "", "description": "Upstream video platform SIP server IP address (must be set before starting)"},
         {"key": "sip_server_port", "label": "Upstream SIP Port", "type": "number", "default": 5060, "min": 1, "max": 65535, "description": "Upstream video platform SIP signaling port (default 5060)"},
         {"key": "device_id", "label": "Device National Standard Code", "type": "string", "default": "34020000001320000001", "description": "This device 20-digit national standard code (center code 8 digits + industry code 2 digits + type code 3 digits + serial 7 digits), type 132=IPC"},
         {"key": "register_interval", "label": "Registration Interval (seconds)", "type": "number", "default": 3600, "min": 60, "max": 86400, "description": "SIP REGISTER interval, national standard recommends 3600 seconds"},
+        {"key": "keepalive_interval", "label": "Keepalive Interval (seconds)", "type": "number", "default": 60, "min": 10, "max": 86400, "description": "SIP MESSAGE Keepalive cycle (default 60); platforms mark the device offline after missing a few keepalives (WVP default judges offline at ~3 minutes)"},
+        {"key": "channel_count", "label": "NVR Channel Count", "type": "number", "default": 1, "min": 1, "max": 1024, "description": "Child channels reported in Catalog queries; >1 simulates an NVR (channel IDs auto-generated as {domain}132{serial})"},
+        {"key": "record_hours", "label": "Recorded Hours", "type": "number", "default": 24, "min": 1, "max": 8760, "description": "Hours of simulated recordings returned for RecordInfo queries (determines the queryable playback range)"},
         {"key": "username", "label": "SIP Username", "type": "string", "default": "", "description": "SIP authentication username (leave empty to use device national standard code)"},
         {"key": "password", "label": "SIP Password", "type": "string", "default": "", "description": "SIP Digest authentication password"},
     ],

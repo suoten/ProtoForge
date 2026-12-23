@@ -155,11 +155,12 @@
           <n-alert v-if="newDevice.protocol === 'gb28181'" type="warning" :bordered="false" style="margin-bottom:8px">
             <div style="font-size:13px;line-height:1.6">
               <div style="font-weight:600;margin-bottom:4px">{{ t('devices.gb28181GuideTitle') }}</div>
-              <div>{{ t('devices.gb28181GuideSipAddr') }}</div>
-              <div>{{ t('devices.gb28181GuideSipPort') }}</div>
-              <div>{{ t('devices.gb28181GuideSipServerId') }}</div>
-              <div>{{ t('devices.gb28181GuideDeviceCode') }}</div>
-              <div>{{ t('devices.gb28181GuideSipPassword') }}</div>
+              <!-- FIXED(UX): 引导同步显示当前实际填写的值，填没填一眼可见 -->
+              <div>{{ t('devices.gb28181GuideSipAddr') }}: {{ advancedProtocolConfig.sip_server_addr || t('devices.gb28181NotSet') }}</div>
+              <div>{{ t('devices.gb28181GuideSipPort') }}: {{ advancedProtocolConfig.sip_server_port ?? t('devices.gb28181NotSet') }}</div>
+              <div>{{ t('devices.gb28181GuideSipServerId') }}: {{ advancedProtocolConfig.sip_server_id || t('devices.gb28181NotSet') }}</div>
+              <div>{{ t('devices.gb28181GuideDeviceCode') }}: {{ advancedProtocolConfig.device_id || newDevice.id || t('devices.gb28181NotSet') }}</div>
+              <div>{{ t('devices.gb28181GuideSipPassword') }}: {{ advancedProtocolConfig.password ? '●●●●●●' : t('devices.gb28181NotSet') }}</div>
             </div>
           </n-alert>
           <!-- 客户端连接注意事项（数据驱动，FIXED-F4） -->
@@ -305,7 +306,10 @@
       <n-modal v-model:show="showPointsModal" preset="card" :title="t('devices.devicePoints')" style="width:min(960px, 95vw)">
         <n-space v-if="currentViewDeviceInfo" align="center" size="small" style="margin-bottom:8px">
           <n-tag :type="currentViewDeviceInfo.status === 'online' ? 'success' : currentViewDeviceInfo.status === 'error' ? 'error' : 'default'" size="small" :bordered="false">{{ currentViewDeviceInfo.status || 'offline' }}</n-tag>
+          <!-- FIXED(UX): GB28181 测点里的 online 是模拟数据，与真实 SIP 注册状态无关——这里展示链路真实状态 -->
+          <n-tag v-if="gbLinkStatus" :type="gbLinkStatus.registered ? 'success' : 'warning'" size="small" :bordered="false">{{ gbLinkStatus.registered ? t('devices.gb28181Registered') : t('devices.gb28181NotRegistered') }}</n-tag>
           <n-text depth="3" style="font-size:12px">{{ currentViewDeviceInfo.name }} ({{ currentViewDeviceInfo.protocol }})</n-text>
+          <n-text v-if="gbLinkStatus" depth="3" style="font-size:12px">{{ gbLinkStatus.server }} · {{ t('devices.gb28181Channels', { n: gbLinkStatus.channels }) }}<template v-if="gbLinkStatus.streaming"> · {{ t('devices.gb28181Streaming') }}</template></n-text>
         </n-space>
         <n-data-table :columns="pointColumns" :data="currentPoints" :bordered="false" size="small" />
         <n-space vertical style="margin-top:12px">
@@ -343,6 +347,11 @@
       <n-modal v-model:show="showGuideModal" preset="card" :title="t('devices.connectionGuide')" style="width:min(680px, 90vw)">
         <div v-if="guideData">
           <n-space vertical size="large">
+            <!-- FIXED(UX): GB28181 回带真实 SIP 链路状态（注册/平台/通道/推流） -->
+            <n-alert v-if="guideData.link_status" :type="guideData.link_status.registered ? 'success' : 'warning'" :bordered="false">
+              <div style="font-weight:600;margin-bottom:4px">{{ guideData.link_status.registered ? t('devices.gb28181Registered') : t('devices.gb28181NotRegistered') }}</div>
+              <div style="font-size:12px;line-height:1.7">{{ guideData.link_status.gb_id }} → {{ guideData.link_status.server }} · {{ t('devices.gb28181Channels', { n: guideData.link_status.channels }) }}<template v-if="guideData.link_status.streaming"> · {{ t('devices.gb28181Streaming') }}</template></div>
+            </n-alert>
             <n-alert v-if="guideData.host_warning" type="warning" :bordered="false">
               <div>{{ guideData.host_warning }}</div>
               <template v-if="guideData.docker_port_hint">
@@ -697,6 +706,7 @@ const creating = ref(false)
 const saving = ref(false)
 const currentPoints = ref([])
 const pointAddressMap = ref({})   // FIXED: 点位名 → 展示地址（含 Modbus 5位规范地址）
+const gbLinkStatus = ref(null)   // FIXED(UX): GB28181 真实 SIP 链路状态（连接指南接口回带）
 const currentViewProtocol = ref('')
 const selectedTemplate = ref(null)
 const editDevice = ref({ id: '', name: '', protocol: '', protocol_config: {} })
@@ -1928,6 +1938,12 @@ async function viewPoints(id) {
     // Force 状态与快照可用性（UX）
     api.listForcedPoints(id).then(fp => { forcedPoints.value = fp }).catch(() => {})
     hasSnapshot.value = !!localStorage.getItem(_snapshotKey(id))
+    // FIXED(UX): GB28181 测点里的 online 是模拟数据，与真实 SIP 注册状态无关——
+    // 打开测点弹窗时顺带取链路状态展示，避免"没注册却显示 online=true"的误解
+    gbLinkStatus.value = null
+    if (currentViewProtocol.value === 'gb28181') {
+      api.getDeviceConnectionGuide(id).then(g => { if (currentViewDeviceId.value === id) gbLinkStatus.value = g?.link_status || null }).catch(() => {})
+    }
     showPointsModal.value = true
   } catch (e) { message.error(t('devices.readPointsFailed') + ': ' + (e.response?.data?.detail || e.message)) }
 }

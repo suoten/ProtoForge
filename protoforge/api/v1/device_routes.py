@@ -982,12 +982,22 @@ async def get_device_connection_guide(device_id: str, request: Request, _user: d
 
     # Check if protocol service is running
     protocol_status = None
+    server = None
     try:
         server = engine.get_protocol_server(device.protocol)
         if server:
             protocol_status = server.status.value if hasattr(server.status, 'value') else str(server.status)
     except Exception as e:
         logger.debug("获取协议服务状态失败: %s", e)
+
+    # FIXED(UX): GB28181 是"设备主动注册平台"模型——测点里的 online 是模拟数据生成器，
+    # 与真实 SIP 注册状态无关（用户实测困惑点）。指南回带链路状态，前端直接展示"是否已注册"
+    link_status = None
+    if device.protocol == "gb28181" and server is not None and hasattr(server, "get_device_link_status"):
+        try:
+            link_status = server.get_device_link_status(device_id)
+        except Exception:
+            logger.debug("读取 GB28181 链路状态失败", exc_info=True)
 
     code_examples = {}
 
@@ -1020,6 +1030,7 @@ async def get_device_connection_guide(device_id: str, request: Request, _user: d
         "code_examples": code_examples,
         "connection_info": connection_info,
         "protocol_status": protocol_status,
+        "link_status": link_status,
         "host_warning": host_warning,
         "docker_port_hint": docker_port_hint,
     }

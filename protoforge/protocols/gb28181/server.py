@@ -516,6 +516,25 @@ class GB28181Server(ProtocolServer):
     def actual_port(self) -> int:
         return self._port
 
+    def get_device_link_status(self, device_id: str) -> dict[str, Any] | None:
+        """设备国标链路真实状态（注册/心跳/推流），供连接指南与前端展示。
+
+        FIXED(UX): 测点里的 online 是模拟数据生成器（固定 true），与真实 SIP 注册状态
+        无关——用户实测困惑点。链路状态此前只能翻调试日志（sip_register），现在可直接查询。
+        """
+        gb = dict(self._gb_devices).get(device_id)  # dict() 快照读取，与 _resolve_target 同风格
+        if gb is None:
+            return None
+        return {
+            "gb_id": gb.device_id,
+            "registered": bool(gb.registered),
+            "server": f"{gb.host}:{gb.port}",
+            "expires": gb.expires,
+            "keepalive_interval": gb._keepalive_interval,
+            "channels": len(gb.channels) if gb.channels else 1,
+            "streaming": bool(gb.rtp_streamer and gb.rtp_streamer.is_running),
+        }
+
     async def create_device(self, device_config: DeviceConfig) -> str:
         behavior = GB28181DeviceBehavior(device_config.points)
         async with self._behaviors_lock:
@@ -537,7 +556,9 @@ class GB28181Server(ProtocolServer):
             port=sip_server_port,
             username=proto_config.get("username", gb_device_id),
             password=proto_config.get("password", ""),
-            realm=proto_config.get("realm", "gb28181"),
+            # FIXED(UX): 高级配置历史字段名是 sip_domain（服务端只认 realm，用户填了不生效）——
+            # 统一兜底：显式 realm > 历史 sip_domain > 默认；401 挑战仍会自动纠正
+            realm=proto_config.get("realm") or proto_config.get("sip_domain") or "gb28181",
         )
         gb_device._protoforge_device_id = device_config.id
         gb_device._register_interval = register_interval
@@ -551,6 +572,20 @@ class GB28181Server(ProtocolServer):
         gb_device.setup_channels(proto_config.get("channels"), proto_config.get("channel_count"),
                                  domain_code=str(domain_code))
         gb_device.record_hours = int(proto_config.get("record_hours", 24))
+        # FIXED(UX): 创建期自检——两类高频配置错误在调试日志直接给出可读原因（不阻断创建，
+        # 部分平台可能接受非标编码），用户在「调试」页按类型过滤立即可见，不用等"设备一直不在线"再猜
+        gb_id_str = str(gb_device_id)
+        if not (gb_id_str.isdigit() and len(gb_id_str) == 20):
+            self._log_debug(
+                "system", "device_id_suspicious",
+                f"Device GB code '{gb_id_str}' is not 20 digits — most platforms (WVP/gosip) will reject registration; check the domain prefix and type code",
+                device_id=device_config.id,
+                detail={"gb_id": gb_id_str})
+        if not sip_server_addr:
+            self._log_debug(
+                "system", "register_skipped_no_addr",
+                "sip_server_addr is empty — this device will NOT register to any platform; fill the upstream platform SIP address in the device protocol config",
+                device_id=device_config.id)
         async with self._gb_devices_lock:  # FIXED-P0: 保护_gb_devices并发写入
             self._gb_devices[device_config.id] = gb_device
 
