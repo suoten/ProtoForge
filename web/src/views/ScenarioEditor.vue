@@ -323,7 +323,11 @@ function onConnect(params) {
 // FIXED(社区反馈 2026-12-23): 设备自身加规则（状态机类）——自环连线拖拽不可用，
 // 提供按钮入口：源=目标=本设备，直接弹出规则配置。
 function openSelfRule(deviceId) {
-  const flowId = `node-${deviceId}`
+  // FIXED(社区反馈 2026-12-23): 此前只按 node-${deviceId} 找节点，画布上"添加设备"创建的
+  // 节点 id 是时间戳（node-${Date.now()}）——查找失败静默返回，按钮点了没反应，用户被迫
+  // 双击已有规则线改配置（走编辑覆盖路径），导致第一条规则被"顶掉"。改为按 deviceId 兜底查找。
+  const flowId = nodes.value.find(n => n.data?.deviceId === deviceId)?.id
+    || `node-${deviceId}`
   if (!nodes.value.find(n => n.id === flowId)) return
   editingEdgeId.value = null
   pendingConnection.value = { source: flowId, target: flowId }
@@ -454,6 +458,13 @@ function confirmRule() {
       }
     }
     editingEdgeId.value = null
+    showRuleModal.value = false
+    pendingConnection.value = null
+    hasUnsavedChanges.value = true
+    // FIXED(社区反馈 2026-12-23): 编辑已有规则后提示"已添加"，用户误以为新增了一条，
+    // 实际是覆盖原规则（"第一条规则被第二条顶下去"的体感来源）——编辑路径单独提示
+    message.success(t('scenarioEditor.ruleUpdated'))
+    return
   } else if (pendingConnection.value) {
     // FIXED(社区反馈 2026-12-23): 自环规则（设备自身加规则）经 addEdges 不可靠，
     // 统一直接推入 edges（与 loadScenario 一致，RuleEdge 已支持自环渲染）。
@@ -484,7 +495,17 @@ async function confirmAddNode() {
   if (!newNode.value.deviceName?.trim()) { message.warning(t('scenarioEditor.deviceNameRequired')); return }
   addingNode.value = true  // FIXED: set loading state
   try {
-  const id = `node-${Date.now()}`
+  // FIXED(社区反馈 2026-12-23): 节点 id 此前用 node-${Date.now()}（时间戳），而规则保存时
+  // e.source.replace('node-','') 会把时间戳存成 source_device_id —— 重新加载时该规则因
+  // 引用不存在的设备被"孤儿规则过滤"静默丢弃（用户反馈"第一条规则被第二条顶下去了"）。
+  // 统一为 node-${deviceId}，与 loadScenario / openSelfRule 的查找逻辑一致。
+  const devId = newNode.value.deviceId.trim()
+  if (nodes.value.some(n => n.data?.deviceId === devId)) {
+    message.warning(t('scenarioEditor.deviceExistsOnCanvas') || 'Device already on canvas')
+    addingNode.value = false
+    return
+  }
+  const id = `node-${devId}`
   const x = 100 + Math.random() * 400
   const y = 100 + Math.random() * 300
   let points = [{ name: 'value', address: '0', data_type: 'float32', generator_type: 'random', gen_interval: 0, min_value: 0, max_value: 100 }]
