@@ -1,5 +1,5 @@
 # Smithery configuration: https://smithery.ai/docs/config#smitheryyaml
-# ProtoForge MCP server — 24 tools driving 34 simulated industrial protocols.
+# ProtoForge MCP server — 27 tools driving 34 simulated industrial protocols.
 # Install: pip install "protoforge-sim[mcp]"  ·  Run: protoforge mcp
 
 startCommand:

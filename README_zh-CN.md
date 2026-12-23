@@ -48,7 +48,7 @@ docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin 
 | 3 | **测试全靠手点，回归一下午** | 每次改完代码：手动建设备→启动→读数据→验证，一个回归搞一下午 | 自动化测试引擎：13种断言、变量提取、测试套件、HTML报告+趋势分析，SDK一行代码跑全部测试 |
 | 4 | **客户现场出问题，没法复现** | 客户说昨天下午3点数据不对，没有录制，没法回放，只能猜 | 协议录制回放：录制通信报文→按需回放→验证修复，Gzip压缩存储 |
 | 5 | **新人不懂协议，教1周才干活** | 地址偏移、功能码、字节序全搞混，手把手教还是出错 | 每个协议内置4语言代码示例(Python/C#/Java/Go)，138+个模板即用型配置，照着抄就能干 |
-| 6 | **多协议联调，环境搭1周** | 同时测 Modbus+S7+MQTT，找3台不同厂商设备，配3套参数 | 31种协议一台电脑全搞定，Docker 30秒启动，一键生成100台虚拟设备 |
+| 6 | **多协议联调，环境搭1周** | 同时测 Modbus+S7+MQTT，找3台不同厂商设备，配3套参数 | 39种协议一台电脑全搞定，Docker 30秒启动，一键生成100台虚拟设备 |
 | 7 | **协议安全不敢测** | OPC-UA证书/TLS加密/GB28181 SRTP，生产不敢动，测试又没有 | 证书自动生成、TLS加密、SRTP全支持，安全场景随便测 |
 
 ### 💰 硬件成本对比
@@ -1764,13 +1764,14 @@ protoforge mcp                        # 启动 MCP Server（stdio，供桌面客
 
 > 💡 生产环境请把用户名/密码换成真实凭据（token 过期会自动重登）。远程接入用 `protoforge mcp --transport streamable-http --host 0.0.0.0 --port 8808`，客户端连 `http://<ip>:8808/mcp`。
 
-### 工具清单（24 个）
+### 工具清单（27 个）
 
 | 类别 | 工具 | 说明 |
 | --- | --- | --- |
 | 系统 | `server_info` | 验证连通性、版本、设备数（AI 第一步先调它） |
 | 协议 | `list_protocols` `start_protocol` `stop_protocol` | 协议服务管理 |
 | 模板 | `list_templates` `search_templates` | 138+ 个模板按协议/关键词检索 |
+| SCL 导入 | `inspect_scl` `import_scl_template` `import_scl_device` | IEC 61850 `.icd/.cid/.scd` → 预览多 IED/点数/跳过原因 → 导入模板或一步式创建并启动设备 |
 | 设备 | `create_device` `list_devices` `get_device` `start_device` `stop_device` `delete_device` | 模板一键建设备（默认自动启动） |
 | 点位 | `read_points` `write_point` | 读写仿真点位（等同写真实 PLC 寄存器） |
 | 场景 | `list_scenarios` `start_scenario` `stop_scenario` | 场景编排控制 |

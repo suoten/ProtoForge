@@ -1,6 +1,6 @@
 # MCP Server — let Claude / Cursor drive the simulator
 
-ProtoForge ships a built-in MCP server (`protoforge mcp`, 24 tools) so AI
+ProtoForge ships a built-in MCP server (`protoforge mcp`, 27 tools) so AI
 assistants can run the full loop: **search templates → create devices →
 read/write points → run assertions → diagnose logs**.
 
@@ -39,13 +39,14 @@ Cursor: MCP settings → Add Server):
 > streamable-http --host 0.0.0.0 --port 8808` and point clients at
 > `http://<ip>:8808/mcp`.
 
-## The 24 tools
+## The 27 tools
 
 | Category | Tools | What they do |
 |---|---|---|
 | System | `server_info` | connectivity, version, device count (call this first) |
 | Protocols | `list_protocols` `start_protocol` `stop_protocol` | protocol service management |
 | Templates | `list_templates` `search_templates` | search 138+ templates by protocol/keyword |
+| SCL import | `inspect_scl` `import_scl_template` `import_scl_device` | IEC 61850 `.icd/.cid/.scd` → preview IEDs/point counts/skip reasons → import template or one-shot create + auto-start device |
 | Devices | `create_device` `list_devices` `get_device` `start_device` `stop_device` `delete_device` | one-click device creation (auto-started) |
 | Points | `read_points` `write_point` | read/write simulated points (same as writing a real PLC register) |
 | Scenarios | `list_scenarios` `start_scenario` `stop_scenario` | scenario orchestration |

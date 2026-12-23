@@ -32,7 +32,7 @@ A: 检查协议服务已启动、IP 与端口（Modbus TCP 默认 502）、跨�
 - 39 种协议：35 从站/设备仿真（含 Beckhoff ADS、Atlas Copco、SL 651-2014、DL/T 645 2007/1997、DL/T 698.45、Q/GDW 376.1、OPC-UA Server/Client）+ 4 主站模式（Modbus/S7/IEC104/DNP3 Master）
 - 138+ 设备模板；4 个基础行业包（电力/水务/楼宇/燃气热力）
 - 字节级黄金用例 CI 门禁；1000 设备 tick 1.1ms（性能白皮书可复现）
-- MCP Server（24 工具）：Claude/Cursor 等 AI 助手直接操作仿真器
+- MCP Server（27 工具）：Claude/Cursor 等 AI 助手直接操作仿真器
 - AI 点表提取：说明书原文 → 结构化点表（本地 Ollama，结论强制带出处）
 - MIT 开源，商用免费，无功能/设备数限制
 - 注意：PyPI 的 protoforge 包是无关项目，安装名是 protoforge-sim

@@ -6,7 +6,7 @@ description: Simulate 39 industrial protocols (Modbus TCP/RTU, Siemens S7, OPC U
 # ProtoForge — virtual industrial device lab
 
 ProtoForge simulates 39 kinds of industrial devices on a laptop. Drive it via
-MCP tools (24 tools) or the REST API/CLI.
+MCP tools (27 tools) or the REST API/CLI.
 
 ## Setup (once)
 
@@ -24,11 +24,12 @@ Then register the MCP server in the client:
 
 Full guide: MCP_QUICKSTART.md in https://github.com/suoten/ProtoForge
 
-## Core MCP tools (24 total)
+## Core MCP tools (27 total)
 
 | Task | Tools |
 |---|---|
 | Discover what's available | `server_info`, `list_protocols`, `list_templates` |
+| IEC 61850 SCL/ICD import | `inspect_scl`, `import_scl_template`, `import_scl_device` |
 | Create/remove devices | `create_device_from_template`, `create_device`, `delete_device` |
 | Read/write values | `read_points`, `write_point`, `list_points` |
 | Fault injection | `inject_fault` (sensor stuck/drift/noise, disconnect, packet loss...), `clear_fault` |

@@ -78,6 +78,12 @@ def _mock_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"tags": ["modbus", "bacnet"]})
     if path == "/templates/tpl1/instantiate" and method == "POST":
         return httpx.Response(200, json={"id": "dev1", "status": "created"})
+    if path == "/templates/inspect-scl" and method == "POST":
+        return httpx.Response(200, json={"source": "test.icd", "header": {},
+                                         "ieds": [{"name": "IED1", "points": 2}]})
+    if path == "/templates/import-scl" and method == "POST":
+        return httpx.Response(200, json={"template": {"id": "iec61850-scl-ied1"},
+                                         "report": {"ied": "IED1", "imported": 2}})
 
     # Scenarios
     if path == "/scenarios" and method == "GET":
@@ -377,6 +383,8 @@ class TestProtoForgeClient:
             assert len(c.list_template_tags()) == 2
             assert c.instantiate_template("tpl1", "dev1", "Test")["id"] == "dev1"
             assert c.instantiate_template("tpl1", "dev1", "Test", {"port": 502})["id"] == "dev1"
+            assert c.inspect_scl("<SCL/>", "test.icd")["ieds"][0]["name"] == "IED1"
+            assert c.import_scl("<SCL/>", "IED1", "test.icd")["template"]["id"] == "iec61850-scl-ied1"
 
     def test_scenarios(self):
         with _make_sync_client() as c:
@@ -671,6 +679,8 @@ class TestAsyncProtoForgeClient:
         async with _make_async_client() as c:
             assert len(await c.list_templates()) == 1
             assert (await c.get_template("tpl1"))["id"] == "tpl1"
+            assert (await c.inspect_scl("<SCL/>", "test.icd"))["source"] == "test.icd"
+            assert (await c.import_scl("<SCL/>", "IED1", "test.icd"))["report"]["ied"] == "IED1"
 
     @pytest.mark.asyncio
     async def test_scenarios(self):

@@ -166,6 +166,49 @@ class MCPBackend:
     def connection_guide(self, device_id: str) -> dict[str, Any]:
         return self.call("get_device_connection_guide", device_id)
 
+    # ---------- IEC 61850 SCL/ICD 导入 ----------
+
+    def inspect_scl(self, scl: str, filename: str = "") -> dict[str, Any]:
+        return self.call("inspect_scl", scl, filename=filename)
+
+    def import_scl_template(self, scl: str, ied: str = "",
+                            filename: str = "") -> dict[str, Any]:
+        return self.call("import_scl", scl, ied=ied, filename=filename)
+
+    def import_scl_device(self, scl: str, ied: str = "", filename: str = "",
+                          name: str = "", device_id: str = "",
+                          protocol_config: dict[str, Any] | None = None) -> dict[str, Any]:
+        """一步式：SCL → 模板 → 实例化 → 创建并自动启动设备。"""
+        imported = self.import_scl_template(scl, ied=ied, filename=filename)
+        template = imported.get("template") or {}
+        template_id = template.get("id")
+        if not template_id:
+            raise ValueError("import-scl response is missing template.id")
+        resolved_id = device_id or template_id
+        resolved_name = name or template.get("name") or template_id
+        device_config = self.call("instantiate_template", template_id, resolved_id,
+                                  resolved_name, protocol_config=protocol_config)
+        created = self.call(
+            "create_device", resolved_id, resolved_name,
+            device_config.get("protocol") or template.get("protocol", ""),
+            points=device_config.get("points") or [],
+            template_id=template_id,
+            protocol_config=device_config.get("protocol_config"),
+        )
+        report = imported.get("report") or {}
+        return {
+            "template": {
+                "id": template_id,
+                "name": template.get("name", resolved_name),
+                "protocol": template.get("protocol", ""),
+                "point_count": len(template.get("points") or []),
+                "imported": report.get("imported"),
+                "skipped": report.get("skipped"),
+            },
+            "report": report,
+            "device": created,
+        }
+
     def ai_extract_points(self, text: str, protocol_hint: str = "") -> dict[str, Any]:
         return self.call("ai_extract_points", text, protocol_hint=protocol_hint)
 
@@ -190,8 +233,10 @@ def build_mcp_server(backend: MCPBackend) -> "FastMCP":
             "ProtoForge industrial protocol simulator control tools. "
             "Typical verify loop: search_templates -> create_device (auto-started) -> "
             "read_points / write_point -> quick_test -> connection_guide tells your client "
-            "code which host:port to connect. All tools return a JSON string; check the "
-            "'ok' field first."
+            "code which host:port to connect. For IEC 61850 .icd/.cid/.scd files use "
+            "inspect_scl to preview IEDs, then import_scl_template or one-shot "
+            "import_scl_device (import + instantiate + create device). All tools return "
+            "a JSON string; check the 'ok' field first."
         ),
     )
 
@@ -224,6 +269,24 @@ def build_mcp_server(backend: MCPBackend) -> "FastMCP":
     def search_templates(query: str, limit: int = 15) -> str:
         """Search device templates by keyword, e.g. 'siemens', '水表', 'camera'."""
         return _safe(backend.search_templates, query, limit)
+
+    @mcp.tool()
+    def inspect_scl(scl: str, filename: str = "") -> str:
+        """Preview an IEC 61850 SCL/ICD/CID/SCD document without saving: returns header and each IED with point/skipped counts, skip reasons, logical devices and up to 30 preview points. Call this first for multi-IED files to get IED names."""
+        return _safe(backend.inspect_scl, scl, filename)
+
+    @mcp.tool()
+    def import_scl_template(scl: str, ied: str = "", filename: str = "") -> str:
+        """Import one IED from an IEC 61850 SCL/ICD/CID/SCD document as a persistent device template. For multi-IED files specify ied (case-insensitive; see inspect_scl). Returns template plus report with imported/skipped counts and skip_reasons."""
+        return _safe(backend.import_scl_template, scl, ied, filename)
+
+    @mcp.tool()
+    def import_scl_device(scl: str, ied: str = "", filename: str = "",
+                          name: str = "", device_id: str = "",
+                          protocol_config: dict | None = None) -> str:
+        """One-shot IEC 61850 flow: import the selected IED as a template, instantiate it, and create + auto-start the simulated device. Specify ied for multi-IED files. Returns template summary, import report and device info; follow with read_points and connection_guide."""
+        return _safe(backend.import_scl_device, scl, ied, filename, name, device_id,
+                     protocol_config)
 
     @mcp.tool()
     def create_device(template_id: str, name: str, device_id: str = "", start: bool = True,
@@ -361,7 +424,7 @@ def run_mcp(server_url: str = "", username: str = "", password: str = "",
 
     # stdio 传输复用 stdout 走协议帧，横幅必须打到 stderr
     print(f"+ ProtoForge MCP Server 就绪 -> {backend.base_url} (transport={transport})", file=sys.stderr)
-    print("  tools: 24 (system/protocols/templates/devices/points/scenarios/logs/tests/guide/ai)", file=sys.stderr)
+    print("  tools: 27 (system/protocols/templates/devices/points/scenarios/logs/tests/guide/scl/ai)", file=sys.stderr)
     if transport == "streamable-http":
         mcp.settings.host = host
         mcp.settings.port = port

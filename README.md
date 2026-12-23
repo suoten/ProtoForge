@@ -76,7 +76,7 @@ Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same resu
 
 ## MCP Server — your AI drives the lab
 
-`protoforge mcp` exposes 24 tools over MCP (stdio or streamable-http) and is
+`protoforge mcp` exposes 27 tools over MCP (stdio or streamable-http) and is
 listed in the official MCP Registry as `io.github.suoten/protoforge`.
 
 ```json
@@ -124,7 +124,7 @@ Performance reference: single instance handles 500+ concurrent devices, Modbus r
 
 | Topic | Link |
 |---|---|
-| MCP server full guide (24 tools, AI datasheet import, AI triage) | [docs/en/mcp.md](docs/en/mcp.md) |
+| MCP server full guide (27 tools, AI datasheet import, AI triage) | [docs/en/mcp.md](docs/en/mcp.md) |
 | Getting started (5 minutes, password internals) | [docs/en/getting-started.md](docs/en/getting-started.md) |
 | Troubleshooting (persistence, VM networking, comms diagnosis, Modbus codes) | [docs/en/troubleshooting.md](docs/en/troubleshooting.md) |
 | Connecting clients — per-protocol examples & PLC address mapping | [docs/en/connecting-clients.md](docs/en/connecting-clients.md) |

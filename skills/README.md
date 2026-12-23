@@ -63,7 +63,7 @@ claude mcp add --scope user protoforge-mcp -- uvx "protoforge-sim[mcp]"
 
 ### 3. 验证
 
-重启客户端后应看到 `protoforge`（24 个工具）。依次试这三句：
+重启客户端后应看到 `protoforge`（27 个工具）。依次试这三句：
 
 ```
 用 ProtoForge 建一台三相电能表，给我看实时值

@@ -222,6 +222,17 @@ class ProtoForgeClient:
         body = {"protocol_config": protocol_config} if protocol_config else None
         return self._post(f"/templates/{template_id}/instantiate", params=params, json=body)
 
+    # ------ IEC 61850 SCL/ICD 导入（v1.20.0） ------
+
+    def inspect_scl(self, scl: str, filename: str = "") -> dict[str, Any]:
+        """解析 SCL/ICD 预览（不落库）：IED 列表、点数/跳过统计与点表摘要。"""
+        return self._post("/templates/inspect-scl", json={"scl": scl, "filename": filename})
+
+    def import_scl(self, scl: str, ied: str = "", filename: str = "") -> dict[str, Any]:
+        """IEC 61850 SCL/ICD → 设备模板（注册并持久化）；多 IED 时需指定 ied。"""
+        return self._post("/templates/import-scl",
+                          json={"scl": scl, "ied": ied, "filename": filename})
+
     def list_scenarios(self) -> list[Any]:
         return self._unwrap_list("/scenarios", "scenarios")
 
@@ -849,6 +860,18 @@ class AsyncProtoForgeClient:
         params = {"device_id": device_id, "device_name": device_name}
         body = {"protocol_config": protocol_config} if protocol_config else None
         return await self._post(f"/templates/{template_id}/instantiate", params=params, json=body)
+
+    # ------ IEC 61850 SCL/ICD 导入（v1.20.0） ------
+
+    async def inspect_scl(self, scl: str, filename: str = "") -> dict[str, Any]:
+        """解析 SCL/ICD 预览（不落库）：IED 列表、点数/跳过统计与点表摘要。"""
+        return await self._post("/templates/inspect-scl",
+                                json={"scl": scl, "filename": filename})
+
+    async def import_scl(self, scl: str, ied: str = "", filename: str = "") -> dict[str, Any]:
+        """IEC 61850 SCL/ICD → 设备模板（注册并持久化）；多 IED 时需指定 ied。"""
+        return await self._post("/templates/import-scl",
+                                json={"scl": scl, "ied": ied, "filename": filename})
 
     async def list_scenarios(self) -> list[Any]:
         return await self._unwrap_list("/scenarios", "scenarios")

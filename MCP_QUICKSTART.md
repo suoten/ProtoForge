@@ -1,6 +1,6 @@
 # MCP Quickstart — from zero to Claude reading a register in 5 minutes
 
-ProtoForge ships a built-in MCP server (`protoforge mcp`, 24 tools) that lets
+ProtoForge ships a built-in MCP server (`protoforge mcp`, 27 tools) that lets
 Claude Desktop, Cursor or any MCP client drive the simulator in natural
 language: create devices, read/write points, inject faults, run assertions.
 
@@ -38,7 +38,7 @@ protoforge demo            # boots all protocol cores + sample devices
 **Cursor** — add the same block to `~/.cursor/mcp.json` (MCP settings → Add
 new global MCP server).
 
-Restart the client. You should see `protoforge` with 24 tools.
+Restart the client. You should see `protoforge` with 27 tools.
 
 ## 3. Ask Claude to drive it
 
