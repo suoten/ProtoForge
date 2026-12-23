@@ -1256,7 +1256,33 @@ ProtoForge 内置完整的仿真测试框架，支持 14 种断言类型和 HTML
 | `toggle`        | 切换布尔值               |
 | `increment`     | 递增                  |
 | `decrement`     | 递减                  |
+| `expression`    | 表达式动作：按源点位实时计算目标值（v1.21.0+） |
 | `inject_fault`  | 注入故障（传感器噪声/漂移/卡死等）  |
+
+**expression 表达式动作**（比例联动/跨点计算）：
+
+- 表达式字符串触发时实时求值，写入目标点位。可用变量：
+  - `value` — 源点位当前值
+  - `current` — 目标点位当前值
+  - `src('point_name')` — 源设备**任意点位**当前值（v1.21.3+，跨点公式）
+- 求值复用 SafeEval 安全沙箱，失败或结果为 None 时跳过写入（不落脏值）
+- **示例（水厂加药：泵频率×冲程×系数 → 流量计实时流量）**：
+
+```json
+{
+  "rule_type": "collaboration",
+  "source_device_id": "dosing-pump",
+  "source_point": "pump_freq",
+  "condition": {"operator": ">=", "value": 0},
+  "actions": [
+    {"target_device_id": "flow-meter", "target_point": "flow_rate",
+     "action_type": "expression", "value": "value * src('pump_stroke') / 100 * 3.6"}
+  ],
+  "cooldown": 2
+}
+```
+
+- 完整示例场景见 [examples/scenarios/demo-dosing.json](examples/scenarios/demo-dosing.json)（加药泵比例投加 + 停泵 + 低液位报警 + 药剂累计）
 
 **协同联动示例**（温度超 80°C → 启动风扇 → 注入传感器噪声）：
 

@@ -69,6 +69,14 @@
     <n-modal v-model:show="showImportModal" preset="card" :title="t('scenarios.importScene')" style="width:min(500px, 90vw)">
       <n-space vertical>
         <n-alert type="info" :bordered="false">{{ t('scenarios.importHint') }}</n-alert>
+        <!-- v1.22.0: 内置示例场景一键导入（社区案例：水厂加药联动） -->
+        <div v-if="scenarioExamples.length" style="font-size:13px">
+          <div style="font-weight:600;margin-bottom:4px">{{ t('scenarios.examplesTitle') }}</div>
+          <n-button v-for="ex in scenarioExamples" :key="ex.key" size="small" style="margin:0 6px 6px 0"
+                    @click="importJson = JSON.stringify(ex.config, null, 2)">
+            {{ ex.label }}
+          </n-button>
+        </div>
         <n-input v-model:value="importJson" type="textarea" :rows="8" :placeholder="t('scenarios.importPlaceholder')" />
       </n-space>
       <template #action>
@@ -91,6 +99,7 @@ import { ref, computed, h, onMounted } from 'vue'
 import { NSpace, NButton, NDataTable, NModal, NForm, NFormItem, NInput, NTag, NAlert, NCard, NText, useMessage, useDialog } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
+import { scenarioExamples } from '../scenarioExamples.js'  // v1.22.0: 内置示例场景一键导入
 
 import { useRouter } from 'vue-router'
 

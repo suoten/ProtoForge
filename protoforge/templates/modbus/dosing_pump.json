@@ -1,0 +1,70 @@
+{
+  "id": "modbus_dosing_pump",
+  "name": "加药泵（计量泵）",
+  "protocol": "modbus_tcp",
+  "description": "水处理加药间计量泵：运行状态、运行频率 (Hz)、冲程 (%)，配合流量计与场景 expression 规则可实现频率×冲程×系数的比例投加联动",
+  "manufacturer": "Generic",
+  "model": "DP-100",
+  "points": [
+    {
+      "name": "pump_run",
+      "address": "0",
+      "data_type": "bool",
+      "description": "运行状态",
+      "access": "rw",
+      "generator_type": "fixed",
+      "fixed_value": false
+    },
+    {
+      "name": "pump_freq",
+      "address": "2",
+      "data_type": "float32",
+      "unit": "Hz",
+      "description": "运行频率",
+      "access": "rw",
+      "generator_type": "fixed",
+      "min_value": 0.0,
+      "max_value": 50.0,
+      "fixed_value": 0.0
+    },
+    {
+      "name": "pump_stroke",
+      "address": "4",
+      "data_type": "float32",
+      "unit": "%",
+      "description": "冲程",
+      "access": "rw",
+      "generator_type": "fixed",
+      "min_value": 0.0,
+      "max_value": 100.0,
+      "fixed_value": 50.0
+    },
+    {
+      "name": "chem_level",
+      "address": "6",
+      "data_type": "float32",
+      "unit": "m",
+      "description": "药剂罐液位",
+      "access": "r",
+      "generator_type": "random",
+      "min_value": 0.3,
+      "max_value": 1.2
+    },
+    {
+      "name": "alarm_low_level",
+      "address": "8",
+      "data_type": "bool",
+      "description": "药剂罐低液位报警",
+      "access": "r",
+      "generator_type": "fixed",
+      "fixed_value": false
+    }
+  ],
+  "protocol_config": {},
+  "tags": [
+    "加药泵",
+    "泵",
+    "水务",
+    "水处理"
+  ]
+}

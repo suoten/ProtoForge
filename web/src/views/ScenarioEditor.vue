@@ -77,6 +77,13 @@
         <n-form-item :label="t('scenarioEditor.actionType')">  <!-- FIXED-P1: 动作类型选择器 -->
           <n-select v-model:value="newRule.actionType" :options="actionTypeOptions" :placeholder="t('common.selectPlaceholder')" style="width: 160px" />
         </n-form-item>
+        <!-- v1.21.0+ expression 表达式联动（水厂加药：泵频率×冲程→流量计） -->
+        <n-form-item :label="t('scenarioEditor.expressionLabel')" v-if="newRule.actionType === 'expression'">
+          <n-input v-model:value="newRule.expression" type="textarea" :rows="2" placeholder="value * src('pump_stroke') / 100 * 3.6" />
+        </n-form-item>
+        <n-alert v-if="newRule.actionType === 'expression'" type="info" :bordered="false" style="margin-bottom:8px">
+          <div style="font-size:12px;line-height:1.6">{{ t('scenarioEditor.expressionHint') }}</div>
+        </n-alert>
         <n-form-item :label="t('scenarioEditor.targetValue')" v-if="newRule.actionType === 'set'">
           <n-input v-model:value="newRule.targetValue" :placeholder="t('scenarioEditor.targetValuePlaceholder')" />
         </n-form-item>
@@ -242,6 +249,7 @@ const ruleTypeOptions = computed(() => [
   { label: t('scenarioEditor.valueChangeTrigger'), value: 'value_change' },
   { label: t('scenarioEditor.timerTrigger'), value: 'timer' },
   { label: t('scenarioEditor.scriptTrigger'), value: 'script' },
+  { label: t('scenarioEditor.collabTrigger'), value: 'collaboration' },  // FIXED(社区案例): 协同规则此前只能在 JSON 里配，UI 配不出
 ])
 
 const actionTypeOptions = computed(() => [  // FIXED-P1: 动作类型选项
@@ -249,6 +257,7 @@ const actionTypeOptions = computed(() => [  // FIXED-P1: 动作类型选项
   { label: t('scenarioEditor.actionToggle'), value: 'toggle' },
   { label: t('scenarioEditor.actionIncrement'), value: 'increment' },
   { label: t('scenarioEditor.actionDecrement'), value: 'decrement' },
+  { label: t('scenarioEditor.actionExpression'), value: 'expression' },  // v1.21.0: 表达式联动
 ])
 
 const pointEditColumns = computed(() => [
@@ -269,7 +278,7 @@ const generatorOptions = i18nGeneratorOptions
 function onConnect(params) {
   pendingConnection.value = params
   editingEdgeId.value = null
-  newRule.value = { name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', cooldown: 0 }
+  newRule.value = { name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', expression: '', cooldown: 0 }
   showRuleModal.value = true
 }
 
@@ -416,7 +425,8 @@ async function loadScenario(scenarioId) {
       operator: rule.operator || rule.condition?.operator || '>',
       threshold: rule.threshold ?? rule.condition?.value ?? 0,
       cooldown: rule.cooldown ?? rule.condition?.cooldown ?? 0,
-      actionType: rule.actionType || rule.condition?.action || 'set',
+      actionType: rule.actionType || rule.condition?.action || rule.actions?.[0]?.action_type || 'set',
+      expression: rule.expression ?? rule.actions?.find(a => a.action_type === 'expression')?.value ?? '',
     })
     const deviceIds = new Set((scenario.devices || []).map(d => d.id))
     const orphanRules = []
@@ -463,22 +473,45 @@ async function saveScenarioLayout() {
       protocol_config: n.data.protocol_config || {},
       position: n.position,
     }))
-    const rules = edges.value.filter(e => e.source && e.target).map(e => ({  // FIXED: 过滤无source/target的边
-      id: e.id, name: e.data?.rule?.name || e.data?.label || 'Rule',
-      rule_type: e.data?.rule?.ruleType || 'threshold',
-      source_device_id: e.source.replace('node-', '') || '',
-      source_point: e.data?.rule?.sourcePoint || 'value',
-      target_device_id: e.target?.replace('node-', '') || '',
-      target_point: e.data?.rule?.targetPoint || 'alarm',
-      target_value: e.data?.rule?.targetValue || 'true',
-      condition: {
-        operator: e.data?.rule?.operator || '>',
-        value: e.data?.rule?.threshold || 0,
-        cooldown: e.data?.rule?.cooldown || 0,
-        action: e.data?.rule?.actionType || 'set',  // FIXED-P1: 传递动作类型到后端
-      },
-      enabled: true,
-    })).filter(r => r.source_device_id && r.target_device_id)
+    const rules = edges.value.filter(e => e.source && e.target).map(e => {  // FIXED: 过滤无source/target的边
+      const r = e.data?.rule || {}
+      const base = {
+        id: e.id, name: r.name || e.data?.label || 'Rule',
+        source_device_id: e.source.replace('node-', '') || '',
+        source_point: r.sourcePoint || 'value',
+        target_device_id: e.target?.replace('node-', '') || '',
+        target_point: r.targetPoint || 'alarm',
+        enabled: true,
+      }
+      // FIXED(社区案例): expression 动作必须走协同引擎（scenario 引擎不支持表达式），
+      // 存为 rule_type=collaboration + actions 数组；协同规则统一走 actions 链
+      if (r.ruleType === 'collaboration' || r.actionType === 'expression') {
+        const actionValue = r.actionType === 'expression' ? (r.expression || 'value') : (r.targetValue || 'true')
+        return {
+          ...base,
+          rule_type: 'collaboration',
+          condition: { operator: r.operator || '>', value: r.threshold || 0 },
+          actions: [{
+            target_device_id: base.target_device_id,
+            target_point: base.target_point,
+            action_type: r.actionType || 'set',
+            value: actionValue,
+          }],
+          cooldown: r.cooldown || 0,
+        }
+      }
+      return {
+        ...base,
+        rule_type: r.ruleType || 'threshold',
+        target_value: r.targetValue || 'true',
+        condition: {
+          operator: r.operator || '>',
+          value: r.threshold || 0,
+          cooldown: r.cooldown || 0,
+          action: r.actionType || 'set',  // FIXED-P1: 传递动作类型到后端
+        },
+      }
+    }).filter(r => r.source_device_id && r.target_device_id)
 
     const failedDevices = []
     for (const dc of deviceConfigs) {

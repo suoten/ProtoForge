@@ -70,14 +70,14 @@ def test_three_demo_scenarios_exist_and_valid():
     """锅炉房/产线/泵站三个演示场景 JSON 可被 ScenarioConfig 加载。"""
     from protoforge.models.scenario import ScenarioConfig
     files = sorted(SCENARIOS.glob("demo-*.json"))
-    assert len(files) == 3, [f.name for f in files]
+    assert len(files) == 4, [f.name for f in files]
     names = set()
     for f in files:
         data = json.loads(f.read_text(encoding="utf-8"))
         cfg = ScenarioConfig(**data)  # 校验失败即抛
         names.add(cfg.id)
         assert cfg.devices, f"{f.name} 无设备"
-    assert names == {"demo-boiler", "demo-line", "demo-pump"}
+    assert names == {"demo-boiler", "demo-line", "demo-pump", "demo-dosing"}
 
 
 def test_demo_scenarios_have_lifecycle_rules():
