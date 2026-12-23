@@ -65,14 +65,17 @@
           <n-select v-model:value="newRule.ruleType" :options="ruleTypeOptions" :placeholder="t('common.selectPlaceholder')" />
         </n-form-item>
         <n-form-item :label="t('scenarioEditor.sourcePoint')">
-          <n-input v-model:value="newRule.sourcePoint" :placeholder="t('scenarioEditor.sourcePointPlaceholder')" />
+          <!-- FIXED(社区反馈 2026-12-23): 源/目标测点改为下拉选择（选项=连线两端设备的点位），tag 模式保留手输兜底 -->
+          <n-select v-model:value="newRule.sourcePoint" :options="sourcePointOptions" filterable tag
+                    :placeholder="t('scenarioEditor.sourcePointPlaceholder')" />
         </n-form-item>
         <n-form-item :label="t('scenarioEditor.condition')">
           <n-select v-model:value="newRule.operator" :options="operatorOptions" :placeholder="t('common.selectPlaceholder')" style="width: 140px" />
           <n-input-number v-model:value="newRule.threshold" style="width: 150px" />
         </n-form-item>
         <n-form-item :label="t('scenarioEditor.targetPoint')">
-          <n-input v-model:value="newRule.targetPoint" :placeholder="t('scenarioEditor.targetPointPlaceholder')" />
+          <n-select v-model:value="newRule.targetPoint" :options="targetPointOptions" filterable tag
+                    :placeholder="t('scenarioEditor.targetPointPlaceholder')" />
         </n-form-item>
         <n-form-item :label="t('scenarioEditor.actionType')">  <!-- FIXED-P1: 动作类型选择器 -->
           <n-select v-model:value="newRule.actionType" :options="actionTypeOptions" :placeholder="t('common.selectPlaceholder')" style="width: 160px" />
@@ -285,6 +288,7 @@ const generatorOptions = i18nGeneratorOptions
 
 function onConnect(params) {
   pendingConnection.value = params
+  ruleEdgeCtx.value = { source: params.source, target: params.target }
   editingEdgeId.value = null
   newRule.value = { name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', expression: '', cooldown: 0 }
   showRuleModal.value = true
@@ -297,9 +301,21 @@ function openSelfRule(deviceId) {
   if (!nodes.value.find(n => n.id === flowId)) return
   editingEdgeId.value = null
   pendingConnection.value = { source: flowId, target: flowId }
+  ruleEdgeCtx.value = { source: flowId, target: flowId }
   newRule.value = { name: '', ruleType: 'collaboration', sourcePoint: '', operator: '==', threshold: 1, targetPoint: '', targetValue: 'true', expression: '', cooldown: 0 }
   showRuleModal.value = true
 }
+
+// 规则弹窗的源/目标测点下拉选项：取连线两端设备节点的点位列表
+const ruleEdgeCtx = ref({ source: '', target: '' })
+function nodePointOptions(flowId) {
+  const node = nodes.value.find(n => n.id === flowId)
+  return (node?.data?.points || [])
+    .filter(p => p.name)
+    .map(p => ({ label: `${p.name} (${p.address ?? ''})`, value: p.name }))
+}
+const sourcePointOptions = computed(() => nodePointOptions(ruleEdgeCtx.value.source))
+const targetPointOptions = computed(() => nodePointOptions(ruleEdgeCtx.value.target))
 
 function onNodeDoubleClick({ node }) {
   const deviceData = node.data || {}
@@ -311,6 +327,7 @@ function onNodeDoubleClick({ node }) {
 function onEdgeDoubleClick({ edge }) {
   const rule = edge.data?.rule || {}
   editingEdgeId.value = edge.id
+  ruleEdgeCtx.value = { source: edge.source, target: edge.target }
   const condition = rule.condition || {}
   newRule.value = {
     name: rule.name || edge.data?.label || '',
