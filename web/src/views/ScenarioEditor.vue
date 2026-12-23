@@ -33,6 +33,11 @@
       </VueFlow>
     </div>
 
+    <!-- FIXED(社区反馈 2026-12-23): 两条规则连线重叠时点不到下层 —— 规则列表可独立编辑/删除每条规则 -->
+    <n-card v-if="rulesList.length" size="small" :title="`${t('scenarioEditor.ruleList')} (${rulesList.length})`">
+      <n-data-table :columns="ruleListColumns" :data="rulesList" size="small" :bordered="false" />
+    </n-card>
+
     <n-modal v-model:show="showAddDeviceModal" preset="card" :title="t('scenarioEditor.addDeviceNode')" style="width: 500px">
       <n-form :model="newNode" label-placement="left" label-width="80">
         <n-form-item :label="t('scenarioEditor.deviceId')">
@@ -110,6 +115,8 @@
       </n-form>
       <template #action>
         <n-space>
+          <!-- FIXED(社区反馈 2026-12-23): 编辑已有规则时可直接删除（重叠连线选不中的兜底入口） -->
+          <n-button v-if="editingEdgeId" type="error" @click="deleteEditingRule">{{ t('common.delete') }}</n-button>
           <n-button @click="showRuleModal = false">{{ t('common.cancel') }}</n-button>
           <n-button type="primary" @click="confirmRule">{{ t('common.confirm') }}</n-button>
         </n-space>
@@ -143,7 +150,7 @@ import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import {
   NSpace, NButton, NSelect, NModal, NForm, NFormItem, NInput, NInputNumber,
-  NTag, NDataTable, useMessage, useDialog
+  NTag, NDataTable, NCard, useMessage, useDialog
 } from 'naive-ui'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import api from '../api.js'
@@ -348,6 +355,10 @@ function onEdgeDoubleClick({ edge }) {
   editingEdgeId.value = edge.id
   ruleEdgeCtx.value = { source: edge.source, target: edge.target }
   const condition = rule.condition || {}
+  // FIXED(社区反馈 2026-12-23): 编辑已有规则时恢复完整字段（多条件/逻辑/动作类型/表达式此前会丢失）
+  const conds = Array.isArray(condition.conditions) && condition.conditions.length
+    ? condition.conditions.map(c => ({ operator: c.operator || '>', value: c.value ?? 0 }))
+    : [{ operator: condition.operator || rule.operator || '>', value: condition.value ?? rule.threshold ?? 0 }]
   newRule.value = {
     name: rule.name || edge.data?.label || '',
     ruleType: rule.rule_type || rule.ruleType || 'threshold',
@@ -356,10 +367,58 @@ function onEdgeDoubleClick({ edge }) {
     threshold: condition.value ?? rule.threshold ?? 0,
     targetPoint: rule.target_point || rule.targetPoint || 'alarm',
     targetValue: rule.target_value ?? rule.targetValue ?? 'true',
+    actionType: rule.action_type || rule.actionType || 'set',
+    expression: rule.expression || rule.value || '',
     cooldown: condition.cooldown ?? rule.cooldown ?? 0,
+    conditions: conds,
+    logic: condition.logic || 'and',
   }
   showRuleModal.value = true
 }
+
+// ---------------------------------------------------------------------------
+// FIXED(社区反馈 2026-12-23): 规则列表 —— 两条连线重叠时画布上点不到下层规则，
+// 列表可独立编辑/删除每条规则（不受重叠影响）
+// ---------------------------------------------------------------------------
+const rulesList = computed(() => edges.value
+  .filter(e => e.type === 'rule' && e.data?.rule)
+  .map(e => ({
+    id: e.id,
+    name: e.data.rule.name || e.data.label || '-',
+    path: `${nodeLabel(e.source)} → ${nodeLabel(e.target)}`,
+  })))
+function nodeLabel(flowId) {
+  return nodes.value.find(n => n.id === flowId)?.data?.label || flowId
+}
+function editRuleFromList(edgeId) {
+  const edge = edges.value.find(e => e.id === edgeId)
+  if (edge) onEdgeDoubleClick({ edge })
+}
+function deleteRuleEdge(edgeId) {
+  const idx = edges.value.findIndex(e => e.id === edgeId)
+  if (idx !== -1) {
+    edges.value.splice(idx, 1)
+    hasUnsavedChanges.value = true
+    message.success(t('scenarioEditor.ruleDeleted'))
+  }
+}
+function deleteEditingRule() {
+  if (editingEdgeId.value) deleteRuleEdge(editingEdgeId.value)
+  editingEdgeId.value = null
+  showRuleModal.value = false
+  pendingConnection.value = null
+}
+const ruleListColumns = computed(() => [
+  { title: t('scenarioEditor.ruleName'), key: 'name', ellipsis: { tooltip: true } },
+  { title: t('scenarioEditor.rulePath'), key: 'path', width: 260, ellipsis: { tooltip: true } },
+  {
+    title: t('common.action'), key: 'actions', width: 130,
+    render: (row) => h('div', { style: 'display:flex;gap:6px' }, [
+      h(NButton, { size: 'tiny', onClick: () => editRuleFromList(row.id) }, () => t('common.edit')),
+      h(NButton, { size: 'tiny', type: 'error', onClick: () => deleteRuleEdge(row.id) }, () => t('common.delete')),
+    ]),
+  },
+])
 
 function addPoint() {
   editingPoints.value.push({ name: '', address: String(editingPoints.value.length), data_type: 'float32', generator_type: 'random', gen_interval: 0, min_value: 0, max_value: 100 })
