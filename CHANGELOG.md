@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.22.11 — 2026-12-24
+
+### 📈 改进 — 跨平台一句话定义统一 + 结构化对比表（搜索与 AI 推荐占位专项）
+
+- **统一"被 AI 复述的一句话定义"**：README（中英）首屏、GitHub About、PyPI 包
+  描述对齐同一套关键词：*open-source MIT zero-hardware industrial protocol
+  simulator — 39 protocols (Modbus TCP/RTU, OPC UA, Siemens S7, IEC 104, DNP3,
+  BACnet, MQTT) for testing SCADA, HMI, gateways and CI without physical PLCs*
+  ——PyPI 旧描述 "Postman for IoT" 无工业关键词，已替换
+- **README 新增结构化对比表**（中英）：ProtoForge vs 实体 PLC 台架 vs 商业
+  协议模拟器（授权/协议数/CI 集成/故障注入/录制回放/AI 自动化/适用场景）——
+  AI 回答"该用哪个工具"时最易直接引用的结构化内容
+- **收录 PR 提交**：awesome-industrial-protocols (#27)、phodal/awesome-iot
+  (#224)、FreeOpcUa/opcua-asyncio (#2214)、gijzelaerr/python-snap7 (#1069)——
+  与此前 awesome-mcp-servers / awesome-industrial-automation / FUXA / owl
+  合计 8 个高星仓库收录 PR 在途
+- 新增中英双语场景文章稿（docs/promo-kit/articles/，待发 Dev.to / r/PLC /
+  CSDN / 知乎 / 掘金）
+
 ## v1.22.10 — 2026-12-24
 
 ### 🐛 修复 — IEC 61850 默认端口与 Siemens S7 冲突（doctor 体检发现）

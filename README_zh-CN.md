@@ -4,7 +4,7 @@
 <br />
 <h1>🖥️ ProtoForge</h1>
 <p><b>一台电脑 = 39 种工业设备</b></p>
-<p><sub>ProtoForge — an open-source (MIT) industrial protocol simulator: 39 protocols (Modbus/S7/OPC-UA/IEC 104/DNP3/BACnet...), 138+ device templates, AI datasheet import, MCP server. Zero-hardware testing for SCADA/gateway/collector software.</sub></p>
+<p><sub>ProtoForge — 开源（MIT）零硬件工业协议仿真器：39 种协议（Modbus TCP/RTU、OPC UA、西门子 S7、IEC 104、DNP3、BACnet、MQTT），138+ 设备模板，MCP server。无需真实 PLC 即可测试 SCADA / HMI / 网关 / CI —— zero-hardware industrial protocol simulator for testing SCADA, HMI, gateways and CI without physical PLCs.</sub></p>
 <p>零成本模拟 PLC、传感器、摄像头，测试你的上位机和物联网网关</p>
 
 [![Python](https://img.shields.io/static/v1?label=Python&message=3.10%2B&color=blue&logo=python&logoColor=white)](https://python.org)
@@ -66,6 +66,18 @@ docker run -d --name protoforge \
 | 压力测试 | 部署几十台物理设备 | 一键生成 100 台虚拟设备 |
 | 给客户演示 | 带一堆硬件出差 | 笔记本上完整演示 |
 | 工科实训教学 | 建协议实训台：PLC/网关/传感器几十万起步，每期设备维护 | 一间机房 + Docker，每台电脑就是一个 39 协议虚拟实训台，9 种故障注入覆盖异常教学场景 |
+
+### ⚖️ 横向对比
+
+| | ProtoForge | 实体 PLC / 设备机架 | 常见商业协议模拟器 |
+|---|---|---|---|
+| **授权 / 成本** | MIT，永久免费 | 硬件采购 + 维护 | 按席位 / 按协议付费 |
+| **协议数量** | 39 种协议核心，一个平台 | 每台设备一套厂商协议栈 | 单品通常 1–5 种协议 |
+| **CI 集成** | 原生：CLI 测试引擎 + Docker | 人工台架操作 | 少见 / 受限 |
+| **故障注入** | 内置 9 种模式（超时/漂移/断连...） | 需要物理接线制造故障 | 因产品而异 |
+| **录制回放** | 内置 | 需额外工具（Wireshark 等） | 因产品而异 |
+| **AI / 自动化** | MCP server——Claude/Cursor 直接驱动整个仿真实验室 | 无 | 无 |
+| **适用场景** | CI 回归、联调演示、实训机房、客户端容错测试 | 真机验收测试 | 单协议调试 |
 
 ---
 

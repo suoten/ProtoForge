@@ -4,7 +4,7 @@
 
 **One laptop = 39 industrial devices. Zero hardware.**
 
-An open-source (MIT) protocol simulator for testing SCADA / gateway / collector software: Modbus, Siemens S7, OPC-UA, IEC 104, DNP3, BACnet, GB28181, FANUC and 31 more — 138+ device templates, 9 fault injections, record & replay, and an MCP server so Claude/Cursor can drive the whole thing.
+An open-source (MIT) **zero-hardware** industrial protocol simulator — **39 protocols** (Modbus TCP/RTU, OPC UA, Siemens S7, IEC 104, DNP3, BACnet, MQTT) for testing **SCADA, HMI, gateways and CI** without physical PLCs — 138+ device templates, 9 fault injections, record & replay, and an MCP server so Claude/Cursor can drive the whole thing.
 
 **Use cases**: Modbus simulator in Docker · PLC simulation without hardware · protocol testing in CI · OPC-UA / S7 / IEC 104 / DNP3 / BACnet device simulation · industrial protocol test tool · **vocational / university training labs** (a full PLC & protocol training rack for the cost of a Docker host).
 
@@ -63,6 +63,18 @@ Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same resu
 | Manual regression takes an afternoon: build device → start → read → verify | Automated test engine: 13 assertion types, test suites, HTML reports, one-line CLI for CI |
 | Field issues can't be reproduced later | Record real protocol traffic, replay it on demand, verify the fix offline |
 | Multi-protocol integration needs 3 vendor devices and a week | All 39 protocols on one laptop, started in 30 seconds, 100 virtual devices at the click of a button |
+
+## How it compares
+
+| | ProtoForge | Physical PLC / device rack | Typical commercial simulators |
+|---|---|---|---|
+| **License / cost** | MIT, free forever | Hardware purchase + maintenance | Paid per seat / per protocol |
+| **Protocols** | 39 cores on one platform | One vendor stack per device | Usually 1–5 protocols per product |
+| **CI integration** | Native: CLI test engine + Docker | Manual bench work | Rare / limited |
+| **Fault injection** | 9 built-in modes (timeout, drift, disconnect...) | Requires physical wiring and fault conditions | Varies by product |
+| **Record & replay** | Built-in | Extra tooling (Wireshark etc.) | Varies by product |
+| **AI / automation** | MCP server — Claude/Cursor drive the whole lab | No | No |
+| **Best for** | CI regression, integration demos, training labs, client resilience tests | Acceptance testing against real firmware | Single-protocol debugging |
 
 ## What's inside
 

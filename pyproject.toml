@@ -21,7 +21,7 @@ name = "protoforge-sim"
 # 升版本只需改一处（此前 pyproject 与 __init__ 双处维护，v1.6.5/1.6.6 漏改
 # __init__ 导致界面版本号停在 1.6.3 的显示 Bug）
 dynamic = ["version"]
-description = "IoT Protocol Simulation & Testing Platform - Postman for IoT"
+description = "Open-source (MIT) zero-hardware industrial protocol simulator — 39 protocols (Modbus TCP/RTU, OPC UA, Siemens S7, IEC 104, DNP3, BACnet, MQTT) for testing SCADA, HMI, gateways and CI without physical PLCs"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
