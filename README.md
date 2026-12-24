@@ -159,6 +159,7 @@ Performance reference: single instance handles 500+ concurrent devices, Modbus r
 | MCP zero-to-register quickstart | [MCP_QUICKSTART.md](MCP_QUICKSTART.md) |
 | Agent Skill for WorkBuddy / Claude / Cursor (SKILL.md) + MCP setup guide | [skills/README.md](skills/README.md) |
 | Full user guide & deep dives (中文) | [README_zh-CN.md](README_zh-CN.md) · [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
+| 🏫 Turn-key lab package — 8-lab course manual + grading sheet + one-command lab deployment (free, MIT) | [docs/training-kit](docs/training-kit/实训包-课程大纲与实验手册.md) |
 
 ## Commercial editions & services
 
@@ -170,6 +171,8 @@ Open source (MIT) is **free forever — no feature gates, no unlock limits**. Pa
 | 👥 **Team Pro** | **¥3,980/yr** (overseas $590/yr) | 5 shared seats, 1 industry plugin pack, pre-sales demo scenarios, 24 h priority response, invoiced | [suoten@163.com](mailto:suoten@163.com) |
 | 🔥 **48 h rescue / expedited protocol** | **¥1,500–5,000/case** (overseas $500–1,500) | author-located comms faults or expedited custom protocol development, work continues until resolved | [suoten@163.com](mailto:suoten@163.com) |
 | 🏢 **Team CI license** | **$4,800/yr** | embed the 39-protocol simulator in your CI pipeline, multi-instance concurrency, deployment support | [suoten@163.com](mailto:suoten@163.com) |
+| 🔗 **Integration service** (integrators & device vendors) | **from ¥3,000/project** | virtual-device parallel commissioning, gateway multi-protocol cut-over verification, fault-injection tolerance validation, record & replay of field issues — service fee only, we never touch your integration margin | [service brief](docs/services/协议联调分包服务说明.md) · [suoten@163.com](mailto:suoten@163.com) |
+| 🎓 **Turn-key Lab Package** (schools & training centers) | **from ¥15,000** | 8-lab course manual + one-command docker-compose lab deployment + grading sheet + 2-day teacher training + 1-year updates — one computer lab = a 39-protocol virtual training bench per PC | [course outline](docs/training-kit/实训包-课程大纲与实验手册.md) · [suoten@163.com](mailto:suoten@163.com) |
 
 Enterprise annual support, private deployment, OEM pre-install and custom protocol development: [SERVICES.md](SERVICES.md) · free first triage at the [online Frame Doctor](https://protoforge.jjtt.net/pro/index.html).
 
