@@ -7,12 +7,12 @@
     "url": "https://github.com/suoten/ProtoForge",
     "source": "github"
   },
-  "version": "1.22.6",
+  "version": "1.22.8",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "protoforge-sim",
-      "version": "1.22.6",
+      "version": "1.22.8",
       "transport": {
         "type": "stdio"
       },

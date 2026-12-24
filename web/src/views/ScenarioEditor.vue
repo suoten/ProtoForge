@@ -562,8 +562,10 @@ async function loadScenario(scenarioId) {
       ...rule,
       ruleType: rule.ruleType || rule.rule_type || 'threshold',
       sourcePoint: rule.sourcePoint || rule.source_point || 'value',
-      targetPoint: rule.targetPoint || rule.target_point || 'alarm',
-      targetValue: rule.targetValue ?? rule.target_value ?? 'true',
+      // FIXED(社区反馈 2026-12-24): collaboration 规则的目标可藏在 actions[0]（多动作链无顶层
+      // target_device_id）——不兜底时 targetPoint 退化成 'alarm'，编辑保存会写坏规则
+      targetPoint: rule.targetPoint || rule.target_point || rule.actions?.[0]?.target_point || 'alarm',
+      targetValue: rule.targetValue ?? rule.target_value ?? rule.actions?.[0]?.value ?? 'true',
       operator: rule.operator || rule.condition?.operator || '>',
       threshold: rule.threshold ?? rule.condition?.value ?? 0,
       cooldown: rule.cooldown ?? rule.condition?.cooldown ?? 0,
@@ -575,11 +577,16 @@ async function loadScenario(scenarioId) {
     })
     const deviceIds = new Set((scenario.devices || []).map(d => d.id))
     const orphanRules = []
-    edges.value = (scenario.rules || []).map((rule, i) => ({
-      id: `edge-${i}`, source: `node-${rule.source_device_id}`, target: `node-${rule.target_device_id}`,
+    edges.value = (scenario.rules || []).map((rule, i) => {
+      // FIXED(社区反馈 2026-12-24): collaboration 规则（如 demo-dosing 的"比例投加"表达式
+      // 规则、"停泵并归零"多动作规则）没有顶层 target_device_id，目标在 actions[0] 里——
+      // 此前拼出 node-undefined 被孤儿过滤静默丢弃，画布规则数 < 后端规则数。
+      const tgtId = rule.target_device_id || rule.actions?.[0]?.target_device_id || ''
+      return {
+      id: `edge-${i}`, source: `node-${rule.source_device_id}`, target: `node-${tgtId}`,
       type: 'rule', data: { label: rule.name || `Rule ${i}`, rule: normalizeRule(rule) },
       animated: true,
-    })).filter(e => {
+    }}).filter(e => {
       // 规则引用的设备不在场景里（如设备被删）时，Vue Flow 找不到节点同样不渲染，主动提示避免"规则数对不上"
       const srcOk = deviceIds.has(e.source.replace('node-', ''))
       const tgtOk = deviceIds.has(e.target.replace('node-', ''))
@@ -637,16 +644,22 @@ async function saveScenarioLayout() {
         if (r.conditions?.length > 1 && r.conditions[0].operator !== 'changed') {
           cond.conditions = r.conditions; cond.logic = r.logic || 'and'
         }
+        // FIXED(社区反馈 2026-12-24): 多动作链规则（如"停泵并归零频率"双动作）加载时
+        // actions 随 normalizeRule 保留在 r.actions——保存时原样带回，避免被折叠成单动作。
+        // （规则弹窗编辑动作仍是单动作语义，多动作链编辑 UI 属于后续迭代）
+        const actions = Array.isArray(r.actions) && r.actions.length > 1
+          ? r.actions
+          : [{
+              target_device_id: base.target_device_id,
+              target_point: base.target_point,
+              action_type: r.actionType || 'set',
+              value: actionValue,
+            }]
         return {
           ...base,
           rule_type: 'collaboration',
           condition: cond,
-          actions: [{
-            target_device_id: base.target_device_id,
-            target_point: base.target_point,
-            action_type: r.actionType || 'set',
-            value: actionValue,
-          }],
+          actions,
           cooldown: r.cooldown || 0,
         }
       }
