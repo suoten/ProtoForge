@@ -110,7 +110,7 @@ class Settings(BaseSettings):
     profinet_port: int = 34964
     ethercat_port: int = 34980
     iec104_port: int = 2404
-    iec61850_port: int = 102
+    iec61850_port: int = 1020  # v1.22.10: 102 与 Siemens S7 冲突（同特权端口），改 1020
     coap_port: int = 5683
     dds_port: int = 7400
     dlt645_port: int = 37120

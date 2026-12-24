@@ -123,9 +123,13 @@ PROTOCOL_DEFAULTS: dict[str, dict[str, Any]] = {
         "icon": "⚡",
     },
     "iec61850": {
-        "host": "0.0.0.0", "port": 102,
+        # FIXED(社区反馈 2026-12-24): 默认端口由 102 改为 1020 —— IEC 61850 MMS 标准端口
+        # 与 Siemens S7 的 ISO-on-TCP 同为 102，两者共存时路由冲突（doctor 曾报
+        # "iec61850 与 s7 共用端口 102"）。1020 是 102 的常规非特权替代；
+        # 需要标准端口的场景可在高级配置改回 102。
+        "host": "0.0.0.0", "port": 1020,
         "display_name": "IEC 61850",
-        "description": "IEC 61850 Substation Automation Standard - MMS mapping layer (TCP), supports Logical Device/Logical Node/Data Object model, global standard for substation intelligent electronic devices",
+        "description": "IEC 61850 Substation Automation Standard - MMS mapping layer (TCP), supports Logical Device/Logical Node/Data Object model, global standard for substation intelligent electronic devices. Default port 1020 (102 is the IEC standard port but clashes with Siemens S7; change it back in advanced config if needed)",
         "icon": "⚡",
     },
     "coap": {

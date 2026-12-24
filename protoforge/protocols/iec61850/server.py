@@ -204,7 +204,7 @@ class IEC61850Server(ProtocolServer):
         self._behaviors: dict[str, IEC61850DeviceBehavior] = {}
         self._device_configs: dict[str, DeviceConfig] = {}
         self._host = "0.0.0.0"
-        self._port = 102  # Default IEC 61850 MMS port
+        self._port = 1020  # v1.22.10: 102 与 Siemens S7 冲突，默认改 1020（MMS 标准端口仍可在配置中改回）
         self._server_task: asyncio.Task | None = None
         self._server_running = False
 
@@ -212,7 +212,7 @@ class IEC61850Server(ProtocolServer):
         self._status = ProtocolStatus.STARTING
         self._apply_connection_limit(config)
         self._host = config.get("host", "0.0.0.0")
-        self._port = config.get("port", 102)
+        self._port = config.get("port", 1020)
         self._validate_port(self._port)
         try:
             self._server_running = True
