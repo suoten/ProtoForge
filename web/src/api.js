@@ -270,6 +270,12 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   stopRuleChain: (id) => d(api.post(`/rule-chains/${id}/stop`)),
   getRuleChainTemplates: () => d(api.get('/rule-chains/templates')).then(r => normalizeList(r, 'templates')),
 
+  // 联动模板库（v1.23.0：参数化行业联动，选模板填参数直接生成规则）
+  listRuleTemplates: () => d(api.get('/rule-templates')).then(r => normalizeList(r, 'templates')),
+  applyRuleTemplate: (body) => d(api.post('/rule-templates/apply', body)),
+  createRuleTemplate: (body) => d(api.post('/rule-templates', body)),
+  deleteRuleTemplate: (id) => d(api.delete(`/rule-templates/${id}`)),
+
   // 设备详情（含状态机、故障、控制回路）
   getDeviceDetail: (id) => d(api.get(`/devices/${id}/detail`)),
 

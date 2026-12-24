@@ -9,6 +9,8 @@
         <n-select v-model:value="selectedScenario" :options="scenarioOptions" :placeholder="t('scenarioEditor.selectScenario')" style="width: 200px" @update:value="loadScenario" />
         <n-button type="primary" @click="saveScenarioLayout" :loading="saving">{{ t('scenarioEditor.saveLayout') }}</n-button>
         <n-button @click="addDeviceNode">{{ t('scenarioEditor.addDevice') }}</n-button>
+        <!-- v1.23.0: 联动模板库入口（P0）——选模板填参数一键生成联动规则 -->
+        <n-button type="info" ghost @click="openTemplateGallery">{{ t('scenarioEditor.linkageTemplates') }}</n-button>
         <n-button type="success" @click="startScenario" :loading="scenarioLoading" v-if="selectedScenario">{{ t('common.start') }}</n-button>
         <n-button type="warning" @click="stopScenario" :loading="scenarioLoading" v-if="selectedScenario">{{ t('common.stop') }}</n-button>
       </n-space>
@@ -61,8 +63,18 @@
       </template>
     </n-modal>
 
-    <n-modal v-model:show="showRuleModal" preset="card" :title="t('scenarioEditor.configureRule')" style="width: 500px">
+    <n-modal v-model:show="showRuleModal" preset="card" :title="t('scenarioEditor.configureRule')" style="width: 580px">
       <n-form :model="newRule" label-placement="left" label-width="80">
+        <!-- v1.23.0 P3: 一句话生成规则草稿（解析后可再手动微调） -->
+        <n-form-item :label="t('scenarioEditor.oneSentence')">
+          <div style="width:100%">
+            <div style="display:flex; gap:6px">
+              <n-input v-model:value="ruleSentence" size="small" clearable
+                       :placeholder="t('scenarioEditor.oneSentencePlaceholder')" @keyup.enter="applyOneSentence" />
+              <n-button size="small" type="primary" ghost @click="applyOneSentence">{{ t('scenarioEditor.oneSentenceApply') }}</n-button>
+            </div>
+          </div>
+        </n-form-item>
         <n-form-item :label="t('scenarioEditor.ruleName')">
           <n-input v-model:value="newRule.name" />
         </n-form-item>
@@ -92,22 +104,43 @@
             </div>
           </div>
         </n-form-item>
-        <n-form-item :label="t('scenarioEditor.targetPoint')">
-          <n-select v-model:value="newRule.targetPoint" :options="targetPointOptions" filterable tag
-                    :placeholder="t('scenarioEditor.targetPointPlaceholder')" />
+        <!-- v1.23.0 P1.5: 工业防抖语义（联动模板自动预填，也可手动微调；仅协同引擎支持） -->
+        <n-form-item :label="t('scenarioEditor.debounceLabel')">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
+            <n-input-number v-model:value="newRule.hysteresis" :min="0" :step="0.1" size="small" style="width: 110px" />
+            <span style="font-size:12px;color:#888">{{ t('scenarioEditor.hysteresisLabel') }}</span>
+            <n-input-number v-model:value="newRule.confirmSeconds" :min="0" :step="1" size="small" style="width: 110px" />
+            <span style="font-size:12px;color:#888">{{ t('scenarioEditor.confirmLabel') }}</span>
+          </div>
         </n-form-item>
-        <n-form-item :label="t('scenarioEditor.actionType')">  <!-- FIXED-P1: 动作类型选择器 -->
-          <n-select v-model:value="newRule.actionType" :options="actionTypeOptions" :placeholder="t('common.selectPlaceholder')" style="width: 160px" />
-        </n-form-item>
-        <!-- v1.21.0+ expression 表达式联动（水厂加药：泵频率×冲程→流量计） -->
-        <n-form-item :label="t('scenarioEditor.expressionLabel')" v-if="newRule.actionType === 'expression'">
-          <n-input v-model:value="newRule.expression" type="textarea" :rows="2" placeholder="value * src('pump_stroke') / 100 * 3.6" />
-        </n-form-item>
-        <n-alert v-if="newRule.actionType === 'expression'" type="info" :bordered="false" style="margin-bottom:8px">
-          <div style="font-size:12px;line-height:1.6">{{ t('scenarioEditor.expressionHint') }}</div>
-        </n-alert>
-        <n-form-item :label="t('scenarioEditor.targetValue')" v-if="newRule.actionType === 'set'">
-          <n-input v-model:value="newRule.targetValue" :placeholder="t('scenarioEditor.targetValuePlaceholder')" />
+        <!-- v1.23.0 P1: 动作链编辑 —— 每个动作一张卡片（目标测点/动作类型/值或表达式/延迟），
+             支持多动作链（如"停泵并归零频率"），保存为 collaboration actions 数组 -->
+        <n-form-item :label="t('scenarioEditor.actionsChain')">
+          <div style="width: 100%">
+            <n-card v-for="(a, i) in newRule.actions" :key="i" size="small" style="margin-bottom: 6px">
+              <div style="display:flex; flex-direction:column; gap:6px">
+                <div style="display:flex; gap:6px; align-items:center">
+                  <n-select v-model:value="a.targetPoint" :options="targetPointOptions" filterable tag size="small" style="flex:1"
+                            :placeholder="t('scenarioEditor.targetPointPlaceholder')" />
+                  <n-select v-model:value="a.actionType" :options="actionTypeOptions" size="small" style="width: 130px" />
+                  <n-button v-if="newRule.actions.length > 1" size="tiny" type="error"
+                            @click="newRule.actions.splice(i, 1)">{{ t('common.delete') }}</n-button>
+                </div>
+                <div style="display:flex; gap:6px; align-items:center">
+                  <n-input v-if="a.actionType === 'expression'" v-model:value="a.value" type="textarea" :rows="2" size="small" style="flex:1"
+                           placeholder="value * src('pump_stroke') / 100 * 3.6" />
+                  <n-input v-else v-model:value="a.value" size="small" style="flex:1"
+                           :placeholder="t('scenarioEditor.targetValuePlaceholder')" />
+                  <span style="font-size:12px;color:#888;white-space:nowrap">{{ t('scenarioEditor.delaySeconds') }}</span>
+                  <n-input-number v-model:value="a.delay" :min="0" :step="0.5" size="small" style="width: 90px" />
+                </div>
+              </div>
+            </n-card>
+            <n-button size="tiny" dashed @click="addAction">＋{{ t('scenarioEditor.addAction') }}</n-button>
+            <n-alert v-if="newRule.actions.some(a => a.actionType === 'expression')" type="info" :bordered="false" style="margin-top:6px">
+              <div style="font-size:12px;line-height:1.6">{{ t('scenarioEditor.expressionHint') }}</div>
+            </n-alert>
+          </div>
         </n-form-item>
         <n-form-item :label="t('scenarioEditor.cooldown')">
           <n-input-number v-model:value="newRule.cooldown" :min="0" style="width: 120px" />
@@ -117,8 +150,60 @@
         <n-space>
           <!-- FIXED(社区反馈 2026-12-23): 编辑已有规则时可直接删除（重叠连线选不中的兜底入口） -->
           <n-button v-if="editingEdgeId" type="error" @click="deleteEditingRule">{{ t('common.delete') }}</n-button>
+          <!-- v1.23.0 P2: 把调好的规则存为自定义模板，下次直接套用 -->
+          <n-button @click="saveRuleAsTemplate" :loading="savingTemplate">{{ t('scenarioEditor.saveAsTemplate') }}</n-button>
           <n-button @click="showRuleModal = false">{{ t('common.cancel') }}</n-button>
           <n-button type="primary" @click="confirmRule">{{ t('common.confirm') }}</n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <!-- v1.23.0 P0: 联动模板库 —— 参数化行业联动半成品，填几个参数直接生成可运行规则 -->
+    <n-modal v-model:show="showTemplateModal" preset="card" :title="t('scenarioEditor.linkageTemplates')" style="width: 660px">
+      <template v-if="!selectedTemplate">
+        <div style="font-size:13px;color:#888;margin-bottom:10px">{{ t('scenarioEditor.linkageTemplatesDesc') }}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px">
+          <n-button v-for="cat in templateCategories" :key="cat" size="small"
+                    :type="activeTemplateCategory === cat ? 'primary' : 'default'"
+                    @click="activeTemplateCategory = activeTemplateCategory === cat ? '' : cat">{{ cat }}</n-button>
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-height: 400px; overflow: auto">
+          <n-card v-for="tpl in filteredTemplates" :key="tpl.id" size="small" hoverable style="cursor:pointer"
+                  @click="pickTemplate(tpl)">
+            <div style="font-weight:600; font-size:14px">{{ tpl.name }}</div>
+            <div style="font-size:12px; color:#888; margin-top:4px; line-height:1.5">{{ tpl.description }}</div>
+            <n-tag size="tiny" style="margin-top:6px">{{ tpl.category }}</n-tag>
+          </n-card>
+          <div v-if="!filteredTemplates.length" style="grid-column: 1 / -1; color:#888; font-size:13px; text-align:center; padding: 20px 0">
+            {{ t('scenarioEditor.noTemplates') }}
+          </div>
+        </div>
+      </template>
+      <template v-else>
+        <div style="font-weight:600; font-size:15px; margin-bottom:4px">{{ selectedTemplate.name }}</div>
+        <div style="font-size:12px; color:#888; margin-bottom:12px; line-height:1.6">{{ selectedTemplate.description }}</div>
+        <n-form label-placement="left" label-width="120">
+          <n-form-item :label="t('scenarioEditor.sourceDevice')">
+            <n-select v-model:value="tplSourceDevice" :options="canvasDeviceOptions" filterable tag
+                      :placeholder="t('scenarioEditor.sourceDevicePlaceholder')" />
+          </n-form-item>
+          <n-form-item :label="t('scenarioEditor.targetDevice')">
+            <n-select v-model:value="tplTargetDevice" :options="canvasDeviceOptions" filterable tag clearable
+                      :placeholder="t('scenarioEditor.targetDevicePlaceholder')" />
+          </n-form-item>
+          <n-form-item v-for="p in selectedTemplate.params" :key="p.key" :label="paramLabel(p)">
+            <div style="width:100%">
+              <n-input-number v-if="p.type === 'number'" v-model:value="templateParams[p.key]" style="width: 220px" />
+              <n-select v-else-if="p.type === 'point'" v-model:value="templateParams[p.key]"
+                        :options="templatePointOptions" filterable tag :placeholder="String(p.default ?? '')" />
+              <n-input v-else v-model:value="templateParams[p.key]" :placeholder="String(p.default ?? '')" style="width: 220px" />
+              <div v-if="paramHint(p)" style="font-size:12px;color:#888;margin-top:2px">{{ paramHint(p) }}</div>
+            </div>
+          </n-form-item>
+        </n-form>
+        <n-space style="margin-top: 6px">
+          <n-button @click="selectedTemplate = null">{{ t('scenarioEditor.backToTemplates') }}</n-button>
+          <n-button type="primary" :loading="tplApplying" @click="applyTemplateToCanvas">{{ t('scenarioEditor.applyTemplate') }}</n-button>
         </n-space>
       </template>
     </n-modal>
@@ -150,7 +235,7 @@ import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import {
   NSpace, NButton, NSelect, NModal, NForm, NFormItem, NInput, NInputNumber,
-  NTag, NDataTable, NCard, useMessage, useDialog
+  NTag, NDataTable, NCard, NAlert, useMessage, useDialog
 } from 'naive-ui'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import api from '../api.js'
@@ -158,7 +243,7 @@ import { useI18n } from '../i18n.js'
 import { protocolColors, dataTypeOptions, generatorTypeOptions } from '../constants.js'
 
 const message = useMessage()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const dialog = useDialog()
 const route = useRoute()
 
@@ -257,7 +342,22 @@ const editingPoints = ref([])
 
 const addingNode = ref(false)  // FIXED: loading state to prevent double-click on confirmAddNode
 const newNode = ref({ deviceId: '', deviceName: '', protocol: 'modbus_tcp', templateId: null })
-const newRule = ref({ name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', actionType: 'set', cooldown: 0 })  // FIXED-P1: 添加actionType
+// v1.23.0: 规则模型升级 —— actions 动作链（多动作）+ hysteresis 回差 + confirmSeconds 延时确认。
+// actions[0] 与 targetPoint/targetValue/actionType/expression 保持同步（兼容旧字段与保存映射）。
+const newRule = ref({ name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', actionType: 'set', expression: '', cooldown: 0, hysteresis: 0, confirmSeconds: 0, conditions: [{ operator: '>', value: 0 }], logic: 'and', actions: [defaultAction()] })
+
+function defaultAction() {
+  return { targetPoint: '', actionType: 'set', value: 'true', delay: 0 }
+}
+function addAction() {
+  newRule.value.actions.push(defaultAction())
+}
+function actionsFromLegacy(r) {
+  // 从旧单动作字段构造动作链（编辑老规则时的兜底）
+  const type = r.actionType || 'set'
+  const value = type === 'expression' ? (r.expression || 'value') : String(r.targetValue ?? 'true')
+  return [{ targetPoint: r.targetPoint || '', actionType: type, value, delay: 0 }]
+}
 const pendingConnection = ref(null)
 
 const scenarioOptions = computed(() => scenarios.value.map(s => ({ label: s.name, value: s.id })))
@@ -316,7 +416,7 @@ function onConnect(params) {
   pendingConnection.value = params
   ruleEdgeCtx.value = { source: params.source, target: params.target }
   editingEdgeId.value = null
-  newRule.value = { name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', expression: '', cooldown: 0, conditions: [{ operator: '>', value: 0 }], logic: 'and' }
+  newRule.value = { name: '', ruleType: 'threshold', sourcePoint: 'value', operator: '>', threshold: 0, targetPoint: 'alarm', targetValue: 'true', actionType: 'set', expression: '', cooldown: 0, hysteresis: 0, confirmSeconds: 0, conditions: [{ operator: '>', value: 0 }], logic: 'and', actions: [defaultAction()] }
   showRuleModal.value = true
 }
 
@@ -332,7 +432,7 @@ function openSelfRule(deviceId) {
   editingEdgeId.value = null
   pendingConnection.value = { source: flowId, target: flowId }
   ruleEdgeCtx.value = { source: flowId, target: flowId }
-  newRule.value = { name: '', ruleType: 'collaboration', sourcePoint: '', operator: '==', threshold: 1, targetPoint: '', targetValue: 'true', expression: '', cooldown: 0, conditions: [{ operator: '==', value: 1 }], logic: 'and' }
+  newRule.value = { name: '', ruleType: 'collaboration', sourcePoint: '', operator: '==', threshold: 1, targetPoint: '', targetValue: 'true', actionType: 'set', expression: '', cooldown: 0, hysteresis: 0, confirmSeconds: 0, conditions: [{ operator: '==', value: 1 }], logic: 'and', actions: [defaultAction()] }
   showRuleModal.value = true
 }
 
@@ -363,7 +463,7 @@ function onEdgeDoubleClick({ edge }) {
   const conds = Array.isArray(condition.conditions) && condition.conditions.length
     ? condition.conditions.map(c => ({ operator: c.operator || '>', value: c.value ?? 0 }))
     : [{ operator: condition.operator || rule.operator || '>', value: condition.value ?? rule.threshold ?? 0 }]
-  newRule.value = {
+  const restored = {
     name: rule.name || edge.data?.label || '',
     ruleType: rule.rule_type || rule.ruleType || 'threshold',
     sourcePoint: rule.source_point || rule.sourcePoint || 'value',
@@ -376,7 +476,19 @@ function onEdgeDoubleClick({ edge }) {
     cooldown: condition.cooldown ?? rule.cooldown ?? 0,
     conditions: conds,
     logic: condition.logic || 'and',
+    // v1.23.0: 防抖语义 + 动作链恢复（多动作规则此前只能整体保留不能编辑）
+    hysteresis: condition.hysteresis ?? rule.hysteresis ?? 0,
+    confirmSeconds: condition.confirm_seconds ?? rule.confirmSeconds ?? 0,
   }
+  restored.actions = Array.isArray(rule.actions) && rule.actions.length
+    ? rule.actions.map(a => ({
+        targetPoint: a.target_point || a.targetPoint || '',
+        actionType: a.action_type || a.actionType || 'set',
+        value: (a.action_type || a.actionType) === 'expression' ? String(a.value ?? '') : String(a.value ?? ''),
+        delay: a.delay || 0,
+      }))
+    : actionsFromLegacy(restored)
+  newRule.value = restored
   showRuleModal.value = true
 }
 
@@ -424,6 +536,264 @@ const ruleListColumns = computed(() => [
   },
 ])
 
+// ---------------------------------------------------------------------------
+// v1.23.0 联动模板库（P0）+ 规则导出为模板（P2）+ 一句话生成规则草稿（P3）
+// 目标：新用户选模板→填几个参数→直接得到可运行的联动规则，无需理解规则引擎字段。
+// ---------------------------------------------------------------------------
+const ruleTemplates = ref([])
+const showTemplateModal = ref(false)
+const activeTemplateCategory = ref('')
+const selectedTemplate = ref(null)
+const templateParams = ref({})
+const tplSourceDevice = ref('')
+const tplTargetDevice = ref('')
+const tplApplying = ref(false)
+const savingTemplate = ref(false)
+const ruleSentence = ref('')
+
+const templateCategories = computed(() => [...new Set(ruleTemplates.value.map(x => x.category).filter(Boolean))])
+const filteredTemplates = computed(() => ruleTemplates.value
+  .filter(x => !activeTemplateCategory.value || x.category === activeTemplateCategory.value))
+const canvasDeviceOptions = computed(() => nodes.value
+  .filter(n => n.data?.deviceId)
+  .map(n => ({ label: n.data.label || n.data.deviceId, value: n.data.deviceId })))
+// 模板测点参数：源/目标设备测点合并（同一参数可能指向任意一侧），tag 保留手输兜底
+const templatePointOptions = computed(() => {
+  const opts = []
+  for (const devId of [tplSourceDevice.value, tplTargetDevice.value]) {
+    if (!devId) continue
+    const node = nodes.value.find(n => n.data?.deviceId === devId)
+    for (const p of node?.data?.points || []) {
+      if (p.name && !opts.some(o => o.value === p.name)) opts.push({ label: `${p.name} (${devId})`, value: p.name })
+    }
+  }
+  return opts
+})
+
+function paramLabel(p) {
+  const zh = locale.value?.startsWith('zh')
+  return (zh ? (p.label_zh || p.label_en) : (p.label_en || p.label_zh)) || p.key
+}
+function paramHint(p) {
+  const zh = locale.value?.startsWith('zh')
+  return (zh ? (p.hint_zh || p.hint_en) : (p.hint_en || p.hint_zh)) || ''
+}
+
+async function openTemplateGallery() {
+  showTemplateModal.value = true
+  if (!ruleTemplates.value.length) {
+    try {
+      ruleTemplates.value = await api.listRuleTemplates()
+    } catch (e) {
+      message.warning(t('scenarioEditor.templateLoadFailed'))
+    }
+  }
+}
+
+function pickTemplate(tpl) {
+  selectedTemplate.value = tpl
+  const params = {}
+  for (const p of tpl.params || []) params[p.key] = p.type === 'number' ? (p.default ?? 0) : (p.default ?? '')
+  templateParams.value = params
+  tplSourceDevice.value = ''
+  tplTargetDevice.value = ''
+}
+
+async function ensureDeviceNode(deviceId) {
+  if (!deviceId) return null
+  const existing = nodes.value.find(n => n.data?.deviceId === deviceId)
+  if (existing) return existing.id
+  // 设备不在画布上：自动拉取并创建节点（模板生成的规则开箱可用，无需先手动添加设备）
+  let points = []
+  let label = deviceId
+  let protocol = 'modbus_tcp'
+  try {
+    const dev = await api.getDevice(deviceId)
+    points = dev.points || []
+    label = dev.name || deviceId
+    protocol = dev.protocol || protocol
+  } catch (e) { /* 设备不存在仍创建占位节点，保存时后端会明确报错 */ }
+  const id = `node-${deviceId}`
+  nodes.value.push({
+    id, type: 'device',
+    position: { x: 100 + Math.random() * 400, y: 100 + Math.random() * 300 },
+    data: { label, deviceId, protocol, online: true, points, pointCount: points.length },
+  })
+  return id
+}
+
+function condSummary(condition) {
+  if (!condition) return ''
+  if (Array.isArray(condition.conditions) && condition.conditions.length) {
+    return condition.conditions.map(c => `${c.operator} ${c.value}`)
+      .join(condition.logic === 'or' ? ' 或 ' : ' 且 ')
+  }
+  return `${condition.operator ?? ''} ${condition.value ?? ''}`.trim()
+}
+
+// 后端规则 dict（snake_case）→ 编辑器内存 rule（camelCase，含防抖语义与动作链）
+function ruleFromBackend(r) {
+  const cond = r.condition || {}
+  const conds = Array.isArray(cond.conditions) && cond.conditions.length
+    ? cond.conditions.map(c => ({ operator: c.operator || '>', value: c.value ?? 0 }))
+    : [{ operator: cond.operator || '>', value: cond.value ?? 0 }]
+  const actions = (r.actions || []).map(a => ({
+    targetPoint: a.target_point || '',
+    actionType: a.action_type || 'set',
+    value: a.action_type === 'expression' ? String(a.value ?? '') : String(a.value ?? ''),
+    delay: a.delay || 0,
+  }))
+  const first = actions[0] || {}
+  return {
+    name: r.name || '',
+    ruleType: r.rule_type || 'collaboration',
+    sourcePoint: r.source_point || '',
+    targetPoint: first.targetPoint || r.target_point || '',
+    targetValue: first.value ?? r.target_value ?? '',
+    actionType: first.actionType || 'set',
+    expression: (r.actions || []).find(a => a.action_type === 'expression')?.value ?? '',
+    cooldown: r.cooldown || 0,
+    conditions: conds,
+    logic: cond.logic || 'and',
+    hysteresis: cond.hysteresis ?? 0,
+    confirmSeconds: cond.confirm_seconds ?? 0,
+    actions: actions.length ? actions : actionsFromLegacy({
+      targetPoint: first.targetPoint || r.target_point || '',
+      actionType: first.actionType || 'set',
+      expression: '',
+      targetValue: first.value ?? r.target_value ?? '',
+    }),
+  }
+}
+
+async function applyTemplateToCanvas() {
+  const tpl = selectedTemplate.value
+  if (!tpl) return
+  if (!tplSourceDevice.value) { message.warning(t('scenarioEditor.sourceDeviceRequired')); return }
+  tplApplying.value = true
+  try {
+    const tgtId = tplTargetDevice.value || tplSourceDevice.value
+    const devLabel = (id) => (canvasDeviceOptions.value.find(o => o.value === id) || {}).label || id
+    const res = await api.applyRuleTemplate({
+      template_id: tpl.id,
+      params: templateParams.value,
+      source_device_id: tplSourceDevice.value,
+      target_device_id: tgtId,
+      source_device_name: devLabel(tplSourceDevice.value),
+      target_device_name: devLabel(tgtId),
+    })
+    const rules = res.rules || []
+    if (!rules.length) { message.warning(t('scenarioEditor.templateApplyFailed')); return }
+    const srcNodeId = await ensureDeviceNode(tplSourceDevice.value)
+    const tgtNodeId = await ensureDeviceNode(tgtId)
+    for (const r of rules) {
+      edges.value.push({
+        id: `edge-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        source: srcNodeId, target: tgtNodeId,
+        type: 'rule',
+        data: { label: `${r.name}: ${r.source_point} ${condSummary(r.condition)}`, rule: ruleFromBackend(r) },
+        animated: true,
+      })
+    }
+    hasUnsavedChanges.value = true
+    showTemplateModal.value = false
+    selectedTemplate.value = null
+    message.success(t('scenarioEditor.templateApplied', { count: rules.length }))
+  } catch (e) {
+    message.error(t('scenarioEditor.templateApplyFailed') + ': ' + (e.response?.data?.detail || e.message))
+  } finally {
+    tplApplying.value = false
+  }
+}
+
+// P2: 把调好的规则导出为自定义模板（设备 id 清空，套用时重选；阈值/动作值/冷却为可调参数）
+async function saveRuleAsTemplate() {
+  if (!newRule.value.name?.trim()) { message.warning(t('scenarioEditor.ruleNameRequired') || 'Rule name is required'); return }
+  savingTemplate.value = true
+  try {
+    const src = (ruleEdgeCtx.value.source || '').replace('node-', '')
+    const tgt = (ruleEdgeCtx.value.target || '').replace('node-', '') || src
+    const actions = (newRule.value.actions?.length ? newRule.value.actions : actionsFromLegacy(newRule.value))
+    const draft = { ...newRule.value, actions }
+    const ruleDict = buildRuleDict(draft, `tpl-${Date.now()}`, src, tgt)
+    await api.createRuleTemplate({ rule: ruleDict, name: newRule.value.name })
+    ruleTemplates.value = await api.listRuleTemplates()
+    message.success(t('scenarioEditor.templateSaved'))
+  } catch (e) {
+    message.error(t('scenarioEditor.templateSaveFailed') + ': ' + (e.response?.data?.detail || e.message))
+  } finally {
+    savingTemplate.value = false
+  }
+}
+
+// P3: 一句话生成规则草稿（中文口语/英文关键字解析，解析结果回填表单供用户确认微调）
+function applyOneSentence() {
+  const s = (ruleSentence.value || '').trim()
+  if (!s) return
+  const parsed = []
+  // 比较（区间 > 高于 > 低于 > 等于）
+  const between = s.match(/(?:介于|between)\s*([\d.]+)\s*(?:和|至|到|~|-|and)\s*([\d.]+)/i)
+  const gt = s.match(/(?:高于|超过|大于|>)\s*([\d.]+)/)
+  const lt = s.match(/(?:低于|小于|<)\s*([\d.]+)/)
+  const eq = s.match(/(?:等于|达到|==)\s*([\d.]+)/)
+  if (between) {
+    newRule.value.conditions = [{ operator: '>=', value: parseFloat(between[1]) }, { operator: '<=', value: parseFloat(between[2]) }]
+    newRule.value.logic = 'and'
+    newRule.value.operator = '>='
+    newRule.value.threshold = parseFloat(between[1])
+    parsed.push(`介于 ${between[1]}~${between[2]}`)
+  } else if (gt) {
+    newRule.value.conditions = [{ operator: '>', value: parseFloat(gt[1]) }]
+    newRule.value.operator = '>'
+    newRule.value.threshold = parseFloat(gt[1])
+    parsed.push(`> ${gt[1]}`)
+  } else if (lt) {
+    newRule.value.conditions = [{ operator: '<', value: parseFloat(lt[1]) }]
+    newRule.value.operator = '<'
+    newRule.value.threshold = parseFloat(lt[1])
+    parsed.push(`< ${lt[1]}`)
+  } else if (eq) {
+    newRule.value.conditions = [{ operator: '==', value: parseFloat(eq[1]) }]
+    newRule.value.operator = '=='
+    newRule.value.threshold = parseFloat(eq[1])
+    parsed.push(`== ${eq[1]}`)
+  }
+  // 动作值：优先"开到/设为 N"，其次 启动/停止 关键字
+  const a0 = newRule.value.actions[0]
+  const setTo = s.match(/(?:开到|设为|设成|调到|set to|=)\s*(-?[\d.]+)/i)
+  const stopWords = /停止|关闭|断开|停泵|停机|stop/i.test(s)
+  const startWords = /启动|开启|打开|开始|start/i.test(s)
+  if (setTo) {
+    a0.value = setTo[1]; a0.actionType = 'set'
+    parsed.push(`→ ${setTo[1]}`)
+  } else if (stopWords) {
+    a0.value = 'false'; a0.actionType = 'set'
+    parsed.push('→ false')
+  } else if (startWords) {
+    a0.value = 'true'; a0.actionType = 'set'
+    parsed.push('→ true')
+  }
+  // 防抖语义：回差 / 延时确认 / 冷却
+  const hys = s.match(/(?:回差|回滞|hysteresis)\s*([\d.]+)/i)
+  if (hys) { newRule.value.hysteresis = parseFloat(hys[1]); parsed.push(`回差 ${hys[1]}`) }
+  const confirm = s.match(/(?:持续|延时确认|confirm)\s*([\d.]+)\s*秒|([\d.]+)\s*秒(?:后)?(?:确认|触发)/)
+  if (confirm) { newRule.value.confirmSeconds = parseFloat(confirm[1] ?? confirm[2]); parsed.push(`确认 ${newRule.value.confirmSeconds}s`) }
+  const cd = s.match(/(?:冷却|cooldown)\s*([\d.]+)/i)
+  if (cd) { newRule.value.cooldown = parseFloat(cd[1]); parsed.push(`冷却 ${cd[1]}s`) }
+  // 源/目标测点：语句里直接出现画布设备测点名时自动填入
+  const hitSrc = sourcePointOptions.value.map(o => o.value).find(pn => pn && s.includes(pn))
+  if (hitSrc) { newRule.value.sourcePoint = hitSrc; parsed.push(`源=${hitSrc}`) }
+  const hitTgt = targetPointOptions.value.map(o => o.value).find(pn => pn && s.includes(pn))
+  if (hitTgt) { a0.targetPoint = hitTgt; parsed.push(`目标=${hitTgt}`) }
+  if (!parsed.length) { message.warning(t('scenarioEditor.oneSentenceFailed')); return }
+  // 防抖语义/表达式/changed 只有协同引擎支持，自动路由
+  if (Number(newRule.value.hysteresis) > 0 || Number(newRule.value.confirmSeconds) > 0
+    || a0.actionType === 'expression' || newRule.value.operator === 'changed') {
+    newRule.value.ruleType = 'collaboration'
+  }
+  message.success(t('scenarioEditor.oneSentenceParsed') + ' ' + parsed.join(', '))
+}
+
 function addPoint() {
   editingPoints.value.push({ name: '', address: String(editingPoints.value.length), data_type: 'float32', generator_type: 'random', gen_interval: 0, min_value: 0, max_value: 100 })
 }
@@ -443,6 +813,14 @@ function confirmRule() {
   if (!newRule.value.name?.trim()) { message.warning(t('scenarioEditor.ruleNameRequired') || 'Rule name is required'); return }  // FIXED: validate empty rule name
   if (!newRule.value.sourcePoint?.trim()) { message.warning(t('scenarioEditor.sourcePointRequired') || 'Source point is required'); return }  // FIXED: validate empty source point
   if (!newRule.value.conditions?.length) { message.warning(t('scenarioEditor.conditionRequired') || 'Condition is required'); return }
+  // v1.23.0: 动作链校验 + actions[0] 同步回旧字段（targetPoint/targetValue/actionType/expression）
+  const actions = (newRule.value.actions?.length ? newRule.value.actions : actionsFromLegacy(newRule.value))
+  if (!actions[0]?.targetPoint?.trim()) { message.warning(t('scenarioEditor.targetPointRequired') || 'Target point is required'); return }
+  newRule.value.actions = actions
+  newRule.value.targetPoint = actions[0].targetPoint
+  newRule.value.targetValue = actions[0].value
+  newRule.value.actionType = actions[0].actionType
+  newRule.value.expression = actions[0].actionType === 'expression' ? actions[0].value : (newRule.value.expression || '')
   // 同步首行条件到 operator/threshold（保存映射与标签使用）
   newRule.value.operator = newRule.value.conditions[0].operator
   newRule.value.threshold = newRule.value.conditions[0].value
@@ -574,6 +952,17 @@ async function loadScenario(scenarioId) {
       conditions: rule.condition?.conditions?.length ? rule.condition.conditions
         : [{ operator: rule.condition?.operator || '>', value: rule.condition?.value ?? 0 }],
       logic: rule.condition?.logic || 'and',
+      // v1.23.0: 防抖语义 + 动作链归一化（编辑再保存不丢字段）
+      hysteresis: rule.hysteresis ?? rule.condition?.hysteresis ?? 0,
+      confirmSeconds: rule.confirmSeconds ?? rule.condition?.confirm_seconds ?? 0,
+      actions: Array.isArray(rule.actions) && rule.actions.length
+        ? rule.actions.map(a => ({
+            targetPoint: a.target_point || a.targetPoint || '',
+            actionType: a.action_type || a.actionType || 'set',
+            value: String(a.value ?? ''),
+            delay: a.delay || 0,
+          }))
+        : null,
     })
     const deviceIds = new Set((scenario.devices || []).map(d => d.id))
     const orphanRules = []
@@ -604,6 +993,54 @@ async function loadScenario(scenarioId) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// v1.23.0: 规则 dict 构建（保存布局与「导出为模板」共用同一映射，避免两处逻辑漂移）
+// ---------------------------------------------------------------------------
+function buildRuleDict(r, ruleId, sourceDevId, targetDevId) {
+  const base = {
+    id: ruleId,
+    name: r.name || 'Rule',
+    source_device_id: sourceDevId || '',
+    source_point: r.sourcePoint || 'value',
+    target_device_id: targetDevId || '',
+    target_point: r.targetPoint || 'alarm',
+    enabled: true,
+  }
+  const cond = { operator: r.operator || '>', value: r.threshold || 0 }
+  if (r.conditions?.length > 1 && r.conditions[0].operator !== 'changed') {
+    cond.conditions = r.conditions
+    cond.logic = r.logic || 'and'
+  }
+  // v1.23.0: 工业防抖语义透传（回差/延时确认，仅协同引擎支持）
+  if (Number(r.hysteresis) > 0) cond.hysteresis = Number(r.hysteresis)
+  if (Number(r.confirmSeconds) > 0) cond.confirm_seconds = Number(r.confirmSeconds)
+  // FIXED(社区案例): expression 动作必须走协同引擎（scenario 引擎不支持表达式），
+  // 存为 rule_type=collaboration + actions 数组；operator=changed 与防抖语义同样强制路由。
+  const needsCollab = r.ruleType === 'collaboration' || r.actionType === 'expression' || r.operator === 'changed'
+    || Number(r.hysteresis) > 0 || Number(r.confirmSeconds) > 0 || (r.actions?.length > 1)
+  if (needsCollab) {
+    const actions = (r.actions?.length ? r.actions : actionsFromLegacy(r)).map(a => ({
+      target_device_id: targetDevId || '',
+      target_point: a.targetPoint || '',
+      action_type: a.actionType || 'set',
+      value: a.actionType === 'expression' ? (a.value || 'value') : a.value,
+      delay: Number(a.delay) || 0,
+    }))
+    return { ...base, rule_type: 'collaboration', condition: cond, actions, cooldown: r.cooldown || 0 }
+  }
+  return {
+    ...base,
+    rule_type: r.ruleType || 'threshold',
+    target_value: r.targetValue || 'true',
+    condition: {
+      operator: r.operator || '>',
+      value: r.threshold || 0,
+      cooldown: r.cooldown || 0,
+      action: r.actionType || 'set',  // FIXED-P1: 传递动作类型到后端
+    },
+  }
+}
+
 async function saveScenarioLayout() {
   if (!selectedScenario.value) {
     message.warning(t('scenarioEditor.selectScenarioFirst'))
@@ -625,60 +1062,9 @@ async function saveScenarioLayout() {
       protocol_config: n.data.protocol_config || {},
       position: n.position,
     }))
-    const rules = edges.value.filter(e => e.source && e.target).map(e => {  // FIXED: 过滤无source/target的边
-      const r = e.data?.rule || {}
-      const base = {
-        id: e.id, name: r.name || e.data?.label || 'Rule',
-        source_device_id: e.source.replace('node-', '') || '',
-        source_point: r.sourcePoint || 'value',
-        target_device_id: e.target?.replace('node-', '') || '',
-        target_point: r.targetPoint || 'alarm',
-        enabled: true,
-      }
-      // FIXED(社区案例): expression 动作必须走协同引擎（scenario 引擎不支持表达式），
-      // 存为 rule_type=collaboration + actions 数组；协同规则统一走 actions 链。
-      // operator=changed（值变化触发）同样只有协同引擎支持，强制路由。
-      if (r.ruleType === 'collaboration' || r.actionType === 'expression' || r.operator === 'changed') {
-        const actionValue = r.actionType === 'expression' ? (r.expression || 'value') : (r.targetValue || 'true')
-        const cond = { operator: r.operator || '>', value: r.threshold || 0 }
-        if (r.conditions?.length > 1 && r.conditions[0].operator !== 'changed') {
-          cond.conditions = r.conditions; cond.logic = r.logic || 'and'
-        }
-        // FIXED(社区反馈 2026-12-24): 多动作链规则（如"停泵并归零频率"双动作）加载时
-        // actions 随 normalizeRule 保留在 r.actions——保存时原样带回，避免被折叠成单动作。
-        // （规则弹窗编辑动作仍是单动作语义，多动作链编辑 UI 属于后续迭代）
-        const actions = Array.isArray(r.actions) && r.actions.length > 1
-          ? r.actions
-          : [{
-              target_device_id: base.target_device_id,
-              target_point: base.target_point,
-              action_type: r.actionType || 'set',
-              value: actionValue,
-            }]
-        return {
-          ...base,
-          rule_type: 'collaboration',
-          condition: cond,
-          actions,
-          cooldown: r.cooldown || 0,
-        }
-      }
-      const legacyCond = { operator: r.operator || '>', value: r.threshold || 0 }
-      if (r.conditions?.length > 1) {
-        legacyCond.conditions = r.conditions; legacyCond.logic = r.logic || 'and'
-      }
-      return {
-        ...base,
-        rule_type: r.ruleType || 'threshold',
-        target_value: r.targetValue || 'true',
-        condition: {
-          operator: r.operator || '>',
-          value: r.threshold || 0,
-          cooldown: r.cooldown || 0,
-          action: r.actionType || 'set',  // FIXED-P1: 传递动作类型到后端
-        },
-      }
-    }).filter(r => r.source_device_id && r.target_device_id)
+    const rules = edges.value.filter(e => e.source && e.target)  // FIXED: 过滤无source/target的边
+      .map(e => buildRuleDict(e.data?.rule || {}, e.id, e.source.replace('node-', ''), e.target.replace('node-', '')))
+      .filter(r => r.source_device_id && r.target_device_id)
 
     const failedDevices = []
     for (const dc of deviceConfigs) {

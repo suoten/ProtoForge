@@ -10,6 +10,12 @@
     - ``CollaborationAction``: 对目标设备点位的操作（set/toggle/increment/decrement/delay）
     - ``DeviceCollaboration``: 引擎，评估规则并触发动作链；支持 cooldown 抑制重复触发
 
+工业防抖语义（condition 内置字段，联动模板自动预填，用户无需理解）:
+    - ``hysteresis`` 回差: condition {"operator": ">", "value": 80, "hysteresis": 2} ——
+      触发一次后需要值退回到 78 以下才重新"武装"，防止阈值附近反复启停（水厂加药/温控刚需）
+    - ``confirm_seconds`` 延时确认: condition {"operator": ">", "value": 80, "confirm_seconds": 5} ——
+      条件需持续满足 N 秒才触发，瞬时毛刺不误报（报警联动刚需）
+
 设计要点:
     - 与 DeviceInstance 解耦：通过 ``on_write_point`` / ``on_read_point`` 回调交互，
       便于单测（无需启动完整引擎）
@@ -162,6 +168,9 @@ class DeviceCollaboration:
         self._rules: list[CollaborationRule] = []
         self._last_trigger: dict[str, float] = {}  # rule_id -> last trigger timestamp
         self._last_source_values: dict[str, Any] = {}  # rule_id -> 源点位上次值（"changed" 条件用）
+        # v1.23.0 工业防抖语义: 回差武装位 + 延时确认起始时刻（均按规则维度）
+        self._armed: dict[str, bool] = {}  # rule_id -> True=可触发（回差语义）
+        self._cond_since: dict[str, float | None] = {}  # rule_id -> 条件开始持续满足的时刻（延时确认用）
 
     def add_rule(self, rule: CollaborationRule) -> None:
         self._rules.append(rule)
@@ -171,6 +180,8 @@ class DeviceCollaboration:
         self._rules = [r for r in self._rules if r.id != rule_id]
         self._last_trigger.pop(rule_id, None)
         self._last_source_values.pop(rule_id, None)
+        self._armed.pop(rule_id, None)
+        self._cond_since.pop(rule_id, None)
 
     @property
     def rules(self) -> list[CollaborationRule]:
@@ -229,8 +240,36 @@ class DeviceCollaboration:
             # FIXED(社区反馈 2026-12-23): 协同规则支持多条件 AND/OR
             # （condition: {"conditions": [{operator, value}, ...], "logic": "and|or"}，
             #   与 scenario 引擎阈值规则的多条件格式一致）
-            elif not self._evaluate_rule_conditions(source_value, rule.condition):
-                continue
+            elif True:
+                # v1.23.0: 条件评估 + 工业防抖语义（回差 hysteresis / 延时确认 confirm_seconds）
+                condition = rule.condition if isinstance(rule.condition, dict) else {}
+                raw_pass = self._evaluate_rule_conditions(source_value, condition)
+                confirm_seconds = self._get_number(condition, "confirm_seconds")
+                hysteresis = self._get_number(condition, "hysteresis")
+
+                if not raw_pass:
+                    self._cond_since[rule.id] = None
+                    # 回差复位：值越过阈值±回差后重新武装（下次满足条件才真正触发）
+                    if hysteresis > 0 and not self._armed.get(rule.id, True):
+                        if self._hysteresis_reset(source_value, condition, hysteresis):
+                            self._armed[rule.id] = True
+                    continue
+
+                if confirm_seconds > 0:
+                    # 延时确认：条件需持续满足 N 秒才触发，瞬时毛刺直接被吞掉
+                    since = self._cond_since.get(rule.id)
+                    if since is None:
+                        self._cond_since[rule.id] = now
+                        continue
+                    if now - since < confirm_seconds:
+                        continue
+                    self._cond_since[rule.id] = None
+
+                if hysteresis > 0:
+                    # 回差：触发后进入"未武装"状态，直到值退回阈值±回差之外才允许再次触发
+                    if not self._armed.get(rule.id, True):
+                        continue
+                    self._armed[rule.id] = False
 
             # 满足条件 → 触发动作链
             self._last_trigger[rule.id] = now
@@ -257,6 +296,33 @@ class DeviceCollaboration:
         if not results:
             return False
         return all(results) if logic == "and" else any(results)
+
+    @staticmethod
+    def _get_number(condition: dict[str, Any], key: str) -> float:
+        """从 condition dict 里安全取数值字段（hysteresis/confirm_seconds）。"""
+        try:
+            return float(condition.get(key, 0) or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    @staticmethod
+    def _hysteresis_reset(value: Any, condition: dict[str, Any], hysteresis: float) -> bool:
+        """回差复位判断：'>' 类条件需低于 阈值-回差，'<' 类需高于 阈值+回差 才重新武装。
+
+        非数值比较（==/in 等）退化为"条件不满足即复位"。
+        """
+        target = condition.get("value")
+        try:
+            v = float(value)
+            t = float(target)
+        except (TypeError, ValueError):
+            return True
+        op = str(condition.get("operator", ">")).strip().lower()
+        if op in (">", ">="):
+            return v < t - hysteresis
+        if op in ("<", "<="):
+            return v > t + hysteresis
+        return True
 
     async def _trigger_chain(self, rule: CollaborationRule, source_value: Any = None) -> None:
         """顺序执行规则的动作链。delay 动作用 asyncio.sleep 实现链式延迟。
