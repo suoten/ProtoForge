@@ -12,7 +12,7 @@
         </template>
         <template #header-extra>
           <n-tag size="small" :type="s.highlight ? 'warning' : 'default'">
-            {{ s.highlight ? t('services.preflightPrice') : t('services.priceOnRequest') }}
+            {{ s.highlight ? t('services.preflightPrice') : (s.priceKey ? t('services.' + s.priceKey) : t('services.priceOnRequest')) }}
           </n-tag>
         </template>
         <p class="desc">{{ t('services.' + s.key + 'Desc') }}</p>
@@ -40,13 +40,15 @@ import { useI18n } from '../i18n.js'
 const { t } = useI18n()
 
 // 服务卡片定义：highlight 为当前主推 SKU（送检预测试，唯一公开定价项）
+// labpack / integr 为高客单线（面向集成商/硬件小厂/培训机构，区间定价见线下报价单）
 const cards = [
   { key: 'preflight', icon: '🎯', highlight: true },
   { key: 'deploy', icon: '🚀' },
   { key: 'enterprise', icon: '🏢' },
   { key: 'custom', icon: '🔧' },
-  { key: 'edu', icon: '🎓' },
+  { key: 'edu', icon: '🎓', priceKey: 'labpackPrice' },
   { key: 'oem', icon: '📦' },
+  { key: 'integr', icon: '🔗', priceKey: 'integrPrice' },
 ]
 
 const promoUrl = 'https://protoforge-sim-spui.zai.site/#services'

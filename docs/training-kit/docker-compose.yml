@@ -1,0 +1,29 @@
+# ProtoForge 样板实训包 — 机房一键部署
+# 用法：教师机/学生机均已装 Docker 的话，把本文件放到机房共享目录，每台机器执行：
+#   docker compose up -d
+# 然后浏览器打开 http://localhost:8000 登录即可。
+# 登录密码 = PROTOFORGE_ADMIN_PASSWORD（机房统一发放；建议每学期更换）。
+# PROTOFORGE_SEED_DEMO=1 会在首次启动自动播种演示设备（水厂/智能工厂/HVAC/数控等场景），
+# 学生登录即可看到真实设备与联动规则，无需手工创建。
+
+services:
+  protoforge:
+    image: suoten/protoforge:latest
+    container_name: protoforge
+    restart: unless-stopped
+    environment:
+      # 机房统一登录密码（务必修改为教师指定值）
+      - PROTOFORGE_ADMIN_PASSWORD=changeme-lab2026
+      # 首次启动自动播种演示场景（水厂加药/智能工厂/暖通/数控），实训直接可用
+      - PROTOFORGE_SEED_DEMO=1
+    ports:
+      - "8000:8000"    # Web 控制台
+      - "5020:5020"    # Modbus TCP（实验 2/3）
+      - "1020:1020"    # 西门子 S7（实验 4A；行业标准 102 需 root，这里用 1020）
+      - "4840:4840"    # OPC UA（实验 4B）
+      - "1883:1883"    # MQTT（实验 5）
+    volumes:
+      - protoforge-data:/app/data
+
+volumes:
+  protoforge-data:
