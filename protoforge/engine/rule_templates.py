@@ -32,7 +32,8 @@ def _custom_store_path() -> Path:
 
         db_path = getattr(get_settings(), "db_path", "data/protoforge.db")
         parent = Path(str(db_path).replace("sqlite:///", "").replace("sqlite://", "")).parent
-    except Exception:
+    except Exception as e:
+        logger.debug("Failed to resolve data dir from settings (%s), falling back to ./data", e)
         parent = Path("data")
     return parent / "rule_templates.json"
 

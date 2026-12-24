@@ -90,11 +90,8 @@ def _in_container_hint() -> bool:
     import os as _os
     if _os.environ.get("PROTOFORGE_IN_CONTAINER"):
         return True
-    try:
-        from pathlib import Path as _Path
-        return _Path("/.dockerenv").exists() or _Path("/run/.containerenv").exists()
-    except Exception:
-        return False
+    from pathlib import Path as _Path
+    return _Path("/.dockerenv").exists() or _Path("/run/.containerenv").exists()
 
 
 def get_engine() -> SimulationEngine:
