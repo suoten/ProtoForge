@@ -1428,6 +1428,13 @@ def _run_server(host="0.0.0.0", port=8000, reload=False, log_level="info", demo_
         print("+" + "-" * w + "+")
         print()
 
+    # FIXED(社区反馈 2026-12-24 UX): P1-5 SEED_DEMO —— 非 demo 启动时设
+    # PROTOFORGE_SEED_DEMO=1 可复用 demo 数据种子（演示设备 + 场景 + 自动拉起协议服务），
+    # 新手首次启动即有可连设备，成就感拉满
+    if not demo_mode and os.environ.get("PROTOFORGE_SEED_DEMO", "").lower() in ("1", "true", "yes"):
+        os.environ["PROTOFORGE_DEMO_MODE"] = "1"
+        print("  SEED_DEMO enabled: demo devices & scenarios will be seeded on startup (PROTOFORGE_SEED_DEMO=1)")
+
     # Daemon mode: double-fork and detach from terminal
     if daemon:
         if sys.platform == "win32":

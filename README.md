@@ -40,7 +40,7 @@ Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same resu
 [🚀 Live demo](https://protoforge.jjtt.net) · [📖 完整中文文档](README_zh-CN.md) · [🤖 MCP Quickstart](MCP_QUICKSTART.md) · [💬 Community](#-community)
 
 > 📚 **New to ProtoForge? Step-by-step beginner guides (中文, 10 min each)**:
-> [① 装完怎么用：10 分钟读到第一个实时数据](docs/guides/01-protoforge-first-10-minutes.md) · [② 改值/联动/故障注入常用操作](docs/guides/02-protoforge-devices-rules-guide.md) · [③ 连不上/读数乱排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md)
+> [① 装完怎么用：10 分钟读到第一个实时数据](docs/guides/01-protoforge-first-10-minutes.md) · [② 改值/联动/故障注入/备份升级](docs/guides/02-protoforge-devices-rules-guide.md) · [③ 连不上/读数乱排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md) · [④ 工控术语大白话词典](docs/guides/04-protoforge-beginner-glossary.md)
 
 **39 protocols** · **138+ device templates** · **9 fault injections** · **record & replay** · **CI test engine** · ✅ Windows / Linux / macOS / ARM
 

@@ -85,6 +85,18 @@ _integration_manager: IntegrationManager | None = None
 _globals_lock = threading.Lock()
 
 
+def _in_container_hint() -> bool:
+    """容器环境检测（doctor 与 /health 共用逻辑，P1-7 Docker 端口映射提示用）。"""
+    import os as _os
+    if _os.environ.get("PROTOFORGE_IN_CONTAINER"):
+        return True
+    try:
+        from pathlib import Path as _Path
+        return _Path("/.dockerenv").exists() or _Path("/run/.containerenv").exists()
+    except Exception:
+        return False
+
+
 def get_engine() -> SimulationEngine:
     global _engine
     with _globals_lock:
@@ -708,6 +720,8 @@ def create_app() -> FastAPI:
             "database": db_ok,
             "database_health": db_health,
             "engine": engine_ok,
+            # FIXED(社区反馈 2026-12-24 UX): 容器标记 —— 协议服务页据此提示 Docker 端口映射自检
+            "in_container": _in_container_hint(),
             "protocols": {
                 "total": total_protocols,
                 "running": running_protocols,

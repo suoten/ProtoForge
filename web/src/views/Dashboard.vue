@@ -183,6 +183,8 @@
               </div>
             </n-space>
             <n-space>
+              <!-- FIXED(社区反馈 2026-12-24 UX): 新手引导卡就地一键启动协议服务（第 1 步可点） -->
+              <n-button type="warning" secondary @click="startAllProtocols" :loading="startingAll">{{ t('dashboard.startAllProtocolsNow') }}</n-button>
               <n-button type="primary" @click="$router.push('/marketplace')">{{ t('dashboard.goToMarketplace') }}</n-button>
               <n-button tertiary @click="$router.push('/devices')">{{ t('dashboard.goToDevices') }}</n-button>
             </n-space>

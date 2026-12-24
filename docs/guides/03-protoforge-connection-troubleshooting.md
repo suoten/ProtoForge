@@ -1,6 +1,19 @@
 # ProtoForge 连接与报错排查速查表
 
-当你**装好了、网页也打开了**，但外部软件（Modbus Poll / Kepware / UaExpert / 你的代码）**连不上、读不到、或者数值不对**时，按这张表从上往下查，基本 2 分钟就能定位。
+当你**装好了、网页也打开了**，但外部软件（Modbus Poll / Kepware / UaExpert / 你的代码）**连不上、读不到、或者数值不对**时，按下面 **4 步排除法** 从上往下查，基本 2 分钟就能定位。
+
+---
+
+## 〇、1 分钟自助诊断（4 步排除法）
+
+1. **网页打得开吗？** 打不开 → 看下面「问题 5：安装/启动阶段」。
+2. **「协议服务」运行中吗？** 没启动 → 设备管理页顶部有强提醒，点 **「立即启动」**；或去「协议服务」点 **「全部启动」**，确认实际端口。
+3. **「调试日志」里有收到客户端请求吗？**
+   - **没收到** → 查客户端 IP、端口号、Docker `-p` 映射、防火墙；
+   - **收到了** → 查从站号、功能码、地址偏移（`0` vs `40001`）、字节序（`ABCD/CDAB`）。
+4. **「故障注入」是不是忘了关？** 去设备详情看一眼，测完务必关掉。
+
+> 命令行用户也可以跑 **`protoforge doctor`**，自动体检环境、端口、运行状态并输出中文结论。
 
 ---
 
@@ -70,7 +83,22 @@
 
 - **最常见原因 1**：把文件夹放在了 **桌面 / C 盘 Program Files**（权限受限）或含中文空格的路径 → 移到 `D:\ProtoForge` 再试；
 - **最常见原因 2**：没装 Python 或装的是微软商店占位 Python → 去 `python.org` 装 Python 3.10+ 并勾选 **`Add Python to PATH`**；
-- **最省心替代**：直接改用 **Docker** 或 Gitee Releases 里的 **便携版 zip 包**，或双击同目录 `quickstart.bat`（会分步显示中文报错，日志在 `%TEMP%\protoforge_quickstart.log`）。
+- **最省心替代**：直接改用 **Docker** 或 Gitee Releases 里的 **便携版 zip 包**，或双击同目录 `quickstart.bat`（会分步显示中文报错，日志在 `%TEMP%\protoforge_quickstart.log`）；
+- **登录提示密码不对**：`quickstart.bat` / `protoforge demo` / Docker 带 `-e PROTOFORGE_ADMIN_PASSWORD=admin` → `admin / admin`；其他方式首次启动是**随机密码**，在 `data/.admin_password` 文件里；
+- **`localhost:8000` 打不开**：查终端窗口是否报错退出；`8000` 被占用就换端口（Docker 改 `-p 8001:8000` 后访问 8001）。
+
+---
+
+### 问题 6：能读到数，但曲线和 ProtoForge 网页差很多 / 不跟动
+
+- 检查客户端的**采样周期（Sampling Interval）**是不是设太大（如 30s/60s 才采一次）；
+- 检查是否开了**死区过滤（Deadband）**把小幅波动过滤掉了——很多 SCADA 默认"变化不到 0.5% 不记录"。
+
+---
+
+### 问题 7：Modbus RTU 多个设备数据串台
+
+- 同一条虚拟串口（或 RTU-over-TCP 链路）上不能有相同的从站号，确保每台设备站号唯一。
 
 ---
 

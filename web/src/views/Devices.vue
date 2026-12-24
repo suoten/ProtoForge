@@ -78,7 +78,15 @@
       <n-alert v-if="noProtocolRunning" type="warning" :bordered="false">
         <template #icon><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z M12 9v4 M12 17h.01"/></svg></template>
         {{ t('devices.noProtocolRunning') }}
-        <n-button size="tiny" type="primary" @click="goProtocols" style="margin-left:8px">{{ t('devices.goStartProtocol') }}</n-button>
+        <n-button size="tiny" type="primary" @click="startNeededProtocols" :loading="startingNeeded" style="margin-left:8px">{{ t('devices.startNow') }}</n-button>
+        <n-button size="tiny" quaternary @click="goProtocols" style="margin-left:4px">{{ t('devices.goStartProtocol') }}</n-button>
+      </n-alert>
+      <!-- FIXED(社区反馈 2026-12-24 UX): 部分协议未启动 —— 设备用到的协议停了也会连不上，
+           仅提示"全部未启动"不够：列出设备实际用到但未启动的协议，就地一键启动 -->
+      <n-alert v-else-if="stoppedProtocolsInUse.length" type="warning" :bordered="false">
+        <template #icon><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z M12 9v4 M12 17h.01"/></svg></template>
+        {{ t('devices.protocolsNotRunning', { names: stoppedProtocolsInUse.map(p => p.display_name || p.name).join('、') }) }}
+        <n-button size="tiny" type="primary" @click="startNeededProtocols" :loading="startingNeeded" style="margin-left:8px">{{ t('devices.startNow') }}</n-button>
       </n-alert>
 
       <template v-if="dataLoading && devices.length === 0">
@@ -122,7 +130,7 @@
             <div style="font-weight:600;margin-bottom:8px;font-size:14px">{{ t('devices.config') }}</div>
             <n-form-item v-for="f in qcDeviceConfigFields" :key="f.key" :label="f.label" label-placement="left" label-width="140">
               <template v-if="f.type === 'select'">
-                <n-select v-model:value="qcProtocolConfig[f.key]" :options="f.options.map(o => ({ label: String(o), value: o }))" />
+                <n-select v-model:value="qcProtocolConfig[f.key]" :options="fieldOptionsWithLabels(f)" />
               </template>
               <template v-else-if="f.type === 'number'">
                 <n-input-number v-model:value="qcProtocolConfig[f.key]" :min="f.min" :max="f.max" style="width:100%" />
@@ -130,7 +138,7 @@
               <template v-else>
                 <n-input v-model:value="qcProtocolConfig[f.key]" :placeholder="f.default || ''" />
               </template>
-              <n-text v-if="f.description" depth="3" style="margin-left:8px;font-size:12px">{{ f.description }}</n-text>
+              <n-text v-if="fieldDescription(f)" depth="3" style="margin-left:8px;font-size:12px">{{ fieldDescription(f) }}</n-text>
             </n-form-item>
           </div>
         </n-form>
@@ -173,7 +181,7 @@
           <n-form :model="advancedProtocolConfig" label-placement="left" label-width="140">
             <n-form-item v-for="f in advancedConfigFields" :key="f.key" :label="f.label">
               <template v-if="f.type === 'select'">
-                <n-select v-model:value="advancedProtocolConfig[f.key]" :options="f.options.map(o => ({ label: String(o), value: o }))" />
+                <n-select v-model:value="advancedProtocolConfig[f.key]" :options="fieldOptionsWithLabels(f)" />
               </template>
               <template v-else-if="f.type === 'number'">
                 <n-input-number v-model:value="advancedProtocolConfig[f.key]" :min="f.min" :max="f.max" style="width:100%" />
@@ -209,7 +217,7 @@
           <n-form :model="editProtocolConfig" label-placement="left" label-width="140">
             <n-form-item v-for="f in editConfigFields" :key="f.key" :label="f.label">
               <template v-if="f.type === 'select'">
-                <n-select v-model:value="editProtocolConfig[f.key]" :options="f.options.map(o => ({ label: String(o), value: o }))" :placeholder="f.default ? t('devices.defaultHint', { value: String(f.default) }) : ''" clearable />
+                <n-select v-model:value="editProtocolConfig[f.key]" :options="fieldOptionsWithLabels(f)" :placeholder="f.default ? t('devices.defaultHint', { value: String(f.default) }) : ''" clearable />
               </template>
               <template v-else-if="f.type === 'number'">
                 <n-input-number v-model:value="editProtocolConfig[f.key]" :min="f.min" :max="f.max" style="width:100%" :placeholder="f.default != null ? t('devices.defaultHint', { value: String(f.default) }) : ''" />
@@ -311,6 +319,17 @@
           <n-text depth="3" style="font-size:12px">{{ currentViewDeviceInfo.name }} ({{ currentViewDeviceInfo.protocol }})</n-text>
           <n-text v-if="gbLinkStatus" depth="3" style="font-size:12px">{{ gbLinkStatus.server }} · {{ t('devices.gb28181Channels', { n: gbLinkStatus.channels }) }}<template v-if="gbLinkStatus.streaming"> · {{ t('devices.gb28181Streaming') }}</template></n-text>
         </n-space>
+        <!-- FIXED(社区反馈 2026-12-24 UX): 小白连接卡片 —— IP/端口/从站号一目了然，免口算偏移 -->
+        <n-alert v-if="connectionInfo" type="info" :bordered="false" style="margin-bottom:8px">
+          <n-space align="center" size="small" wrap>
+            <n-text style="font-size:13px">{{ t('devices.connectAddress') }}: <n-text code>{{ connectionInfo.hostPort }}</n-text></n-text>
+            <n-divider vertical />
+            <n-text style="font-size:13px">{{ t('devices.slaveIdLabel') }}: <n-text code>{{ connectionInfo.slave }}</n-text></n-text>
+            <n-button size="tiny" secondary @click="copyConnectionInfo">{{ t('devices.copyConnection') }}</n-button>
+            <n-button size="tiny" text type="primary" @click="openGuideFromDrawer">{{ t('devices.viewGuide') }}</n-button>
+          </n-space>
+          <div style="font-size:11px;margin-top:2px">{{ t('devices.offsetHint') }}</div>
+        </n-alert>
         <n-data-table :columns="pointColumns" :data="currentPoints" :bordered="false" size="small" />
         <n-space vertical style="margin-top:12px">
           <n-text strong style="font-size:13px">{{ t('devices.quickWritePoint') }}</n-text>
@@ -788,6 +807,30 @@ async function quickWriteDevicePoint() {
 const resetLoading = ref(false)
 const currentViewDeviceId = ref('')
 const currentViewDeviceInfo = ref(null)
+
+// ---------------------------------------------------------------------------
+// FIXED(社区反馈 2026-12-24 UX): P0-2 小白连接卡片 —— 测点弹窗顶部直接给出
+// "127.0.0.1:端口 + 从站号"，一键复制；免去新手到连接指南里翻参数
+// ---------------------------------------------------------------------------
+const connectionInfo = computed(() => {
+  const info = currentViewDeviceInfo.value
+  if (!info) return null
+  const proto = protocols.value.find(p => p.name === (info.protocol || ''))
+  const port = proto?.effective_port ?? proto?.default_port ?? proto?.running_config?.port ?? ''
+  if (!port) return null
+  const cfg = info.protocol_config || {}
+  const slave = cfg.slave_id ?? cfg.unit_id ?? info.slave_id ?? 1
+  return { hostPort: `127.0.0.1:${port}`, slave, text: `127.0.0.1:${port} · slave=${slave}` }
+})
+async function copyConnectionInfo() {
+  try {
+    await navigator.clipboard.writeText(connectionInfo.value?.text || '')
+    message.success(t('devices.copied'))
+  } catch { message.error(t('devices.copyFailed')) }
+}
+function openGuideFromDrawer() {
+  if (currentViewDeviceId.value) showGuide(currentViewDeviceId.value)
+}
 let pointsPollingTimer = null
 let pointsPollingInFlight = false
 const togglingIds = ref(new Set())
@@ -1014,6 +1057,47 @@ function onCreateSelect(key) {
 }
 
 function goProtocols() { router.push('/protocols') }
+
+// ---------------------------------------------------------------------------
+// FIXED(社区反馈 2026-12-24 UX):
+// P0-1 设备页协议未启动强提醒：不止"全部未启动"，列出设备实际用到但未启动的协议，
+//      就地一键启动（新手忘启动协议服务是最高频卡点）
+// ---------------------------------------------------------------------------
+const startingNeeded = ref(false)
+const stoppedProtocolsInUse = computed(() => {
+  const used = new Set(devices.value.map(d => d.protocol).filter(Boolean))
+  return protocols.value.filter(p => used.has(p.name) && p.status !== 'running')
+})
+async function startNeededProtocols() {
+  startingNeeded.value = true
+  try {
+    await api.startAllProtocols()
+    message.success(t('devices.protocolsStarted'))
+    await loadData()
+  } catch (e) { message.error(t('devices.startProtocolFailed') + ': ' + (e.response?.data?.detail || e.message)) }
+  finally { startingNeeded.value = false }
+}
+
+// P0-3/P2-8: 协议配置下拉人话化 —— word_order 显示 ABCD/CDAB 预设（键值不变），
+// 关键字段描述用当前语言显示（后端描述是英文）
+const FIELD_DESC_I18N = {
+  word_order: 'devices.wordOrderHint',
+  slave_id: 'devices.slaveIdHint',
+  rack: 'devices.rackHint',
+  slot: 'devices.slotHint',
+}
+function fieldOptionsWithLabels(f) {
+  const opts = (f.options || []).map(o => ({ label: String(o), value: o }))
+  if (f.key === 'word_order') {
+    const labels = { big: t('devices.wordOrderBig'), little: t('devices.wordOrderLittle') }
+    opts.forEach(o => { if (labels[o.value]) o.label = labels[o.value] })
+  }
+  return opts
+}
+function fieldDescription(f) {
+  const key = FIELD_DESC_I18N[f.key]
+  return key ? t(key) : f.description
+}
 
 async function loadDeviceConfig(protocol) {
   if (!protocol) return { fields: [], defaults: {} }

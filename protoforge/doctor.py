@@ -206,6 +206,14 @@ def check_http_port(settings: Any) -> list[CheckResult]:
     port = int(getattr(settings, "port", 8000))
     if _is_port_free(port):
         return [CheckResult("http.port", "ok", f"Web 端口 {port} 可用")]
+    # FIXED(社区反馈 2026-12-24 UX): 端口被占可能是服务本身已在运行——探测 /health 区分
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as resp:
+            if resp.status == 200:
+                return [CheckResult("http.port", "ok", f"Web 端口 {port} 正在使用中（ProtoForge 服务已在运行）")]
+    except Exception:
+        pass
     return [CheckResult(
         "http.port", "warning", f"Web 端口 {port} 已被占用——启动会失败或自动换端口",
         fixes=[f"换端口: protoforge run --port {port + 1}",
@@ -316,6 +324,67 @@ def check_poisoned_install() -> list[CheckResult]:
     return results
 
 
+def check_path_issues(settings: Any) -> list[CheckResult]:
+    """FIXED(社区反馈 2026-12-24 UX): 安装路径/解释器检查 —— 中文/空格路径、微软商店占位 Python
+    是 Windows 新手安装失败的前两大原因（文档排查篇问题 5 的自动化版本）。"""
+    results: list[CheckResult] = []
+    cwd = Path.cwd()
+    try:
+        cwd_str = str(cwd.resolve())
+    except OSError:
+        cwd_str = str(cwd)
+    if not cwd_str.isascii():
+        results.append(CheckResult(
+            "install.path_non_ascii", "warning",
+            f"运行目录包含非 ASCII 字符（中文/空格等）: {cwd_str}——部分依赖与脚本可能解析失败",
+            fixes=["把程序移动到纯英文路径，如 D:\\ProtoForge，再重新启动"],
+        ))
+    exe = sys.executable or ""
+    if "WindowsApps" in exe:
+        results.append(CheckResult(
+            "install.store_python", "error",
+            "检测到微软商店占位 Python（WindowsApps）——依赖安装与端口脚本可能全部失效",
+            fixes=["到 python.org 安装 Python 3.10+ 并勾选 Add Python to PATH",
+                   "或改用 Docker / Gitee 便携版 zip，完全绕开本机 Python"],
+        ))
+    if not results:
+        results.append(CheckResult("install.path_ok", "ok", f"安装路径与 Python 解释器正常: {exe or cwd_str}"))
+    return results
+
+
+def check_runtime_health(settings: Any) -> list[CheckResult]:
+    """FIXED(社区反馈 2026-12-24 UX): 运行时检查 —— 服务可达时通过 /health 汇报协议启停状态，
+    提醒"设备已建但协议服务未启动"与"遗留开启中的故障注入"两类高频遗忘项。"""
+    port = int(getattr(settings, "port", 8000))
+    import urllib.request
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as resp:
+            import json as _json
+            payload = _json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        return [CheckResult("runtime.server", "ok", f"运行时服务未在本机 {port} 端口运行（跳过运行时检查；如需检查请先启动服务）")]
+
+    results: list[CheckResult] = [CheckResult("runtime.server", "ok", f"运行时服务可达: http://127.0.0.1:{port} (v{payload.get('version', '?')})")]
+    protocols = (payload.get("protocols") or {})
+    details = protocols.get("details") or {}
+    stopped = [name for name, d in details.items() if d.get("status") != "running"]
+    if stopped and protocols.get("running", 0) < protocols.get("total", 0):
+        results.append(CheckResult(
+            "runtime.protocols_stopped", "warning",
+            f"协议服务未全部启动（{protocols.get('running', 0)}/{protocols.get('total', 0)}）: {', '.join(sorted(stopped))}"
+            "——已建设备的协议若未启动，外部客户端将无法连接",
+            fixes=["Web UI「协议服务」页点「全部启动」，或 Dashboard「一键启动全部协议」"],
+        ))
+    else:
+        results.append(CheckResult("runtime.protocols_stopped", "ok", "协议服务全部运行中"))
+    if payload.get("in_container"):
+        results.append(CheckResult(
+            "runtime.container_hint", "warning",
+            "运行于容器环境——若宿主机客户端连不上，确认 docker run 命令映射了协议端口（-p 5020:5020 -p 4840:4840 -p 102:102）",
+        ))
+    return results
+
+
 def run_all_checks(settings: Any | None = None) -> list[CheckResult]:
     """执行全部自检（供 CLI 与测试复用）。"""
     if settings is None:
@@ -323,6 +392,7 @@ def run_all_checks(settings: Any | None = None) -> list[CheckResult]:
         settings = get_settings()
     results: list[CheckResult] = []
     results += check_environment()
+    results += check_path_issues(settings)
     results += check_database(settings)
     results += check_dependencies()
     results += check_poisoned_install()
@@ -331,6 +401,7 @@ def run_all_checks(settings: Any | None = None) -> list[CheckResult]:
     results += check_protocol_ports(settings)
     results += check_container(settings)
     results += check_env_security(settings)
+    results += check_runtime_health(settings)
     return results
 
 

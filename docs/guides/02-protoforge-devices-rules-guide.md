@@ -81,6 +81,29 @@
 
 ---
 
+## 用「调试日志」抓包排错
+
+外部软件连不上或数据怪异时，**「调试日志」比猜 10 分钟管用**：
+
+- 基于 WebSocket 实时推送底层收发报文，支持按**协议类型、关键词、收发方向**过滤：
+  - **没收到任何请求** → 问题在客户端 IP / 端口 / 防火墙 / 协议服务没启动；
+  - **收到请求但返回异常码** → 问题在从站号、功能码或地址偏移（`0` vs `40001`）。
+
+---
+
+## 数据备份与版本升级
+
+- **Docker 升级**（只要启动时挂了 `-v protoforge-data:/app/data`，数据就不会丢）：
+  ```bash
+  docker pull suoten/protoforge:latest
+  docker stop protoforge && docker rm protoforge
+  # 重新执行原来的 docker run 命令（保持同样的 -v 和 -p）
+  ```
+- **Windows 便携包升级**：升级前先备份 `data/` 目录，再解压新版到新目录运行。
+- **pip 升级**：`pip install -U protoforge-sim` 后重启服务。
+
+---
+
 ### 仓库与支持
 - 开源仓库（MIT 免费）：`https://gitee.com/suoten/ProtoForge`（国内镜像） / `https://github.com/suoten/ProtoForge`（GitHub）
 - 需要更多行业模板或企业级定制服务（含合同与增值税发票），请联系：`suoten@163.com`

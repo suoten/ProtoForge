@@ -1,6 +1,8 @@
 <template>
   <div>
     <n-space vertical size="large">
+      <!-- FIXED(社区反馈 2026-12-24 UX): P1-7 Docker 环境端口映射自检提示（安静提示条） -->
+      <n-alert v-if="inContainer" type="info" :bordered="false">{{ t('protocols.dockerPortHint') }}</n-alert>
       <n-space justify="space-between" align="center">
         <div>
           <div class="pf-section-title">{{ t('protocols.title') }}</div>
@@ -256,6 +258,8 @@ const { t } = useI18n()
 const dialog = useDialog()
 const protocols = ref([])
 const dataLoading = ref(false)
+// FIXED(社区反馈 2026-12-24 UX): P1-7 Docker 环境检测（/health.in_container）
+const inContainer = ref(false)
 const showAdvanced = ref(false)
 const starting = ref(false)
 const startingProtocol = ref(null)
@@ -799,6 +803,8 @@ const { getConnection } = useWebSocketPool()
 
 onMounted(() => {
   loadData()
+  // FIXED(社区反馈 2026-12-24 UX): P1-7 Docker 端口映射提示数据源
+  api.getHealth().then(h => { inContainer.value = !!(h && (h.in_container || h.data?.in_container)) }).catch(() => {})
   wsConn = getConnection('protocols-devices', () => api.createDeviceWs())
   wsConn.subscribe({
     onMessage: (msg) => {
