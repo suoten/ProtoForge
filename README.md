@@ -23,14 +23,24 @@ An open-source (MIT) protocol simulator for testing SCADA / gateway / collector 
 ## ⚡ 30-second start (Docker)
 
 ```bash
-docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin -v protoforge-data:/app/data suoten/protoforge:latest
+docker run -d --name protoforge \
+  -p 8000:8000 \
+  -p 5020:5020 -p 4840:4840 -p 102:102 -p 1883:1883 \
+  -e PROTOFORGE_ADMIN_PASSWORD=admin \
+  -v protoforge-data:/app/data \
+  suoten/protoforge:latest
 ```
 
 Open **http://localhost:8000**, log in with `admin` / `admin`. Devices are already running — point your Modbus client at `localhost:5020` right now.
 
+> 🔌 **Why these ports?** `-p` maps the protocol ports your clients connect to: `5020` Modbus TCP (industry-default `502` needs admin privileges, so ProtoForge uses `5020` by default), `4840` OPC UA, `102` Siemens S7, `1883` MQTT. Only `8000` alone = web UI works, but external clients can't reach any protocol port. Map the ones you need — the full default-port table is in [docs/guides/03](docs/guides/03-protoforge-connection-troubleshooting.md).
+
 Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same result, plus MCP tools for Claude/Cursor).
 
 [🚀 Live demo](https://protoforge.jjtt.net) · [📖 完整中文文档](README_zh-CN.md) · [🤖 MCP Quickstart](MCP_QUICKSTART.md) · [💬 Community](#-community)
+
+> 📚 **New to ProtoForge? Step-by-step beginner guides (中文, 10 min each)**:
+> [① 装完怎么用：10 分钟读到第一个实时数据](docs/guides/01-protoforge-first-10-minutes.md) · [② 改值/联动/故障注入常用操作](docs/guides/02-protoforge-devices-rules-guide.md) · [③ 连不上/读数乱排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md)
 
 **39 protocols** · **138+ device templates** · **9 fault injections** · **record & replay** · **CI test engine** · ✅ Windows / Linux / macOS / ARM
 

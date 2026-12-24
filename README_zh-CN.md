@@ -21,7 +21,12 @@
 [🚀 在线体验](https://protoforge.jjtt.net) · [🚀 新手保姆级教程](docs/新手保姆级教程.md) · [📖 5分钟上手](#-5分钟上手) · [💬 QQ交流群 866599071](https://qm.qq.com/cgi-bin/qm/qr?k=8jGiq7UgneoOCuc5SV-FOFsb49mlmEhK&jump_from=webapi&authKey=efY0P+0PSa3KjkWLsg4Kt1M7+pQZPv7iBiwRkn6e5u8MbzK8cklSKSwvY3WGrnFa) · [English（GitHub 默认）](https://github.com/suoten/ProtoForge)
 
 ```bash
-docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin -v protoforge-data:/app/data suoten/protoforge:latest
+docker run -d --name protoforge \
+  -p 8000:8000 \
+  -p 5020:5020 -p 4840:4840 -p 102:102 -p 1883:1883 \
+  -e PROTOFORGE_ADMIN_PASSWORD=admin \
+  -v protoforge-data:/app/data \
+  suoten/protoforge:latest
 ```
 
 > 浏览器打开 **http://localhost:8000**，用 `admin` / `admin` 登录 —— 设备已在运行，Modbus 客户端现在就能连 `localhost:5020`。
@@ -67,12 +72,21 @@ docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin 
 ## ⚡ 30 秒启动（Docker 推荐）
 
 ```bash
-docker run -d --name protoforge -p 8000:8000 -e PROTOFORGE_ADMIN_PASSWORD=admin -v protoforge-data:/app/data suoten/protoforge:latest
+docker run -d --name protoforge \
+  -p 8000:8000 \
+  -p 5020:5020 -p 4840:4840 -p 102:102 -p 1883:1883 \
+  -e PROTOFORGE_ADMIN_PASSWORD=admin \
+  -v protoforge-data:/app/data \
+  suoten/protoforge:latest
 ```
 
 浏览器打开 **http://localhost:8000**，用 `admin` / `admin` 登录。
 
 > 💡 第一次使用？这就是最简单的方式，不需要安装 Python、Node.js、Git。
+>
+> 📚 **新手上手手册（中文，每篇 10 分钟）**：[① 装完怎么用：10 分钟读到第一个实时数据](docs/guides/01-protoforge-first-10-minutes.md) · [② 改值/联动/故障注入常用操作](docs/guides/02-protoforge-devices-rules-guide.md) · [③ 连不上/读数乱排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md)
+>
+> 🔌 **为什么要映射这些端口？** `-p 5020:5020` 等是把客户端要连的**协议端口**暴露到宿主机：`5020` Modbus TCP（行业标准 502 需管理员权限，ProtoForge 默认用 5020 免 root）、`4840` OPC UA、`102` 西门子 S7、`1883` MQTT。只映射 `8000` = 网页能开，但外部软件连不上任何协议端口。按需映射，完整默认端口表见 [排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md)。
 >
 > 📦 **NAS 部署**（飞牛 OS / 群晖等带 Docker 的 NAS）：不用上传代码，直接用镜像——图形界面 / 一条命令 / compose 三种方式见 [docs/飞牛OS部署指南.md](docs/飞牛OS部署指南.md)
 >
