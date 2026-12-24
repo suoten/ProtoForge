@@ -15,6 +15,7 @@ An open-source (MIT) protocol simulator for testing SCADA / gateway / collector 
 [![Docker](https://img.shields.io/static/v1?label=Docker&message=quick%20start&color=blue&logo=docker&logoColor=white)](https://hub.docker.com/r/suoten/protoforge)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suoten/protoforge)
 [![ProtoForge MCP on mcprush](https://mcprush.com/badge/protoforge-mcp/score.svg)](https://mcprush.com/to/protoforge-mcp?ref=badge)
+[![Verified on M8ven Trust Index](https://m8ven.ai/badge/mcp/suoten-protoforge-t2aw6q?v=469b59fa1bf0e5520a80fb2a952205ac)](https://m8ven.ai/mcp/suoten-protoforge-t2aw6q?s=readme)
 
 <p align="center"><img src="docs/images/protoforge_mcp_demo.gif" alt="AI drives a simulated industrial lab via MCP: create a Modbus power meter, read live values, triage a word-order fault" width="860"></p>
 <p align="center"><sub>Ask Claude to spin up a virtual power meter → poll live values over real Modbus TCP → triage a word-order fault. No hardware needed. (<a href="MCP_QUICKSTART.md">MCP quickstart</a>)</sub></p>
