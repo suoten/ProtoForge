@@ -246,6 +246,7 @@ TEST_MESSAGES = {
         "step_port_not_reachable": "警告: 协议 {protocol} 报告运行中但端口 {port} 不可达",
         "step_serial_port_running": "协议 {protocol} 运行中 (串口: {port})",
         "step_protocol_not_running_status": "协议 {protocol} 未运行 (状态: {status})",
+        "step_protocol_not_started_skip": "协议 {protocol} 未启动 (状态: {status})，跳过端口连通性测试",
         "step_api_health": "API 健康检查",
 
         # Assertion messages
@@ -609,6 +610,7 @@ TEST_MESSAGES = {
         "step_port_not_reachable": "WARNING: Protocol {protocol} reports running but port {port} is not reachable",
         "step_serial_port_running": "Protocol {protocol} is running (serial port: {port})",
         "step_protocol_not_running_status": "Protocol {protocol} is not running (status: {status})",
+        "step_protocol_not_started_skip": "Protocol {protocol} not started (status: {status}), port connectivity test skipped",
         "step_api_health": "API health check",
 
         # Assertion messages

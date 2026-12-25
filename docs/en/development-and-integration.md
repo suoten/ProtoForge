@@ -115,8 +115,8 @@ After joint deployment, the following ports are in use (adjust them in `.env.joi
 | ProtoForge Modbus TCP | 5020 | Modbus simulated devices |
 | ProtoForge OPC-UA | 4840 | OPC-UA simulated devices |
 | ProtoForge MQTT | 1883 | MQTT simulated devices |
-| ProtoForge HTTP | 8080 | HTTP Webhook simulation |
-| EdgeLite Web/API | 8081 | EdgeLite admin UI (avoids ProtoForge's 8080) |
+| ProtoForge HTTP | 18080 | HTTP Webhook simulation |
+| EdgeLite Web/API | 8081 | EdgeLite admin UI (avoids ProtoForge's 18080) |
 | EdgeLite MQTT | 1884 | EdgeLite MQTT service (avoids ProtoForge's 1883) |
 | InfluxDB | 8086 | Time-series database |
 
@@ -210,7 +210,7 @@ ProtoForge/
 │   ├── protocols/            # 35 slave/device server implementations + master/ master implementations
 │   ├── testing/              # IoT testing platform (plans/execution/compliance)
 │   ├── sdk/                  # Python SDK (sync/async)
-│   └── templates/            # 138+ device templates (JSON)
+│   └── templates/            # 140+ device templates (JSON)
 ├── sdk/                       # Multi-language SDKs
 │   ├── java/                 # Java SDK
 │   ├── go/                   # Go SDK

@@ -4,7 +4,7 @@
 
 **One laptop = 39 industrial devices. Zero hardware.**
 
-An open-source (MIT) **zero-hardware** industrial protocol simulator — **39 protocols** (Modbus TCP/RTU, OPC UA, Siemens S7, IEC 104, DNP3, BACnet, MQTT) for testing **SCADA, HMI, gateways and CI** without physical PLCs — 138+ device templates, 9 fault injections, record & replay, and an MCP server so Claude/Cursor can drive the whole thing.
+An open-source (MIT) **zero-hardware** industrial protocol simulator — **39 protocols** (Modbus TCP/RTU, OPC UA, Siemens S7, IEC 104, DNP3, BACnet, MQTT) for testing **SCADA, HMI, gateways and CI** without physical PLCs — 140+ device templates, 9 fault injections, record & replay, and an MCP server so Claude/Cursor can drive the whole thing.
 
 **Use cases**: Modbus simulator in Docker · PLC simulation without hardware · protocol testing in CI · OPC-UA / S7 / IEC 104 / DNP3 / BACnet device simulation · industrial protocol test tool · **vocational / university training labs** (a full PLC & protocol training rack for the cost of a Docker host).
 
@@ -42,7 +42,7 @@ Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same resu
 > 📚 **New to ProtoForge? Step-by-step beginner guides (中文, 10 min each)**:
 > [① 装完怎么用：10 分钟读到第一个实时数据](docs/guides/01-protoforge-first-10-minutes.md) · [② 改值/联动/故障注入/备份升级](docs/guides/02-protoforge-devices-rules-guide.md) · [③ 连不上/读数乱排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md) · [④ 工控术语大白话词典](docs/guides/04-protoforge-beginner-glossary.md)
 
-**39 protocols** · **138+ device templates** · **9 fault injections** · **record & replay** · **CI test engine** · ✅ Windows / Linux / macOS / ARM
+**39 protocols** · **140+ device templates** · **9 fault injections** · **record & replay** · **CI test engine** · ✅ Windows / Linux / macOS / ARM
 
 > ⚠️ **Official repository**: [github.com/suoten/ProtoForge](https://github.com/suoten/ProtoForge) (Gitee mirror: [gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge), Docker image [suoten/protoforge](https://hub.docker.com/r/suoten/protoforge)). Same-named or renamed repos elsewhere are third-party re-uploads that may lag months behind — always use the official repo.
 >
@@ -91,7 +91,7 @@ Prefer pip: `pip install "protoforge-sim[mcp]"` → `protoforge demo` (same resu
 
 **Frame Doctor-style field parser** — paste a hex frame, see it decoded field-by-field (Wireshark style) with CRC/CS/BCC verification, across 9 protocols.
 
-**138+ device templates** — PLCs, sensors, CNC machines, cameras, meters, IEDs, building controllers. One click to create, values generated with realistic physics.
+**140+ device templates** — PLCs, sensors, CNC machines, cameras, meters, IEDs, building controllers. One click to create, values generated with realistic physics.
 
 **Scenario engine** — group devices, define linkage rules, drag-and-drop topology, one-click start/stop for a whole factory floor.
 

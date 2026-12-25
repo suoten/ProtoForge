@@ -16,7 +16,7 @@
               │  OPC-UA Server       ←─ port 4840           │
               │  S7 Server           ←─ port 102            │
               │  MQTT Broker         ←─ port 1883           │
-              │  HTTP Server         ←─ port 8080           │
+              │  HTTP Server         ←─ port 18080          │
               │  GB28181 SIP         ←─ port 5060           │
               │  ... (35 protocol servers + 4 masters)      │
               └──────────────────────┬──────────────────────┘

@@ -299,9 +299,34 @@ async def quick_test(request: Request, scope: str = "all", target_id: Optional[s
     if scope not in valid_scopes:
         raise HTTPException(status_code=400, detail=f"Invalid scope '{scope}'. Valid values: {sorted(valid_scopes)}")
 
-    engine = _get_engine()
-    from protoforge.simulation.testing import TestCase, TestStep, Assertion, AssertionType
     lang = get_lang_from_request(request) if request else "zh"
+    engine = _get_engine()
+    cases = build_quick_test_cases(engine, scope, target_id, lang)
+
+    if not cases:
+        from protoforge.simulation.testing import TestCase, TestStep, Assertion, AssertionType
+        cases.append(TestCase(
+                id="qt-empty", name=tmsg("case_basic_connectivity", lang), tags=["quick-test"],
+                steps=[
+                    TestStep(name=tmsg("step_api_health", lang), action="http_request",
+                             params={"method": "GET", "url": "/health"},
+                             assertions=[Assertion(type=AssertionType.STATUS_CODE, expected=200, message=tmsg("assert_api_accessible", lang))]),
+                ],
+            ))
+
+    api_client = await _get_internal_client()
+    report = await _get_test_runner().run_test_suite(tmsg("suite_quick_test", lang), cases, api_client=api_client, lang=lang)
+    return report.to_dict()
+
+
+def build_quick_test_cases(engine, scope: str, target_id: Optional[str], lang: str) -> list:
+    """构建快速测试用例（独立函数便于单测 UX-01 的 scope 过滤行为）。
+
+    FIXED(UX-01, 社区实测 v1.22.11): scope=protocol 只生成**运行中**协议的用例；
+    scope=all 覆盖全部协议，但未启动协议的步骤标记 skip=True → 用例状态为 skipped，
+    不计入通过率（此前未启动协议走 GET /health 200 兜底被报成 passed，产生 100% 假绿）。
+    """
+    from protoforge.simulation.testing import TestCase, TestStep, Assertion, AssertionType
     cases = []
 
     if scope == "all" or scope == "device":
@@ -364,8 +389,12 @@ async def quick_test(request: Request, scope: str = "all", target_id: Optional[s
             ))
 
     if scope == "all" or scope == "protocol":
+        # FIXED(UX-01): scope=protocol 只测试**运行中**协议；scope=all 未启动协议标记 skipped
         for proto_name, proto_server in engine.get_all_protocol_servers().items():
             is_running = proto_server.status.value == "running"
+            # scope=protocol 时只测运行中的协议（与建议卡片"测试 N 个运行中的协议"语义一致）
+            if scope == "protocol" and not is_running:
+                continue
             running_port = engine.get_protocol_running_port(proto_name)
             proto_steps = []
 
@@ -407,12 +436,14 @@ async def quick_test(request: Request, scope: str = "all", target_id: Optional[s
                                            message=tmsg("assert_serial_port_skipped", lang, protocol=proto_name))],
                 ))
             else:
+                # scope=all 时未启动协议：用例整体标记为 skipped（不计通过率），
+                # 步骤名明确写"未启动"，不再用 /health 200 冒充协议测试通过
                 proto_steps.append(TestStep(
-                    name=tmsg("step_protocol_not_running_status", lang, protocol=proto_name, status=proto_server.status.value),
+                    name=tmsg("step_protocol_not_started_skip", lang, protocol=proto_name, status=proto_server.status.value),
                     action="http_request",
                     params={"method": "GET", "url": "/health"},
-                    assertions=[Assertion(type=AssertionType.STATUS_CODE, expected=200,
-                                           message=tmsg("assert_protocol_simulated_only", lang, protocol=proto_name))],
+                    assertions=[Assertion(type=AssertionType.STATUS_CODE, expected=200)],
+                    skip=True,
                 ))
 
             cases.append(TestCase(
@@ -421,19 +452,7 @@ async def quick_test(request: Request, scope: str = "all", target_id: Optional[s
                 steps=proto_steps,
             ))
 
-    if not cases:
-        cases.append(TestCase(
-                id="qt-empty", name=tmsg("case_basic_connectivity", lang), tags=["quick-test"],
-                steps=[
-                    TestStep(name=tmsg("step_api_health", lang), action="http_request",
-                             params={"method": "GET", "url": "/health"},
-                             assertions=[Assertion(type=AssertionType.STATUS_CODE, expected=200, message=tmsg("assert_api_accessible", lang))]),
-                ],
-            ))
-
-    api_client = await _get_internal_client()
-    report = await _get_test_runner().run_test_suite(tmsg("suite_quick_test", lang), cases, api_client=api_client, lang=lang)
-    return report.to_dict()
+    return cases
 
 
 @router.get("/tests/suggestions")

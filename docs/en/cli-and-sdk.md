@@ -11,7 +11,7 @@
 | `protoforge stop` | Stop the background service (Linux / macOS only) |
 | `protoforge init` | Initialize the data directory and default config (creates the `data/` directory and copies `.env` from `.env.example`) |
 | `protoforge migrate` | Run database migrations (`--revision head`) |
-| `protoforge test run` | Execute test plans (CI/CD integration; pass `--plan-id` to select a plan) |
+| `protoforge test run` | Execute test plans (CI/CD integration; pass `--plan` to select a plan, `--format junit/json/html` for the report) |
 | `protoforge desktop` | Desktop mode: starts the service + opens the UI automatically + stays resident in the tray (`--port` / `--no-tray`) |
 | `protoforge install-service` | Install as a Windows service (NSSM, auto-start on boot, requires admin) |
 | `protoforge uninstall-service` | Stop and uninstall the Windows service (requires admin) |

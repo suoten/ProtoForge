@@ -181,27 +181,44 @@
             </div>
             <div style="max-height:240px;overflow-y:auto">
               <div v-for="item in batchItems" :key="item.name"
-                :style="{ display:'flex', alignItems:'center', justifyContent:'space-between', padding:'8px 12px', borderRadius:'8px', marginBottom:'4px', background: item.status === 'active' ? '#f0f9ff' : item.status === 'success' ? '#f0fdf4' : item.status === 'error' ? '#fef2f2' : 'transparent', transition: 'all 0.3s ease' }">
-                <div style="display:flex;align-items:center;gap:8px">
-                  <div :style="{ width:'8px',height:'8px',borderRadius:'50%',background: item.status === 'success' ? '#18a058' : item.status === 'error' ? '#d03050' : item.status === 'active' ? '#2080f0' : '#c0c4cc', transition: 'all 0.3s ease' }">
-                    <div v-if="item.status === 'active'" style="width:8px;height:8px;border-radius:50%;background:#2080f0;animation:pulse 1.5s ease-in-out infinite"></div>
+                :style="{ padding:'8px 12px', borderRadius:'8px', marginBottom:'4px', background: item.status === 'active' ? '#f0f9ff' : item.status === 'success' ? '#f0fdf4' : item.status === 'error' ? '#fef2f2' : 'transparent', transition: 'all 0.3s ease' }">
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <div :style="{ width:'8px',height:'8px',borderRadius:'50%',background: item.status === 'success' ? '#18a058' : item.status === 'error' ? '#d03050' : item.status === 'active' ? '#2080f0' : '#c0c4cc', transition: 'all 0.3s ease' }">
+                      <div v-if="item.status === 'active'" style="width:8px;height:8px;border-radius:50%;background:#2080f0;animation:pulse 1.5s ease-in-out infinite"></div>
+                    </div>
+                    <span style="font-size:13px;font-weight:500">{{ item.displayName || item.name }}</span>
                   </div>
-                  <span style="font-size:13px;font-weight:500">{{ item.displayName || item.name }}</span>
+                  <n-tag :type="item.status === 'success' ? 'success' : item.status === 'error' ? 'error' : item.status === 'active' ? 'info' : 'default'"
+                    size="tiny" :bordered="false">
+                    {{ item.status === 'success' ? t('protocols.batchItemSuccess')
+                      : item.status === 'error' ? t('protocols.batchItemFailed')
+                      : item.status === 'active' ? t('protocols.batchItemStarting')
+                      : item.status === 'canceled' ? t('protocols.batchItemCanceled')
+                      : t('protocols.batchItemPending') }}
+                  </n-tag>
                 </div>
-                <n-tag :type="item.status === 'success' ? 'success' : item.status === 'error' ? 'error' : item.status === 'active' ? 'info' : 'default'"
-                  size="tiny" :bordered="false">
-                  {{ item.status === 'success' ? t('protocols.batchItemSuccess')
-                    : item.status === 'error' ? t('protocols.batchItemFailed')
-                    : item.status === 'active' ? t('protocols.batchItemStarting')
-                    : t('protocols.batchItemPending') }}
-                </n-tag>
+                <!-- FIXED(UX-02): 失败项展示具体原因（端口冲突/依赖缺失等），不再只显示"失败"标签 -->
+                <div v-if="item.status === 'error' && item.detail" style="font-size:12px;color:#d03050;margin:4px 0 0 16px;word-break:break-all">
+                  {{ item.detail }}
+                </div>
               </div>
             </div>
           </template>
         </div>
         <template #action>
-          <n-button v-if="progressDone" type="primary" @click="closeProgressModal">{{ t('common.close') }}</n-button>
-          <n-button v-else disabled>{{ t('protocols.batchItemStarting') }}</n-button>
+          <n-space justify="space-between" style="width:100%">
+            <!-- FIXED(UX-02): 批量启动/停止进行中提供取消入口，已启动的协议保留 -->
+            <n-button v-if="!progressDone && (progressMode === 'batch-start' || progressMode === 'batch-stop')"
+              size="small" @click="cancelBatch">{{ t('protocols.cancelBatch') }}</n-button>
+            <span v-else></span>
+            <n-space>
+              <n-button v-if="progressDone && progressMode === 'batch-start' && batchHasError"
+                size="small" type="warning" @click="retryFailedBatch">{{ t('protocols.retryFailed') }}</n-button>
+              <n-button v-if="progressDone" type="primary" @click="closeProgressModal">{{ t('common.close') }}</n-button>
+              <n-button v-else-if="progressMode === 'single-start' || progressMode === 'single-stop'" disabled>{{ t('protocols.batchItemStarting') }}</n-button>
+            </n-space>
+          </n-space>
         </template>
       </n-modal>
 
@@ -474,10 +491,16 @@ async function loadData() {
 }
 
 // ---- Single Protocol Start with Progress ----
+// FIXED(UX-06): 确认框/进度弹窗用 display_name（如 "OPC-UA"），不再暴露内部标识 "opcua"
+function protoDisplayName(name) {
+  const p = protocols.value.find(x => x.name === name)
+  return p?.display_name || name
+}
+
 async function quickStart(name) {
   dialog.warning({
     title: t('protocols.confirmStart'),
-    content: t('protocols.confirmStartDesc', { name }),
+    content: t('protocols.confirmStartDesc', { name: protoDisplayName(name) }),
     positiveText: t('common.start'),
     negativeText: t('common.cancel'),
     onPositiveClick: () => {
@@ -489,7 +512,7 @@ async function quickStart(name) {
 async function doStartProtocol(name, config) {
   startingProtocol.value = name
   progressMode.value = 'single-start'
-  progressTarget.value = name
+  progressTarget.value = protoDisplayName(name)
   showProgressModal.value = true
 
   // Start step animation
@@ -541,7 +564,7 @@ async function doStartProtocol(name, config) {
 async function stopProtocol(name) {
   dialog.warning({
     title: t('protocols.confirmStop'),
-    content: t('protocols.confirmStopDesc', { name }),
+    content: t('protocols.confirmStopDesc', { name: protoDisplayName(name) }),
     positiveText: t('common.stop'),
     negativeText: t('common.cancel'),
     onPositiveClick: () => {
@@ -553,7 +576,7 @@ async function stopProtocol(name) {
 async function doStopProtocol(name) {
   stoppingProtocol.value = name
   progressMode.value = 'single-stop'
-  progressTarget.value = name
+  progressTarget.value = protoDisplayName(name)
   showProgressModal.value = true
 
   const stepLabels = [t('protocols.startStepInit'), t('protocols.startStepEngine'), t('protocols.startStepReady')]
@@ -615,37 +638,80 @@ async function doStartAll(stopped) {
   showProgressModal.value = true
   progressDone.value = false
 
-  let successCount = 0
-  let failCount = 0
+  // FIXED(UX-02, 社区实测 v1.22.11): 批量启动重构 ——
+  // ① 4 并发取代串行 + delay(200)（36 个协议从 ~80s 降到 ~20s 级）
+  // ② 弹窗提供"取消"入口，中断后已启动的协议保留，未启动的标记"已跳过"
+  // ③ 失败项保存并展示具体原因（端口冲突/依赖缺失等），支持"重试失败项"
+  batchCancelRequested.value = false
+  const { success, fail } = await runBatchPool(batchItems.value, (n) => api.startProtocol(n, null))
 
-  for (let i = 0; i < stopped.length; i++) {
-    const p = stopped[i]
-    batchItems.value[i].status = 'active'
-    batchCurrent.value = i + 1
-
-    try {
-      await api.startProtocol(p.name, null)
-      batchItems.value[i].status = 'success'
-      successCount++
-    } catch (e) {
-      batchItems.value[i].status = 'error'
-      failCount++
-      batchHasError.value = true
-    }
-
-    // Small delay between protocols for visual effect
-    if (i < stopped.length - 1) await delay(200)
+  if (batchCancelRequested.value) {
+    message.warning(t('protocols.batchCanceledDesc'))
   }
-
+  batchHasError.value = fail > 0
   progressDone.value = true
   startingAll.value = false
 
-  if (failCount > 0 && successCount > 0) {
-    message.warning(t('protocols.batchPartialDesc', { success: successCount, fail: failCount }))
-  } else if (successCount > 0) {
-    message.success(t('protocols.batchSuccessDesc', { success: successCount }))
+  if (fail > 0 && success > 0) {
+    message.warning(t('protocols.batchPartialDesc', { success, fail }))
+  } else if (success > 0 && fail === 0) {
+    message.success(t('protocols.batchSuccessDesc', { success }))
   }
 
+  await loadData()
+}
+
+// FIXED(UX-02): 批量执行池 —— 有限并发 + 取消标志 + 失败原因捕获
+const batchCancelRequested = ref(false)
+
+function cancelBatch() {
+  batchCancelRequested.value = true
+}
+
+async function runBatchPool(jobs, apiCall) {
+  let idx = 0
+  let success = 0
+  let fail = 0
+  async function worker() {
+    while (idx < jobs.length && !batchCancelRequested.value) {
+      const i = idx++
+      jobs[i].status = 'active'
+      try {
+        await apiCall(jobs[i].name)
+        jobs[i].status = 'success'
+        success++
+      } catch (e) {
+        jobs[i].status = 'error'
+        jobs[i].detail = e?.response?.data?.detail || e?.message || 'error'
+        fail++
+      }
+      batchCurrent.value = Math.min(idx, jobs.length)
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, worker))
+  // 取消后把未执行的项标记为"已跳过"
+  if (batchCancelRequested.value) {
+    for (const j of jobs) {
+      if (j.status === 'pending' || j.status === 'active') { j.status = 'canceled'; batchCurrent.value++ }
+    }
+  }
+  return { success, fail }
+}
+
+// FIXED(UX-02): 一键"重试失败项"
+async function retryFailedBatch() {
+  const failed = batchItems.value.filter(j => j.status === 'error')
+  if (!failed.length) return
+  batchCancelRequested.value = false
+  progressDone.value = false
+  failed.forEach(j => { j.status = 'pending'; j.detail = '' })
+  const { success, fail } = await runBatchPool(failed, (n) => api.startProtocol(n, null))
+  progressDone.value = true
+  if (fail > 0) {
+    message.warning(t('protocols.batchPartialDesc', { success, fail }))
+  } else {
+    message.success(t('protocols.batchSuccessDesc', { success }))
+  }
   await loadData()
 }
 
@@ -678,34 +744,20 @@ async function doStopAll(running) {
   showProgressModal.value = true
   progressDone.value = false
 
-  let successCount = 0
-  let failCount = 0
+  batchCancelRequested.value = false
+  const { success, fail } = await runBatchPool(batchItems.value, (n) => api.stopProtocol(n))
 
-  for (let i = 0; i < running.length; i++) {
-    const p = running[i]
-    batchItems.value[i].status = 'active'
-    batchCurrent.value = i + 1
-
-    try {
-      await api.stopProtocol(p.name)
-      batchItems.value[i].status = 'success'
-      successCount++
-    } catch (e) {
-      batchItems.value[i].status = 'error'
-      failCount++
-      batchHasError.value = true
-    }
-
-    if (i < running.length - 1) await delay(200)
+  if (batchCancelRequested.value) {
+    message.warning(t('protocols.batchCanceledDesc'))
   }
-
+  batchHasError.value = fail > 0
   progressDone.value = true
   stoppingAll.value = false
 
-  if (failCount > 0 && successCount > 0) {
-    message.warning(t('protocols.stopAllPartial', { success: successCount, fail: failCount }))
-  } else if (successCount > 0) {
-    message.success(t('protocols.stopAllSuccess', { count: successCount }))
+  if (fail > 0 && success > 0) {
+    message.warning(t('protocols.stopAllPartial', { success, fail }))
+  } else if (success > 0 && fail === 0) {
+    message.success(t('protocols.stopAllSuccess', { count: success }))
   }
 
   await loadData()

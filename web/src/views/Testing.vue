@@ -29,7 +29,7 @@
                     <n-text strong>{{ s.title }}</n-text>
                     <n-text depth="3" style="font-size:12px">{{ s.description }}</n-text>
                   </n-space>
-                  <n-button type="primary" size="small" :loading="quickTesting" @click="runQuickTest(s.scope, s.target_id)">
+                  <n-button type="primary" size="small" :loading="quickTesting" @click="runQuickTest(s.scope, s.target_id, s.title)">
                     {{ t('testing.testNow') }}
                   </n-button>
                 </n-space>
@@ -606,12 +606,15 @@ function exportBuilderJson() {
   }
 }
 
-async function runQuickTest(scope, targetId) {
-  const scopeLabels = { all: t('testing.testAll'), protocol: t('testing.protocolDevices'), device: t('testing.specifiedDevice') }
-  const scopeLabel = scopeLabels[scope] || scope
+async function runQuickTest(scope, targetId, targetLabel) {
+  // FIXED(UX-08, 社区实测 v1.22.11): 确认框不再把 scope 值/按钮名当测试对象展示——
+  // 一键测试全部用整体描述；单条建议用建议标题（如"测试 3 个运行中的协议"）
+  const content = targetId
+    ? t('testing.confirmQuickTestTargetDesc', { target: targetLabel || targetId })
+    : t('testing.confirmQuickTestAllDesc')
   dialog.info({
     title: t('testing.confirmQuickTest'),
-    content: t('testing.confirmQuickTestDesc', { scope: scopeLabel }),
+    content,
     positiveText: t('testing.executeTest'),
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {

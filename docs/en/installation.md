@@ -203,7 +203,7 @@ pip install -e ".[s7]"        # Siemens S7
 | Protocol             | Extra install needed? | Default port | Description                                            |
 | -------------------- | --------------------- | ------------ | ------------------------------------------------------ |
 | Modbus TCP           | No                    | 5020         | Industrial standard communication protocol             |
-| HTTP                 | No                    | 8080         | RESTful API simulation                                 |
+| HTTP                 | No                    | 18080        | RESTful API simulation                                 |
 | Modbus RTU           | No                    | Serial port  | Serial communication protocol                          |
 | GB28181              | No                    | 5060         | Chinese national standard for video surveillance       |
 | Mitsubishi MC        | No                    | 5000         | Mitsubishi PLC SLMP protocol                           |

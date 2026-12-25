@@ -397,6 +397,15 @@ class SimulationEngine:
                 actual_port = None
             if actual_port:
                 effective["port"] = actual_port
+            # FIXED(UX-07, 社区实测 v1.22.11): 协议未启动且用户从未显式配置过端口时，
+            # effective.port 会残留 server.get_config_schema() 里的过期默认值
+            # （如 http schema 默认 8080、s7plus 默认 102，与注册表默认 18080/10202 不一致），
+            # 外部脚本/MCP 在启动前读 effective_port 会连错端口。
+            # 现统一回退为注册表默认端口（与界面卡片、一键启动行为一致）。
+            if not actual_port and server.status.value != "running":
+                has_explicit_port = bool((self._last_protocol_configs.get(server.protocol_name) or {}).get("port"))
+                if not has_explicit_port and port_info.get("port"):
+                    effective["port"] = port_info["port"]
             result.append({
                 "name": server.protocol_name,
                 "display_name": server.protocol_display_name,

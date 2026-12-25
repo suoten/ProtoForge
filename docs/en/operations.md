@@ -19,7 +19,7 @@ PROTOFORGE_GRPC_PORT=0           # gRPC port (0 = disabled; set to 50051 to enab
 PROTOFORGE_MODBUS_TCP_PORT=5020
 PROTOFORGE_OPCUA_PORT=4840
 PROTOFORGE_MQTT_PORT=1883
-PROTOFORGE_HTTP_PORT=8080
+PROTOFORGE_HTTP_PORT=18080
 PROTOFORGE_GB28181_PORT=5060
 ```
 
@@ -31,7 +31,7 @@ PROTOFORGE_GB28181_PORT=5060
 | 5020  | Modbus TCP      | Industrial standard communication protocol          |
 | 4840  | OPC-UA          | Unified Architecture protocol (requires `[opcua]`)  |
 | 1883  | MQTT            | IoT messaging protocol (requires `[mqtt]`)          |
-| 8080  | HTTP            | RESTful API simulation                              |
+| 18080 | HTTP            | RESTful API simulation                              |
 | 5060  | GB28181         | Chinese national standard for video surveillance (TCP + UDP) |
 | 47808 | BACnet          | Building automation protocol (UDP, requires `[bacnet]`) |
 | 102   | Siemens S7      | Siemens PLC protocol (requires `[s7]`)              |
@@ -209,7 +209,7 @@ PROTOFORGE_FAILOVER_STANDBY=http://standby:8000
 | **Open source & free** | ✅ MIT | ❌ Paid | ❌ Commercial | ✅ But self-built | ❌ |
 | **Multi-protocol simulation at once** | ✅ All 39 simultaneously | ❌ | ✅ (drivers must be purchased) | ❌ | ❌ |
 | **Web management UI** | ✅ Out of the box | ❌ Desktop software | ✅ | ❌ | Vendor-specific |
-| **Device template library** | ✅ 138+ templates | ❌ Manual configuration | ✅ | ❌ | — |
+| **Device template library** | ✅ 140+ templates | ❌ Manual configuration | ✅ | ❌ | — |
 | **Bulk device generation** | ✅ 100 devices in one click | ❌ | ✅ (paid) | ❌ | ❌ |
 | **Data generators** | ✅ 5 types (random/sine/increment/ramp/fixed) | ❌ Manual value editing | ❌ | ✅ Basic | ✅ Real data |
 | **Exception code simulation** | ✅ Device status mapped to exception codes | ❌ | ❌ | ❌ | ✅ |
@@ -251,7 +251,7 @@ ProtoForge strictly follows industrial protocol standards, so your data-acquisit
 | Feature | Open Source (MIT) | Enterprise |
 | ---- | ----------- | ------ |
 | **Number of protocols** | All 39 supported (35 slave/device simulation + 4 masters) | 39 + custom protocols |
-| **Device templates** | 138+ templates | 138+ + industry-specific templates |
+| **Device templates** | 140+ templates | 140+ + industry-specific templates |
 | **Simultaneously simulated devices** | Unlimited | Unlimited |
 | **Web management UI** | ✅ Full features | ✅ + brand customization |
 | **API** | ✅ Full REST API | ✅ + gRPC bulk API |

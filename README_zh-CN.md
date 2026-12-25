@@ -4,7 +4,7 @@
 <br />
 <h1>🖥️ ProtoForge</h1>
 <p><b>一台电脑 = 39 种工业设备</b></p>
-<p><sub>ProtoForge — 开源（MIT）零硬件工业协议仿真器：39 种协议（Modbus TCP/RTU、OPC UA、西门子 S7、IEC 104、DNP3、BACnet、MQTT），138+ 设备模板，MCP server。无需真实 PLC 即可测试 SCADA / HMI / 网关 / CI —— zero-hardware industrial protocol simulator for testing SCADA, HMI, gateways and CI without physical PLCs.</sub></p>
+<p><sub>ProtoForge — 开源（MIT）零硬件工业协议仿真器：39 种协议（Modbus TCP/RTU、OPC UA、西门子 S7、IEC 104、DNP3、BACnet、MQTT），140+ 设备模板，MCP server。无需真实 PLC 即可测试 SCADA / HMI / 网关 / CI —— zero-hardware industrial protocol simulator for testing SCADA, HMI, gateways and CI without physical PLCs.</sub></p>
 <p>零成本模拟 PLC、传感器、摄像头，测试你的上位机和物联网网关</p>
 
 [![Python](https://img.shields.io/static/v1?label=Python&message=3.10%2B&color=blue&logo=python&logoColor=white)](https://python.org)
@@ -33,7 +33,7 @@ docker run -d --name protoforge \
 
 > 💼 开源版（MIT）**永久免费、已开源能力永不加锁**。付费版本与专业服务见[文末说明](#-企业服务--专业支持)。
 
-**39 种协议** · **138+ 设备模板** · **9 种故障注入** · **协议录制回放** · **自动化测试引擎** · **测试数据闭环** · **性能基准** · ✅ Windows / Linux / macOS
+**39 种协议** · **140+ 设备模板** · **9 种故障注入** · **协议录制回放** · **自动化测试引擎** · **测试数据闭环** · **性能基准** · ✅ Windows / Linux / macOS
 > ⚠️ **唯一官方仓库**：ProtoForge 的唯一官方仓库是 [suoten/ProtoForge](https://github.com/suoten/ProtoForge)（Gitee 同步：[gitee.com/suoten/ProtoForge](https://gitee.com/suoten/ProtoForge)）。GitHub 上其他同名或改名的仓库均为第三方搬运的旧版本快照，**不提供更新、新协议与支持**，最新版本以本仓库为准。发现疑似搬运仓库欢迎举报。
 
 ![仪表盘](docs/images/1.png)
@@ -52,7 +52,7 @@ docker run -d --name protoforge \
 | 2 | **模拟器太乖，上线就出事** | 测试环境永远返回正确值，上线后真实 PLC 断连/超时/返回异常码，全炸 | 内置9种故障注入：传感器卡死/漂移/噪声/失效、间歇断连/延迟/丢包、设备故障/执行器卡死，上线前测全异常场景 |
 | 3 | **测试全靠手点，回归一下午** | 每次改完代码：手动建设备→启动→读数据→验证，一个回归搞一下午 | 自动化测试引擎：13种断言、变量提取、测试套件、HTML报告+趋势分析，SDK一行代码跑全部测试 |
 | 4 | **客户现场出问题，没法复现** | 客户说昨天下午3点数据不对，没有录制，没法回放，只能猜 | 协议录制回放：录制通信报文→按需回放→验证修复，Gzip压缩存储 |
-| 5 | **新人不懂协议，教1周才干活** | 地址偏移、功能码、字节序全搞混，手把手教还是出错 | 每个协议内置4语言代码示例(Python/C#/Java/Go)，138+个模板即用型配置，照着抄就能干 |
+| 5 | **新人不懂协议，教1周才干活** | 地址偏移、功能码、字节序全搞混，手把手教还是出错 | 每个协议内置4语言代码示例(Python/C#/Java/Go)，140+个模板即用型配置，照着抄就能干 |
 | 6 | **多协议联调，环境搭1周** | 同时测 Modbus+S7+MQTT，找3台不同厂商设备，配3套参数 | 39种协议一台电脑全搞定，Docker 30秒启动，一键生成100台虚拟设备 |
 | 7 | **协议安全不敢测** | OPC-UA证书/TLS加密/GB28181 SRTP，生产不敢动，测试又没有 | 证书自动生成、TLS加密、SRTP全支持，安全场景随便测 |
 
@@ -170,7 +170,7 @@ Modbus TCP/RTU、OPC-UA、MQTT（含 Sparkplug B）、HTTP、GB28181、BACnet、
 
 ![场景编排器](docs/images/5.png)
 
-### 📦 模板市场 — 138+ 设备模板开箱即用
+### 📦 模板市场 — 140+ 设备模板开箱即用
 
 PLC、传感器、数控机床、IoT 设备、摄像头、楼宇设备、电力保护装置、IED、环境传感器等分类筛选，选择模板一键创建仿真设备。
 
@@ -237,7 +237,7 @@ WebSocket 零延迟推送，按协议/方向筛选，关键词搜索，支持暂
 - **桌面版（v1.6.0）** — `protoforge desktop` 或双击便携包 exe：自动起服务 + 自动打开界面 + 可选系统托盘 + 新版本气泡提示；数据随 exe 目录走，解压即用
 - **`protoforge doctor` 一键自检** — 端口冲突、特权端口、依赖完整、数据库可写、容器网络拓扑逐项体检，部署类问题发 issue 前先自诊（支持 `--json`）
 - **全链路仿真** — 不只是模拟数据，完整模拟协议交互过程（如 GB28181：SIP注册→目录查询→INVITE→RTP视频推流→BYE）
-- **138+ 设备模板** — PLC、传感器、CNC、摄像头、HVAC、伺服驱动器、保护继电器、IED、环境传感器、微电网、智能电表、水/气/热表，选模板→起名字→一键创建
+- **140+ 设备模板** — PLC、传感器、CNC、摄像头、HVAC、伺服驱动器、保护继电器、IED、环境传感器、微电网、智能电表、水/气/热表，选模板→起名字→一键创建
 - **实时调试日志** — WebSocket 实时推送协议交互报文，按协议/方向/关键词筛选，点击查看详情，快速定位开发问题
 - **可视化场景编排** — 可视化设备联动规则编辑器，支持阈值/值变化/定时/脚本四种规则类型
 - **一键仿真测试** — 自动生成测试用例，智能诊断问题
@@ -472,7 +472,7 @@ pip install -e ".[s7]"        # Siemens S7
 | 协议             | 需要额外安装？    | 默认端口  | 说明               |
 | -------------- | ---------- | ----- | ---------------- |
 | Modbus TCP     | 不需要        | 5020  | 工业标准通信协议         |
-| HTTP           | 不需要        | 8080  | RESTful API 仿真   |
+| HTTP           | 不需要        | 18080  | RESTful API 仿真   |
 | Modbus RTU     | 不需要        | 串口    | 串口通信协议           |
 | GB28181        | 不需要        | 5060  | 视频监控国标协议         |
 | Mitsubishi MC  | 不需要        | 5000  | 三菱 PLC SLMP 协议   |
@@ -574,7 +574,7 @@ OPC-UA 设备的每个测点 = 一个自定义节点，**测点的 address 就�
                     │  OPC-UA Server      ←─ 端口 4840  │
                     │  S7 Server          ←─ 端口 102   │
                     │  MQTT Broker        ←─ 端口 1883  │
-                    │  HTTP Server        ←─ 端口 8080  │
+                    │  HTTP Server        ←─ 端口 18080 │
                     │  GB28181 SIP        ←─ 端口 5060  │
                     │  ...（35 种协议服务端 + 4 主站）      │
                     └──────────┬──────────────────────┘
@@ -1020,8 +1020,8 @@ docker compose -f docker-compose.joint.yml --env-file .env.joint up -d
 | ProtoForge Modbus TCP | 5020 | Modbus 仿真设备 |
 | ProtoForge OPC-UA | 4840 | OPC-UA 仿真设备 |
 | ProtoForge MQTT | 1883 | MQTT 仿真设备 |
-| ProtoForge HTTP | 8080 | HTTP Webhook 仿真 |
-| EdgeLite Web/API | 8081 | EdgeLite 管理界面（避让 ProtoForge 8080） |
+| ProtoForge HTTP | 18080 | HTTP Webhook 仿真 |
+| EdgeLite Web/API | 8081 | EdgeLite 管理界面（避让 ProtoForge 18080） |
 | EdgeLite MQTT | 1884 | EdgeLite MQTT 服务（避让 ProtoForge 1883） |
 | InfluxDB | 8086 | 时序数据库 |
 
@@ -1112,7 +1112,7 @@ PROTOFORGE_GRPC_PORT=0           # gRPC 端口（0=禁用，设为 50051 启用�
 PROTOFORGE_MODBUS_TCP_PORT=5020
 PROTOFORGE_OPCUA_PORT=4840
 PROTOFORGE_MQTT_PORT=1883
-PROTOFORGE_HTTP_PORT=8080
+PROTOFORGE_HTTP_PORT=18080
 PROTOFORGE_GB28181_PORT=5060
 ```
 
@@ -1124,7 +1124,7 @@ PROTOFORGE_GB28181_PORT=5060
 | 5020  | Modbus TCP     | 工业标准通信协议                            |
 | 4840  | OPC-UA         | 统一架构协议（需 `[opcua]`）                 |
 | 1883  | MQTT           | 物联网消息协议（需 `[mqtt]`）                 |
-| 8080  | HTTP           | RESTful API 仿真                      |
+| 18080 | HTTP           | RESTful API 仿真                      |
 | 5060  | GB28181        | 视频监控国标协议（TCP + UDP）                 |
 | 47808 | BACnet         | 楼宇自动化协议（UDP，需 `[bacnet]`）           |
 | 102   | Siemens S7     | 西门子 PLC 协议（需 `[s7]`）                |
@@ -1360,7 +1360,7 @@ ProtoForge 内置完整的仿真测试框架，支持 14 种断言类型和 HTML
 | `protoforge stop`    | 停止后台运行的服务（仅 Linux / macOS）                              |
 | `protoforge init`    | 初始化数据目录和默认配置（创建 `data/` 目录，从 `.env.example` 复制 `.env`） |
 | `protoforge migrate` | 运行数据库迁移（`--revision head`）                             |
-| `protoforge test run` | 执行测试计划（CI/CD 集成，支持 `--plan-id` 指定计划）                    |
+| `protoforge test run` | 执行测试计划（CI/CD 集成，支持 `--plan` 指定计划、`--format junit/json/html` 指定报告格式）                    |
 | `protoforge desktop` | 桌面模式：起服务 + 自动打开界面 + 托盘常驻（`--port` / `--no-tray`）   |
 | `protoforge install-service` | 安装为 Windows 服务（NSSM，开机自启，需管理员）                  |
 | `protoforge uninstall-service` | 停止并卸载 Windows 服务（需管理员）                          |
@@ -1491,7 +1491,7 @@ ProtoForge/
 │   ├── protocols/            # 35 种从站/设备服务端 + master/ 主站实现
 │   ├── testing/              # IoT 测试平台（计划/执行/合规检测）
 │   ├── sdk/                  # Python SDK（同步/异步）
-│   └── templates/            # 138+ 设备模板（JSON）
+│   └── templates/            # 140+ 设备模板（JSON）
 ├── sdk/                       # 多语言 SDK
 │   ├── java/                 # Java SDK
 │   ├── go/                   # Go SDK
@@ -1798,7 +1798,7 @@ protoforge mcp                        # 启动 MCP Server（stdio，供桌面客
 | --- | --- | --- |
 | 系统 | `server_info` | 验证连通性、版本、设备数（AI 第一步先调它） |
 | 协议 | `list_protocols` `start_protocol` `stop_protocol` | 协议服务管理 |
-| 模板 | `list_templates` `search_templates` | 138+ 个模板按协议/关键词检索 |
+| 模板 | `list_templates` `search_templates` | 140+ 个模板按协议/关键词检索 |
 | SCL 导入 | `inspect_scl` `import_scl_template` `import_scl_device` | IEC 61850 `.icd/.cid/.scd` → 预览多 IED/点数/跳过原因 → 导入模板或一步式创建并启动设备 |
 | 设备 | `create_device` `list_devices` `get_device` `start_device` `stop_device` `delete_device` | 模板一键建设备（默认自动启动） |
 | 点位 | `read_points` `write_point` | 读写仿真点位（等同写真实 PLC 寄存器） |
@@ -1904,7 +1904,7 @@ PROTOFORGE_FAILOVER_STANDBY=http://standby:8000
 | **开源免费** | ✅ MIT | ❌ 付费 | ❌ 商业 | ✅ 但需自建 | ❌ |
 | **多协议同时仿真** | ✅ 39 种同时 | ❌ | ✅ (需购买驱动) | ❌ | ❌ |
 | **Web 管理界面** | ✅ 开箱即用 | ❌ 桌面软件 | ✅ | ❌ | 品牌专用 |
-| **设备模板库** | ✅ 138+ 模板 | ❌ 手动配置 | ✅ | ❌ | — |
+| **设备模板库** | ✅ 140+ 模板 | ❌ 手动配置 | ✅ | ❌ | — |
 | **批量设备生成** | ✅ 一键 100 台 | ❌ | ✅ (付费) | ❌ | ❌ |
 | **数据生成器** | ✅ 5 种 (随机/正弦/递增/渐变/固定) | ❌ 手动改值 | ❌ | ✅ 简单 | ✅ 真实数据 |
 | **异常码模拟** | ✅ 设备状态映射异常码 | ❌ | ❌ | ❌ | ✅ |
@@ -2002,7 +2002,7 @@ protoforge run --host 0.0.0.0 --port 8000
 | 功能 | 开源版 (MIT) | 企业版 |
 | ---- | ----------- | ------ |
 | **协议数量** | 39 种全支持（35 从站/设备仿真 + 4 主站） | 39 种 + 定制协议 |
-| **设备模板** | 138+ 模板 | 138+ + 行业定制模板 |
+| **设备模板** | 140+ 模板 | 140+ + 行业定制模板 |
 | **同时仿真设备数** | 无限制 | 无限制 |
 | **Web 管理界面** | ✅ 完整功能 | ✅ + 品牌定制 |
 | **API 接口** | ✅ 完整 REST API | ✅ + gRPC 批量接口 |

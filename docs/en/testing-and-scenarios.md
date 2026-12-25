@@ -51,7 +51,7 @@ Freely drag device nodes to lay out the topology and intuitively show relationsh
 
 ![Scenario Orchestrator](../images/5.png)
 
-### 📦 Template Marketplace — 138+ device templates out of the box
+### 📦 Template Marketplace — 140+ device templates out of the box
 
 Category filters for PLCs, sensors, CNC machine tools, IoT devices, cameras, building equipment, power protection devices, IEDs, environmental sensors, and more; pick a template to create a simulated device in one click.
 
@@ -116,7 +116,7 @@ Export devices, scenarios, templates, and audit logs to a JSON backup file — c
 - **Desktop edition (v1.6.0)** — `protoforge desktop` or double-click the portable exe: auto-starts the service + auto-opens the UI + optional system tray + new-version bubble notification; data lives alongside the exe directory — unzip and run
 - **`protoforge doctor` one-click self-check** — checks port conflicts, privileged ports, dependency integrity, database writability, and container network topology item by item; self-diagnose before filing deployment issues (supports `--json`)
 - **Full-chain simulation** — not just simulated data: the complete protocol interaction process is simulated (e.g., GB28181: SIP register → catalog query → INVITE → RTP video push → BYE)
-- **138+ device templates** — PLCs, sensors, CNC, cameras, HVAC, servo drives, protection relays, IEDs, environmental sensors, microgrids, smart meters, water/gas/heat meters: pick a template → name it → create in one click
+- **140+ device templates** — PLCs, sensors, CNC, cameras, HVAC, servo drives, protection relays, IEDs, environmental sensors, microgrids, smart meters, water/gas/heat meters: pick a template → name it → create in one click
 - **Real-time debug logs** — protocol interaction packets pushed in real time over WebSocket, filterable by protocol/direction/keyword, click for details, quickly locate development issues
 - **Visual scenario orchestration** — visual device-linkage rule editor supporting four rule types: threshold / value change / timer / script
 - **One-click simulation testing** — auto-generated test cases with intelligent problem diagnosis

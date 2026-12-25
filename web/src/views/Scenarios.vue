@@ -321,12 +321,16 @@ async function importScenario() {
   importing.value = true
   try {
     const config = JSON.parse(importJson.value)
-    if (!config || typeof config !== 'object') {
-      message.error(t('scenarios.jsonFormatError') + ': expected object')
+    // FIXED(UX-05, 社区实测 v1.22.11): 校验提示改为完整中文，不再拼接英文 JS 报错片段
+    if (!config || typeof config !== 'object' || Array.isArray(config)) {
+      message.error(t('scenarios.jsonMustBeObject'))
       return
     }
-    if (!config.id || !config.name) {
-      message.error(t('scenarios.jsonFormatError') + ': missing required fields (id, name)')
+    const missing = []
+    if (!config.id) missing.push('id')
+    if (!config.name) missing.push('name')
+    if (missing.length) {
+      message.error(t('scenarios.jsonMissingFields', { fields: missing.join('、') }))
       return
     }
     await api.importScenario(config)
@@ -336,7 +340,9 @@ async function importScenario() {
     await loadData()
   } catch (e) {
     if (e instanceof SyntaxError) {
-      message.error(t('scenarios.jsonFormatError') + ': ' + e.message)
+      // JSON 语法错误：给中文引导语，原始报错放控制台供高级用户排查
+      console.warn('[importScenario] JSON parse error:', e.message)
+      message.error(t('scenarios.jsonSyntaxError'), { duration: 6000 })
     } else {
       message.error(t('scenarios.importFailed') + ': ' + (e.response?.data?.detail || e.message))
     }
