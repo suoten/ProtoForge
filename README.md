@@ -160,6 +160,7 @@ Performance reference: single instance handles 500+ concurrent devices, Modbus r
 | Agent Skill for WorkBuddy / Claude / Cursor (SKILL.md) + MCP setup guide | [skills/README.md](skills/README.md) |
 | Full user guide & deep dives (中文) | [README_zh-CN.md](README_zh-CN.md) · [docs/USER_GUIDE.md](docs/USER_GUIDE.md) |
 | Complete hands-on tutorial (中文, full workflow incl. 39-protocol port table, numbers calibrated to current release) | [docs/tutorials/ProtoForge完整上手教程.md](docs/tutorials/ProtoForge完整上手教程.md) |
+| 🌐 Default protocol ports — all 39 protocols (EN) | [docs/en/protocol-ports.md](docs/en/protocol-ports.md) |
 | 🏫 Turn-key lab package — 8-lab course manual + grading sheet + one-command lab deployment (free, MIT) | [docs/training-kit](docs/training-kit/实训包-课程大纲与实验手册.md) |
 
 ## Commercial editions & services

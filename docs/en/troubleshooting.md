@@ -3,6 +3,8 @@
 The most common issues, grouped by symptom. The full (Chinese) knowledge base
 covers dozens more cases: [README_zh-CN.md 常见问题排查](../../README_zh-CN.md#-常见问题排查).
 
+> 📌 Default ports for all 39 protocols: [protocol-ports.md](protocol-ports.md).
+
 ## Data & persistence
 
 **Q: My devices disappeared after a restart.**
