@@ -15,6 +15,7 @@ ProtoForge is an MIT-licensed open-source industrial protocol simulator: one com
 - [PyPI protoforge-sim](https://pypi.org/project/protoforge-sim/): pip 安装分发名
 - [宣传页](https://protoforge-sim-spui.zai.site): 产品介绍与快速开始
 - [新手保姆级教程](https://github.com/suoten/ProtoForge/blob/master/docs/%E6%96%B0%E6%89%8B%E4%BF%9D%E5%A7%86%E7%BA%A7%E6%95%99%E7%A8%8B.md): 从下载到与网关/上位机联调（含截图）
+- [完整上手教程](https://github.com/suoten/ProtoForge/blob/master/docs/tutorials/ProtoForge%E5%AE%8C%E6%95%B4%E4%B8%8A%E6%89%8B%E6%95%99%E7%A8%8B.md): 全流程一篇搞定——安装启动/界面地图/设备测点/场景联动/仿真测试/日志排错/CLI/MCP/AI/升级FAQ/39 协议默认端口表（数量与端口按 v1.22.x 实测校正：39 协议、140 模板、HTTP RESTful 18080）
 
 ## Common questions
 

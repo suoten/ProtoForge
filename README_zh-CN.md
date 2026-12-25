@@ -98,6 +98,8 @@ docker run -d --name protoforge \
 >
 > 📚 **新手上手手册（中文，每篇 10 分钟）**：[① 装完怎么用：10 分钟读到第一个实时数据](docs/guides/01-protoforge-first-10-minutes.md) · [② 改值/联动/故障注入/备份升级](docs/guides/02-protoforge-devices-rules-guide.md) · [③ 连不上/读数乱排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md) · [④ 工控术语大白话词典](docs/guides/04-protoforge-beginner-glossary.md)
 >
+> 📖 **[完整上手教程](docs/tutorials/ProtoForge完整上手教程.md)**（一篇覆盖全流程）：安装启动、界面地图、10 分钟跑通第一台 Modbus TCP 设备、设备与测点、场景与联动规则、仿真测试/测试计划/合规检测、日志排错、模板与 SCL 导入、联调集成/转发/录制/Webhook、系统设置/审计/备份、CLI/MCP/AI、升级与 FAQ、39 种协议默认端口表——所有数量、端口、按钮名按当前版本实测校正
+>
 > 🏫 **带学生？** 免费开源的[样板实训包](docs/training-kit/实训包-课程大纲与实验手册.md)：8 实验 + 机房一键部署 + 考核评分表，一间机房就是 39 协议虚拟实训台；商业交付版（含教师培训）见[文末服务表](#-企业服务--专业支持)。
 >
 > 🔌 **为什么要映射这些端口？** `-p 5020:5020` 等是把客户端要连的**协议端口**暴露到宿主机：`5020` Modbus TCP（行业标准 502 需管理员权限，ProtoForge 默认用 5020 免 root）、`4840` OPC UA、`102` 西门子 S7、`1883` MQTT。只映射 `8000` = 网页能开，但外部软件连不上任何协议端口。按需映射，完整默认端口表见 [排查速查表](docs/guides/03-protoforge-connection-troubleshooting.md)。
