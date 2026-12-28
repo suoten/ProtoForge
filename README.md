@@ -15,6 +15,7 @@ An open-source (MIT) **zero-hardware** industrial protocol simulator — **39 pr
 [![Docker](https://img.shields.io/static/v1?label=Docker&message=quick%20start&color=blue&logo=docker&logoColor=white)](https://hub.docker.com/r/suoten/protoforge)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/suoten/protoforge)
 [![ProtoForge MCP on mcprush](https://mcprush.com/badge/protoforge-mcp/score.svg)](https://mcprush.com/to/protoforge-mcp?ref=badge)
+[![Listed on Serverdex](https://serverdex.io/brand/badge.svg)](https://serverdex.io/server/io-github-suoten-protoforge)
 [![Verified on M8ven Trust Index](https://m8ven.ai/badge/mcp/suoten-protoforge-t2aw6q?v=469b59fa1bf0e5520a80fb2a952205ac)](https://m8ven.ai/mcp/suoten-protoforge-t2aw6q?s=readme)
 
 <p align="center"><img src="docs/images/protoforge_mcp_demo.gif" alt="AI drives a simulated industrial lab via MCP: create a Modbus power meter, read live values, triage a word-order fault" width="860"></p>
