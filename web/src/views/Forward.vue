@@ -69,6 +69,9 @@
     </n-card>
 
     <n-modal v-model:show="showAddModal" preset="card" :title="t('forward.addTargetTitle')" style="width:560px">
+      <n-alert type="info" :bordered="false" style="margin-bottom: 12px">
+        {{ t('forward.typeHint' + (addForm.type === 'influxdb' ? 'Influxdb' : addForm.type === 'http' ? 'Http' : 'File')) }}
+      </n-alert>
       <n-form :model="addForm" label-placement="left" label-width="100">
         <n-form-item :label="t('forward.targetName')">
           <n-input v-model:value="addForm.name" :placeholder="t('forward.namePlaceholder')" />
@@ -91,9 +94,6 @@
           <n-form-item :label="t('forward.targetUrl')">
             <n-input v-model:value="addForm.url" :placeholder="t('forward.urlPlaceholder')" />
           </n-form-item>
-          <n-form-item :label="t('forward.headers')">
-            <n-input v-model:value="addForm.headers_json" type="textarea" :rows="3" :placeholder="t('forward.headersPlaceholder')" />
-          </n-form-item>
         </template>
         <template v-else-if="addForm.type === 'file'">
           <n-form-item :label="t('forward.filePath')">
@@ -103,9 +103,16 @@
             <n-select v-model:value="addForm.format" :options="[{label: t('forward.jsonl'), value: 'jsonl'}, {label: t('forward.csv'), value: 'csv'}]" :placeholder="t('common.selectPlaceholder')" />
           </n-form-item>
         </template>
-        <n-form-item :label="t('forward.protocolFilter')">
-          <n-input v-model:value="addForm.protocol" :placeholder="t('forward.protocolPlaceholder')" />
-        </n-form-item>
+        <n-collapse style="margin-top: 4px">
+          <n-collapse-item :title="t('common.advancedOptions')" name="forward-advanced">
+            <n-form-item v-if="addForm.type === 'http'" :label="t('forward.headers')">
+              <n-input v-model:value="addForm.headers_json" type="textarea" :rows="3" :placeholder="t('forward.headersPlaceholder')" />
+            </n-form-item>
+            <n-form-item :label="t('forward.protocolFilter')">
+              <n-input v-model:value="addForm.protocol" :placeholder="t('forward.protocolPlaceholder')" />
+            </n-form-item>
+          </n-collapse-item>
+        </n-collapse>
       </n-form>
       <template #action>
         <n-space>
@@ -120,7 +127,8 @@
 <script setup>
 import { ref, reactive, computed, onMounted, onUnmounted, h } from 'vue'
 import { NSpace, NButton, NAlert, NCard, NDataTable, NModal, NForm, NFormItem,
-  NInput, NInputNumber, NSelect, NGrid, NGi, NTag, NEmpty, NPopconfirm, useMessage, useDialog } from 'naive-ui'
+  NInput, NInputNumber, NSelect, NGrid, NGi, NTag, NEmpty, NPopconfirm,
+  NCollapse, NCollapseItem, useMessage, useDialog } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 
@@ -139,7 +147,7 @@ const showAddModal = ref(false)
 const adding = ref(false)
 
 const addForm = ref({
-  name: '', type: 'influxdb', host: '', port: '',  // FIXED: removed hardcoded InfluxDB defaults, user should configure
+  name: '', type: 'influxdb', host: '', port: 8086,  // 简化：预填 InfluxDB 常用默认端口 8086
   database: 'protoforge', url: '', path: 'data/forward_output.log',
   format: 'jsonl', headers_json: '', protocol: '',
 })
@@ -223,7 +231,7 @@ async function addTarget() {
     }
     await api.addForwardTarget(cfg)
     showAddModal.value = false
-    addForm.value = { name: '', type: 'influxdb', host: '', port: 0, database: 'protoforge', url: '', path: 'data/forward_output.log', format: 'jsonl', headers_json: '', protocol: '' }  // FIXED: port reset to 0 (number) instead of '' (string)
+    addForm.value = { name: '', type: 'influxdb', host: '', port: 8086, database: 'protoforge', url: '', path: 'data/forward_output.log', format: 'jsonl', headers_json: '', protocol: '' }
     message.success(t('forward.added'))
     await loadTargets()
   } catch (e) {

@@ -65,15 +65,19 @@
         <n-form-item :label="t('webhook.httpMethod')">
           <n-select v-model:value="addForm.method" :options="methodOptions" :placeholder="t('common.selectPlaceholder')" />
         </n-form-item>
-        <n-form-item :label="t('webhook.headers')">
-          <n-input v-model:value="addForm.headers_json" type="textarea" :rows="3" :placeholder="t('webhook.headersPlaceholder')" />
-        </n-form-item>
         <n-form-item :label="t('webhook.enabledLabel')">
           <n-switch v-model:value="addForm.enabled" />
         </n-form-item>
         <n-form-item :label="t('webhook.descriptionLabel')">
           <n-input v-model:value="addForm.description" type="textarea" :rows="2" :placeholder="t('webhook.descriptionPlaceholder')" />
         </n-form-item>
+        <n-collapse style="margin-top: 4px">
+          <n-collapse-item :title="t('common.advancedOptions')" name="webhook-add-advanced">
+            <n-form-item :label="t('webhook.headers')">
+              <n-input v-model:value="addForm.headers_json" type="textarea" :rows="3" :placeholder="t('webhook.headersPlaceholder')" />
+            </n-form-item>
+          </n-collapse-item>
+        </n-collapse>
       </n-form>
       <template #action>
         <n-space>
@@ -97,15 +101,19 @@
         <n-form-item :label="t('webhook.httpMethod')">
           <n-select v-model:value="editForm.method" :options="methodOptions" :placeholder="t('common.selectPlaceholder')" />
         </n-form-item>
-        <n-form-item :label="t('webhook.headers')">
-          <n-input v-model:value="editForm.headers_json" type="textarea" :rows="3" />
-        </n-form-item>
         <n-form-item :label="t('webhook.enabledLabel')">
           <n-switch v-model:value="editForm.enabled" />
         </n-form-item>
         <n-form-item :label="t('webhook.descriptionLabel')">
           <n-input v-model:value="editForm.description" type="textarea" :rows="2" />
         </n-form-item>
+        <n-collapse style="margin-top: 4px">
+          <n-collapse-item :title="t('common.advancedOptions')" name="webhook-edit-advanced">
+            <n-form-item :label="t('webhook.headers')">
+              <n-input v-model:value="editForm.headers_json" type="textarea" :rows="3" :placeholder="t('webhook.headersPlaceholder')" />
+            </n-form-item>
+          </n-collapse-item>
+        </n-collapse>
       </n-form>
       <template #action>
         <n-space>
@@ -121,7 +129,7 @@
 import { ref, reactive, computed, onMounted, h } from 'vue'
 import { NSpace, NButton, NCard, NDataTable, NModal, NForm, NFormItem,
   NInput, NSelect, NSwitch, NGrid, NGi, NTag, NEmpty, NPopconfirm,
-  NText, useMessage } from 'naive-ui'
+  NText, NCollapse, NCollapseItem, useMessage } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 

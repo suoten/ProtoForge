@@ -104,15 +104,23 @@
             </div>
           </div>
         </n-form-item>
-        <!-- v1.23.0 P1.5: 工业防抖语义（联动模板自动预填，也可手动微调；仅协同引擎支持） -->
-        <n-form-item :label="t('scenarioEditor.debounceLabel')">
-          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
-            <n-input-number v-model:value="newRule.hysteresis" :min="0" :step="0.1" size="small" style="width: 110px" />
-            <span style="font-size:12px;color:#888">{{ t('scenarioEditor.hysteresisLabel') }}</span>
-            <n-input-number v-model:value="newRule.confirmSeconds" :min="0" :step="1" size="small" style="width: 110px" />
-            <span style="font-size:12px;color:#888">{{ t('scenarioEditor.confirmLabel') }}</span>
-          </div>
-        </n-form-item>
+        <!-- 简化：防抖/冷却属于进阶微调，默认折叠，新手只填规则主体即可 -->
+        <n-collapse style="margin-bottom: 12px">
+          <n-collapse-item :title="t('common.advancedOptions')" name="rule-advanced">
+            <!-- v1.23.0 P1.5: 工业防抖语义（联动模板自动预填，也可手动微调；仅协同引擎支持） -->
+            <n-form-item :label="t('scenarioEditor.debounceLabel')">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
+                <n-input-number v-model:value="newRule.hysteresis" :min="0" :step="0.1" size="small" style="width: 110px" />
+                <span style="font-size:12px;color:#888">{{ t('scenarioEditor.hysteresisLabel') }}</span>
+                <n-input-number v-model:value="newRule.confirmSeconds" :min="0" :step="1" size="small" style="width: 110px" />
+                <span style="font-size:12px;color:#888">{{ t('scenarioEditor.confirmLabel') }}</span>
+              </div>
+            </n-form-item>
+            <n-form-item :label="t('scenarioEditor.cooldown')">
+              <n-input-number v-model:value="newRule.cooldown" :min="0" style="width: 120px" />
+            </n-form-item>
+          </n-collapse-item>
+        </n-collapse>
         <!-- v1.23.0 P1: 动作链编辑 —— 每个动作一张卡片（目标测点/动作类型/值或表达式/延迟），
              支持多动作链（如"停泵并归零频率"），保存为 collaboration actions 数组 -->
         <n-form-item :label="t('scenarioEditor.actionsChain')">
@@ -141,9 +149,6 @@
               <div style="font-size:12px;line-height:1.6">{{ t('scenarioEditor.expressionHint') }}</div>
             </n-alert>
           </div>
-        </n-form-item>
-        <n-form-item :label="t('scenarioEditor.cooldown')">
-          <n-input-number v-model:value="newRule.cooldown" :min="0" style="width: 120px" />
         </n-form-item>
       </n-form>
       <template #action>
@@ -235,7 +240,7 @@ import '@vue-flow/controls/dist/style.css'
 import '@vue-flow/minimap/dist/style.css'
 import {
   NSpace, NButton, NSelect, NModal, NForm, NFormItem, NInput, NInputNumber,
-  NTag, NDataTable, NCard, NAlert, useMessage, useDialog
+  NTag, NDataTable, NCard, NAlert, NCollapse, NCollapseItem, useMessage, useDialog
 } from 'naive-ui'
 import { useRoute, onBeforeRouteLeave } from 'vue-router'
 import api from '../api.js'

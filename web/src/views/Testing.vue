@@ -113,10 +113,8 @@
         </n-space>
       </n-card>
 
-      <n-tabs type="line" animated>
-        <n-tab-pane name="builder" :tab="t('testing.visualEdit')">
-          <n-card size="small">
-            <n-space vertical>
+      <n-card size="small" :title="t('testing.visualEdit')">
+        <n-space vertical>
               <n-space align="center" size="small">
                 <n-text strong>{{ t('testing.testName') }}:</n-text>
                 <n-input v-model:value="builderCase.name" :placeholder="t('testing.inputTestName')" style="width:250px" />
@@ -165,8 +163,8 @@
                           <n-select v-else-if="paramKey === 'point_name'" v-model:value="step.params[paramKey]"
                             :options="getPointOptions(step.params.device_id)" :placeholder="t('common.selectPlaceholder')" style="flex:1" />
                           <n-input-number v-else-if="paramKey === 'seconds' || paramKey === 'value'"
-                            v-model:value="step.params[paramKey]" :placeholder="paramKey" style="flex:1" />
-                          <n-input v-else v-model:value="step.params[paramKey]" :placeholder="paramKey" style="flex:1" />
+                            v-model:value="step.params[paramKey]" :placeholder="paramLabel(paramKey)" style="flex:1" />
+                          <n-input v-else v-model:value="step.params[paramKey]" :placeholder="paramLabel(paramKey)" style="flex:1" />
                         </n-space>
                       </n-gi>
                     </n-grid>
@@ -196,11 +194,14 @@
                 <n-button @click="saveBuilderCase">{{ t('testing.saveAsCase') }}</n-button>
                 <n-button @click="exportBuilderJson">{{ t('testing.exportJson') }}</n-button>
               </n-space>
-            </n-space>
-          </n-card>
-        </n-tab-pane>
+        </n-space>
+      </n-card>
 
-        <n-tab-pane name="json" :tab="t('testing.jsonEdit')">
+      <n-collapse style="margin-top: 8px">
+        <n-collapse-item :title="t('testing.moreTestingTools')" name="testing-advanced">
+          <n-text depth="3" style="display:block;margin-bottom:8px">{{ t('testing.moreTestingToolsHint') }}</n-text>
+          <n-tabs type="line" animated>
+            <n-tab-pane name="json" :tab="t('testing.jsonEdit')">
           <n-space vertical>
             <n-space>
               <n-text depth="3">{{ t('testing.presetTemplates') }}</n-text>
@@ -261,8 +262,10 @@
               </n-space>
             </n-card>
           </n-space>
-        </n-tab-pane>
-      </n-tabs>
+            </n-tab-pane>
+          </n-tabs>
+        </n-collapse-item>
+      </n-collapse>
 
       <n-modal v-model:show="showSuiteModal" preset="card" :title="t('testing.createSuiteTitle')" style="width: 500px">
         <n-space vertical>
@@ -474,7 +477,10 @@ const simpleAssertionOptions = computed(() => {
 
 const deviceOptions = computed(() => devices.value.map(d => ({ label: d.name || d.id, value: d.id })))
 const scenarioOptions = computed(() => scenarios.value.map(s => ({ label: s.name || s.id, value: s.id })))
-const protocolOptions = computed(() => protocols.value.map(p => ({ label: p.name || p, value: p.name || p })))
+const protocolOptions = computed(() => protocols.value.map(p => {
+  const value = p.name || p
+  return { label: p.display_name || value, value }
+}))
 
 function getActionParams(action) {
   const at = actionTypes.value.find(a => a.value === action)
@@ -489,8 +495,8 @@ function getPointOptions(deviceId) {
 
 function paramLabel(key) {
   const labels = {
-    device_id: t('testing.paramDevice'), scenario_id: t('testing.paramScenario'), protocol: t('common.protocol'), template_id: t('common.type'),
-    point_name: t('testing.paramPoint'), seconds: t('common.port'), value: t('common.value'), method: t('testing.paramMethod'), url: t('testing.paramUrl'),
+    device_id: t('testing.paramDevice'), scenario_id: t('testing.paramScenario'), protocol: t('common.protocol'), template_id: t('testing.paramTemplate'),
+    point_name: t('testing.paramPoint'), seconds: t('testing.paramSeconds'), value: t('common.value'), method: t('testing.paramMethod'), url: t('testing.paramUrl'),
     id: t('testing.paramId'), name: t('common.name'), device_ids: t('testing.paramDeviceIds'),
   }
   return labels[key] || key

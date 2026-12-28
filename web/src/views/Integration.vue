@@ -253,8 +253,13 @@
           </n-card>
         </n-space>
       </n-tab-pane>
+    </n-tabs>
 
-      <n-tab-pane name="edgelite-import" :tab="t('integration.edgeliteImport')">
+    <n-collapse style="margin-top: 16px">
+      <n-collapse-item :title="t('integration.advancedTools')" name="integration-advanced">
+        <n-text depth="3" style="display:block;margin-bottom:8px">{{ t('integration.advancedToolsHint') }}</n-text>
+        <n-tabs type="line" animated>
+          <n-tab-pane name="edgelite-import" :tab="t('integration.edgeliteImport')">
         <n-card size="small">
           <n-space vertical>
             <n-alert type="info" :bordered="false">
@@ -296,8 +301,10 @@
           </template>
           <n-code :language="sdkLang" :code="sdkExamples[sdkLang] || ''" />
         </n-card>
-      </n-tab-pane>
-    </n-tabs>
+          </n-tab-pane>
+        </n-tabs>
+      </n-collapse-item>
+    </n-collapse>
 
     <n-modal v-model:show="showPipelineModal" preset="card" :title="t('integration.pipelineVerify')" style="width:780px">
       <n-space vertical size="large" v-if="pipelineResult">
@@ -437,7 +444,7 @@
 import { ref, computed, onMounted, onUnmounted, h } from 'vue'
 import { NSpace, NTabs, NTabPane, NCard, NInput, NButton, NButtonGroup, NAlert, NDataTable, NCode,
   NForm, NFormItem, NTag, NModal, NSpin, NDescriptions, NDescriptionsItem, NText, NGrid, NGi,
-  NSelect, NSwitch, NPopconfirm, NEmpty, useMessage, useDialog } from 'naive-ui'
+  NSelect, NSwitch, NPopconfirm, NEmpty, NCollapse, NCollapseItem, useMessage, useDialog } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 import config from '../config.js'

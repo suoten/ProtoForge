@@ -175,8 +175,15 @@ async def start_protocol(protocol_name: str, request: Request, config: dict[str,
     log_bus = _get_log_bus()
     lang = get_lang_from_request(request)
     from protoforge.engine.defaults import get_friendly_error, get_protocol_defaults
+    defaults = get_protocol_defaults(protocol_name, lang=lang)
     if config is None:
-        config = get_protocol_defaults(protocol_name, lang=lang)
+        config = defaults
+    else:
+        # FIXED: 高级配置留空字段使用平台当前默认值（如 HTTP 18080、S7Plus 10202），
+        # 而不是协议内部 schema 的旧默认值（8080 / 102）。
+        merged = dict(defaults)
+        merged.update({k: v for k, v in config.items() if v is not None and v != ""})
+        config = merged
     original_port = config.get("port")
 
     try:

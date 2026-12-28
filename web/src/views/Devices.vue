@@ -36,14 +36,7 @@
           </transition>
 
           <!-- 全局操作：全部启停（图标按钮组，悬浮提示） -->
-          <n-button-group size="small">
-            <n-button @click="startAllDevices" :loading="batchLoading" :title="t('devices.startAll')">
-              <template #icon><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg></template>
-            </n-button>
-            <n-button @click="stopAllDevices" :loading="batchLoading" :title="t('devices.stopAll')">
-              <template #icon><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></template>
-            </n-button>
-          </n-button-group>
+
 
           <!-- 创建操作：split button，主按钮快速创建，下拉提供高级/批量 -->
           <n-button-group size="small">
@@ -58,20 +51,9 @@
             </n-dropdown>
           </n-button-group>
 
-          <!-- CSV导入导出 + 点表导入（v1.7.0） -->
-          <n-button-group size="small">
-            <n-button @click="showPointTableImport = true" :title="'点表导入向导（Excel/CSV，自动识别厂商地址风格）'">
-              <template #icon><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></template>
-              点表
-            </n-button>
-            <n-button @click="exportCSV" :loading="csvLoading" :title="t('devices.exportCSV')">
-              <template #icon><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></template>
-              CSV
-            </n-button>
-            <n-button @click="showCSVImport = true" :title="t('devices.importCSV')">
-              <template #icon><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></template>
-            </n-button>
-          </n-button-group>
+          <n-dropdown :options="deviceMoreOptions" @select="onDeviceMoreSelect" trigger="click" placement="bottom-end">
+            <n-button size="small" tertiary>{{ t('common.more') }}</n-button>
+          </n-dropdown>
         </n-space>
       </n-space>
 
@@ -1054,6 +1036,23 @@ function onBatchMoreSelect(key) {
 function onCreateSelect(key) {
   if (key === 'advanced') openAdvancedCreate()
   else if (key === 'batch') openBatchCreateModal()
+}
+
+const deviceMoreOptions = computed(() => [
+  { label: t('devices.startAll'), key: 'start-all' },
+  { label: t('devices.stopAll'), key: 'stop-all' },
+  { type: 'divider', key: 'divider' },
+  { label: t('devices.pointTableImport'), key: 'point-table-import' },
+  { label: t('devices.exportCSV'), key: 'export-csv' },
+  { label: t('devices.importCSV'), key: 'import-csv' },
+])
+
+function onDeviceMoreSelect(key) {
+  if (key === 'start-all') startAllDevices()
+  else if (key === 'stop-all') stopAllDevices()
+  else if (key === 'point-table-import') showPointTableImport.value = true
+  else if (key === 'export-csv') exportCSV()
+  else if (key === 'import-csv') showCSVImport.value = true
 }
 
 function goProtocols() { router.push('/protocols') }

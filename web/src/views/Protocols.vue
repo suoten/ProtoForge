@@ -95,18 +95,34 @@
             <div style="margin-top: 4px; color: #d97706">{{ t('protocols.gb28181ConfigWarning') }}</div>
           </div>
         </n-alert>
-        <n-form :model="advancedConfig" label-placement="left" label-width="120">
-          <n-form-item v-for="(info, key) in advancedConfigSchema" :key="key" :label="key">
-            <n-select v-if="info.type === 'boolean'" v-model:value="advancedConfig[key]" :options="booleanSelectOptions" style="width:100%" />
-            <n-input-number v-else-if="info.type === 'number' || info.type === 'integer'" v-model:value="advancedConfig[key]" :placeholder="String(info.default ?? '')" style="width:100%" />
-            <n-input v-else v-model:value="advancedConfig[key]" :placeholder="String(info.default ?? '')" />
+        <!-- 简化：常用连接项直接展示，其余参数折叠到「高级选项」；留空使用默认值，不再预填过期 schema 默认值 -->
+        <n-form :model="advancedConfig" label-placement="left" label-width="150">
+          <n-form-item v-for="[key, info] in advancedCoreEntries" :key="key" :label="configFieldLabel(key, info)">
+            <n-select v-if="info.enum && info.enum.length" v-model:value="advancedConfig[key]" :options="enumOptions(info)" clearable :placeholder="configFieldPlaceholder(key, info)" style="width:100%" />
+            <n-select v-else-if="info.type === 'boolean'" v-model:value="advancedConfig[key]" :options="booleanSelectOptions" clearable :placeholder="configFieldPlaceholder(key, info)" style="width:100%" />
+            <n-input-number v-else-if="info.type === 'number' || info.type === 'integer'" v-model:value="advancedConfig[key]" :placeholder="configFieldPlaceholder(key, info)" style="width:100%" />
+            <n-input v-else v-model:value="advancedConfig[key]" :placeholder="configFieldPlaceholder(key, info)" />
             <template #feedback v-if="info.description"><n-text depth="3" style="font-size:12px">{{ info.description }}</n-text></template>
           </n-form-item>
+          <n-collapse v-if="advancedExtraEntries.length" style="margin-top: 4px">
+            <n-collapse-item :title="t('protocols.advancedOptionsCount', { count: advancedExtraEntries.length })" name="advanced-extra">
+              <n-form-item v-for="[key, info] in advancedExtraEntries" :key="key" :label="configFieldLabel(key, info)">
+                <n-select v-if="info.enum && info.enum.length" v-model:value="advancedConfig[key]" :options="enumOptions(info)" clearable :placeholder="configFieldPlaceholder(key, info)" style="width:100%" />
+                <n-select v-else-if="info.type === 'boolean'" v-model:value="advancedConfig[key]" :options="booleanSelectOptions" clearable :placeholder="configFieldPlaceholder(key, info)" style="width:100%" />
+                <n-input-number v-else-if="info.type === 'number' || info.type === 'integer'" v-model:value="advancedConfig[key]" :placeholder="configFieldPlaceholder(key, info)" style="width:100%" />
+                <n-input v-else v-model:value="advancedConfig[key]" :placeholder="configFieldPlaceholder(key, info)" />
+                <template #feedback v-if="info.description"><n-text depth="3" style="font-size:12px">{{ info.description }}</n-text></template>
+              </n-form-item>
+            </n-collapse-item>
+          </n-collapse>
         </n-form>
         <template #action>
-          <n-space>
-            <n-button @click="showAdvanced = false">{{ t('common.cancel') }}</n-button>
-            <n-button type="primary" @click="startWithConfig" :loading="starting">{{ t('common.start') }}</n-button>
+          <n-space justify="space-between" style="width:100%">
+            <n-button quaternary size="small" @click="resetAdvancedDefaults">{{ t('protocols.resetDefaults') }}</n-button>
+            <n-space>
+              <n-button @click="showAdvanced = false">{{ t('common.cancel') }}</n-button>
+              <n-button type="primary" @click="startWithConfig" :loading="starting">{{ t('common.start') }}</n-button>
+            </n-space>
           </n-space>
         </template>
       </n-modal>
@@ -263,7 +279,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { NSpace, NGrid, NGi, NCard, NTag, NButton, NAlert, NModal, NForm, NFormItem, NInput, NInputNumber, NText, NDescriptions, NDescriptionsItem, NDataTable, NSpin, NProgress, NSkeleton, NTooltip, NDivider, useMessage, useDialog } from 'naive-ui'
+import { NSpace, NGrid, NGi, NCard, NTag, NButton, NAlert, NModal, NForm, NFormItem, NInput, NInputNumber, NText, NDescriptions, NDescriptionsItem, NDataTable, NSpin, NProgress, NSkeleton, NTooltip, NDivider, NCollapse, NCollapseItem, useMessage, useDialog } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 import { protocolColors, protocolModes } from '../constants.js'
@@ -285,11 +301,61 @@ const startingAll = ref(false)
 const stoppingAll = ref(false)
 const advancedProtocol = ref({})
 const advancedConfig = ref({})
+const advancedDefaults = ref({})
 const advancedConfigSchema = computed(() => {
   const schema = advancedProtocol.value.config_schema || {}
   const properties = schema.properties || {}
   return properties
 })
+// 简化：只有这些关键连接项默认展开，其余参数折叠进「高级选项」。
+const CORE_CONFIG_KEYS = new Set([
+  'host', 'port', 'endpoint', 'server_host', 'server_port', 'center_host', 'center_port',
+  'broker_host', 'broker_port', 'serial_port', 'mode', 'baudrate', 'baud_rate',
+])
+const advancedConfigEntries = computed(() =>
+  Object.entries(advancedConfigSchema.value).filter(([, info]) => info && typeof info === 'object' && info.type)
+)
+const advancedCoreEntries = computed(() => {
+  const core = advancedConfigEntries.value.filter(([key]) => CORE_CONFIG_KEYS.has(key))
+  // 少数协议没有通用连接字段（如 IEC 104、IEC 61850）：至少展示前两项，避免弹窗默认空白
+  return core.length ? core : advancedConfigEntries.value.slice(0, 2)
+})
+const advancedExtraEntries = computed(() => {
+  const coreKeys = new Set(advancedCoreEntries.value.map(([key]) => key))
+  return advancedConfigEntries.value.filter(([key]) => !coreKeys.has(key))
+})
+function enumOptions(info) {
+  return (info.enum || []).map(v => ({ label: String(v), value: v }))
+}
+function configFieldLabel(key, info) {
+  const i18nKey = `protocols.fieldLabels.${key}`
+  const translated = t(i18nKey)
+  if (translated !== i18nKey) return translated
+  if (info?.title) return info.title
+  // 兜底：避免直接暴露原始英文 key（如 auth_required → Auth required）
+  return key.replace(/_/g, ' ').replace(/^\w/, c => c.toUpperCase())
+}
+function formatDefaultValue(val) {
+  if (val === true) return t('common.true')
+  if (val === false) return t('common.false')
+  return String(val)
+}
+function configFieldPlaceholder(key, info) {
+  const raw = advancedDefaults.value[key]
+  const val = (raw !== undefined && raw !== null && raw !== '') ? raw : info.default
+  if (val === undefined || val === null || val === '') return t('protocols.useDefault')
+  return t('protocols.defaultPlaceholder', { value: formatDefaultValue(val) })
+}
+function coerceBoolean(value, fallback) {
+  if (value === true || value === 1 || value === '1' || String(value).trim().toLowerCase() === 'true') return true
+  if (value === false || value === 0 || value === '0' || String(value).trim().toLowerCase() === 'false') return false
+  return fallback
+}
+function resetAdvancedDefaults() {
+  const next = {}
+  for (const [key] of advancedConfigEntries.value) next[key] = null
+  advancedConfig.value = next
+}
 // FIXED(用户反馈 v1.6.33): schema 的 boolean 字段（如 ab/fanuc 的 raw_frames）
 // 渲染为真开关而非文本框，避免用户填 "false" 字符串被非空判断误判为开启
 const booleanSelectOptions = computed(() => [
@@ -553,7 +619,7 @@ async function doStartProtocol(name, config) {
   } catch (e) {
     const errMsg = e.response?.data?.detail || e.message
     progressSteps.value[2].status = 'error'
-    progressError.value = t('protocols.startErrorDesc', { name, error: errMsg })
+    progressError.value = t('protocols.startErrorDesc', { name: protoDisplayName(name), error: errMsg })
     progressDone.value = true
   } finally {
     startingProtocol.value = null
@@ -791,29 +857,31 @@ async function showProtocolInfo(name) {
 function openAdvanced(p) {
   advancedProtocol.value = p
   try {
-    const schema = p.config_schema || {}
-    const properties = schema.properties || schema
-    // FIXED: 协议运行中时回显实际生效的启动配置（引擎记录的 running_config），
-    // 而不是 schema 默认值 —— 否则用户改过 host/port 后再打开弹窗看到的还是 0.0.0.0
-    const last = (p.status === 'running' && p.running_config) || null
-    advancedConfig.value = {}
+    const properties = (p.config_schema || {}).properties || {}
+    const running = p.status === 'running'
+    // 运行中回显实际生效配置；已停止则留空，仅用占位符提示默认值，
+    // 避免把 schema 里的过期默认端口（如 HTTP 8080）当成用户输入提交。
+    advancedDefaults.value = p.running_config || {}
+    const next = {}
     for (const [key, info] of Object.entries(properties)) {
-      if (info !== null && info !== undefined && typeof info === 'object' && info.type) {
-        const actual = last ? last[key] : undefined
-        // FIXED(用户反馈 v1.6.33): boolean 字段归一为真正的布尔值 —— 历史 running_config
-        // 里可能是 "true"/"false" 字符串（旧版文本框），需转换后才能正确回显开关
-        if (info.type === 'boolean') {
-          const s = typeof actual === 'string' ? actual.trim().toLowerCase() : actual
-          advancedConfig.value[key] = s === true || s === 'true' || s === 1 || s === '1'
-            ? true
-            : (s === false || s === 'false' || s === 0 || s === '0' ? false : (info.default ?? false))
-        } else {
-          advancedConfig.value[key] = (actual !== undefined && actual !== null && actual !== '') ? actual : (info.default ?? '')
-        }
+      if (!info || typeof info !== 'object' || !info.type) continue
+      if (!running) {
+        next[key] = null
+        continue
+      }
+      const actual = p.running_config ? p.running_config[key] : undefined
+      if (info.type === 'boolean') {
+        next[key] = (actual === undefined || actual === null)
+          ? (info.default ?? false)
+          : coerceBoolean(actual, info.default ?? false)
+      } else {
+        next[key] = (actual !== undefined && actual !== null && actual !== '') ? actual : (info.default ?? null)
       }
     }
+    advancedConfig.value = next
   } catch (e) {
     advancedConfig.value = {}
+    advancedDefaults.value = {}
   }
   showAdvanced.value = true
 }
@@ -822,19 +890,24 @@ async function startWithConfig() {
   starting.value = true
   try {
     const config = {}
-    const schemaProps = advancedConfigSchema.value || {}
-    for (const [key, value] of Object.entries(advancedConfig.value)) {
-      if (value !== '' && value !== null && value !== undefined) {
-        // FIXED(用户反馈 v1.6.33): boolean 字段强制归一为真布尔值，不再落入数字转换
-        if (schemaProps[key]?.type === 'boolean') {
-          config[key] = value === true || value === 'true' || value === 1 || value === '1'
-          continue
-        }
-        config[key] = (String(value).trim() !== '' && !isNaN(Number(value))) ? Number(value) : value
+    for (const [key, info] of advancedConfigEntries.value) {
+      const value = advancedConfig.value[key]
+      // 留空 = 使用平台默认值，由后端合并 get_protocol_defaults，避免触发协议内部旧默认端口
+      if (value === '' || value === null || value === undefined) continue
+      if (info.type === 'boolean') {
+        config[key] = coerceBoolean(value, info.default ?? false)
+      } else if (info.type === 'number' || info.type === 'integer') {
+        const num = Number(value)
+        if (!Number.isNaN(num)) config[key] = num
+      } else if (info.enum && info.enum.length) {
+        config[key] = value
+      } else {
+        config[key] = String(value)
       }
     }
     showAdvanced.value = false
-    await doStartProtocol(advancedProtocol.value.name, config)
+    // 全部留空时传 null，让后端直接使用当前配置默认值（如 HTTP 18080 / S7Plus 10202）
+    await doStartProtocol(advancedProtocol.value.name, Object.keys(config).length ? config : null)
   } catch (e) {
     message.error(t('protocols.startFailed') + ': ' + (e.response?.data?.detail || e.message))
   } finally {

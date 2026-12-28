@@ -14,17 +14,11 @@
           <template #icon><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></template>
           {{ t('scenarios.stopSelected', { count: selectedIds.length }) }}
         </n-button>
-        <n-button @click="startAllScenes" :loading="batchLoading">
-          <template #icon><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg></template>
-          {{ t('scenarios.startAll') }}
-        </n-button>
-        <n-button @click="stopAllScenes" :loading="batchLoading">
-          <template #icon><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg></template>
-          {{ t('scenarios.stopAll') }}
-        </n-button>
-        <n-button tertiary @click="showImportModal = true">{{ t('scenarios.importScene') }}</n-button>
-        <n-button type="primary" @click="showCreateModal = true">{{ t('scenarios.createScene') }}</n-button>
+        <n-dropdown trigger="click" :options="moreScenarioOptions" @select="handleScenarioMore">
+          <n-button tertiary>{{ t('common.more') }}</n-button>
+        </n-dropdown>
         <n-button tertiary @click="createSampleScenario" :loading="sampleCreating">{{ t('scenarios.createSample') }}</n-button>
+        <n-button type="primary" @click="showCreateModal = true">{{ t('scenarios.createScene') }}</n-button>
       </n-space>
     </n-space>
 
@@ -96,7 +90,7 @@
 
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
-import { NSpace, NButton, NDataTable, NModal, NForm, NFormItem, NInput, NTag, NAlert, NCard, NText, useMessage, useDialog } from 'naive-ui'
+import { NSpace, NButton, NDataTable, NModal, NForm, NFormItem, NInput, NTag, NAlert, NCard, NText, NDropdown, useMessage, useDialog } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 import { scenarioExamples } from '../scenarioExamples.js'  // v1.22.0: 内置示例场景一键导入
@@ -126,6 +120,19 @@ const createRules = computed(() => ({
   id: [{ required: true, message: t('scenarios.idRequired'), trigger: 'blur' }],
   name: [{ required: true, message: t('scenarios.nameRequired'), trigger: 'blur' }],
 }))
+
+const moreScenarioOptions = computed(() => [
+  { label: t('scenarios.importScene'), key: 'import' },
+  { type: 'divider', key: 'divider' },
+  { label: t('scenarios.startAll'), key: 'start-all' },
+  { label: t('scenarios.stopAll'), key: 'stop-all' },
+])
+
+function handleScenarioMore(key) {
+  if (key === 'import') showImportModal.value = true
+  else if (key === 'start-all') startAllScenes()
+  else if (key === 'stop-all') stopAllScenes()
+}
 
 const columns = computed(() => [
   { type: 'selection' },
