@@ -19,7 +19,7 @@
 <p align="center"><img src="docs/images/protoforge_mcp_demo.gif" alt="AI 通过 MCP 驱动虚拟工业设备：创建 Modbus 电表 → 读取实时值 → 定位字序故障" width="860"></p>
 <p align="center"><sub>让 Claude 用一句话拉起虚拟电表 → 真实 Modbus TCP 读实时值 → 60 秒定位字序故障。全程无硬件。</sub></p>
 
-[🚀 在线体验](https://protoforge.jjtt.net) · [🚀 新手保姆级教程](docs/新手保姆级教程.md) · [📖 5分钟上手](#-5分钟上手) · [💬 QQ交流群 866599071](https://qm.qq.com/cgi-bin/qm/qr?k=8jGiq7UgneoOCuc5SV-FOFsb49mlmEhK&jump_from=webapi&authKey=efY0P+0PSa3KjkWLsg4Kt1M7+pQZPv7iBiwRkn6e5u8MbzK8cklSKSwvY3WGrnFa) · [English（GitHub 默认）](https://github.com/suoten/ProtoForge)
+[🚀 在线体验](https://protoforge.jjtt.net) · [🚀 新手保姆级教程](docs/新手保姆级教程.md) · [📖 完整上手教程](docs/tutorials/ProtoForge完整上手教程.md) · [📖 5分钟上手](#-5分钟上手) · [💬 QQ交流群 866599071](https://qm.qq.com/cgi-bin/qm/qr?k=8jGiq7UgneoOCuc5SV-FOFsb49mlmEhK&jump_from=webapi&authKey=efY0P+0PSa3KjkWLsg4Kt1M7+pQZPv7iBiwRkn6e5u8MbzK8cklSKSwvY3WGrnFa) · [English（GitHub 默认）](https://github.com/suoten/ProtoForge)
 
 ```bash
 docker run -d --name protoforge \
