@@ -20,6 +20,49 @@ from protoforge.engine.defaults import HTTP_TIMEOUT_DEFAULT  # FIXED: 恢复导�
 logger = logging.getLogger(__name__)
 
 
+async def _validate_webhook_target(url: str) -> tuple[bool, str]:
+    """SEC-08: 发送前解析 DNS 并校验目标不是内网/回环/链路本地/保留地址。
+
+    此前仅做字面量字符串判断，evil.com -> 169.254.169.254（云元数据）可直接绕过。
+    DNS 解析在线程池执行，不阻塞事件循环。
+    """
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse as _urlparse
+
+    parsed = _urlparse(url)
+    if parsed.scheme not in ("http", "https"):
+        return False, f"scheme '{parsed.scheme}' not allowed"
+    hostname = parsed.hostname or ""
+    if not hostname:
+        return False, "URL has no hostname"
+    if _is_private_hostname(hostname):
+        return False, f"hostname '{hostname}' is a private/internal address"
+    try:
+        loop = asyncio.get_running_loop()
+        resolved = await loop.run_in_executor(None, socket.getaddrinfo, hostname, None)
+    except socket.gaierror as e:
+        return False, f"cannot resolve hostname '{hostname}': {e}"
+    except ValueError:
+        return False, f"invalid hostname '{hostname}'"
+    blocked = [
+        ipaddress.ip_network(n) for n in (
+            "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+            "169.254.0.0/16", "0.0.0.0/8", "100.64.0.0/10", "198.18.0.0/15",
+            "224.0.0.0/4", "240.0.0.0/4", "::1/128", "fc00::/7", "fe80::/10",
+        )
+    ]
+    for _family, _type, _proto, _canonname, sockaddr in resolved:
+        try:
+            ip = ipaddress.ip_address(sockaddr[0])
+        except ValueError:
+            continue
+        for network in blocked:
+            if ip in network:
+                return False, f"hostname '{hostname}' resolves to internal IP {ip}"
+    return True, ""
+
+
 def _is_private_hostname(hostname: str) -> bool:
     if hostname in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
         return True
@@ -161,8 +204,10 @@ class WebhookManager:
         self._running = True
         self._restore()
         # FIXED: 使用连接池配置，提高 Webhook 发送性能
+        # SEC-08: 禁用自动重定向——否则攻击者可用公网 URL 302 跳转到内网绕过校验
         self._client = httpx.AsyncClient(
             timeout=HTTP_TIMEOUT_DEFAULT,
+            follow_redirects=False,
             limits=httpx.Limits(
                 max_connections=20,
                 max_keepalive_connections=10,
@@ -266,6 +311,12 @@ class WebhookManager:
     async def _send_single(self, webhook: WebhookConfig, body: dict[str, Any]) -> None:
         if self._client is None:
             raise RuntimeError("WebhookManager is not running. Call start() first.")
+        # SEC-08: 发送前做 DNS 解析级 SSRF 校验——此前仅对字面量字符串做前缀判断，
+        # 域名指向 127.0.0.1/169.254.169.254（云元数据）或十进制 IP 可直接绕过。
+        ok, reason = await _validate_webhook_target(webhook.url)
+        if not ok:
+            webhook.error_count += 1
+            raise RuntimeError(f"Webhook target blocked by SSRF protection: {reason}")
         headers = {"Content-Type": "application/json", **webhook.headers}
         if webhook.secret:
             try:

@@ -1,5 +1,124 @@
 # Changelog
 
+## v1.25.0 — 2026-12-31
+
+### 🔒 安全修复 + 性能与体验优化 — v1.24.2 深度审计（37 项全面处理）
+
+> 基于 v1.24.2 深度审计报告（P0 严重 8 · P1 高危 15 · P2 中等 12 · P3 建议 2），
+> 本版本完成 SEC-01~10 全部安全修复、BUG-01~07 全部缺陷修复、PERF-01~06 全部性能
+> 优化、UX-01/03/04/05/06 体验改进、DEP-01/02 部署优化与 ARCH-03 架构收敛。
+
+#### 安全修复（SEC）
+
+- **SEC-01 注册开放策略**：新增 `PROTOFORGE_ALLOW_REGISTRATION` 配置（默认 `false`），
+  关闭时 `/auth/register` 返回 403，杜绝匿名批量注册刷库
+- **SEC-02 限流绕过**：限流桶 key 不再含请求路径（此前切换 URL 即可绕过）；
+  `X-Forwarded-For` 仅当直连 IP 位于 `PROTOFORGE_TRUSTED_PROXIES` 白名单内才采信，
+  且只取最右侧一跳——伪造 XFF 头不再能轮换限流身份
+- **SEC-03 JWT type 混淆**：access/refresh token 强制校验 `type` 字段，refresh token
+  不能再当 access token 用，反之亦然（`verify_token` 拒绝 + 明确错误原因）
+- **SEC-04 会话吊销持久化**：新增 `token_version` 机制并持久化到 users 表——修改密码、
+  降权、删号即踢掉该用户全部会话，且服务重启后吊销状态不丢失（此前仅存内存）
+- **SEC-05 日志与错误响应脱敏**：日志过滤器覆盖 access/refresh/id token 与
+  Authorization 头；settings/audit/backup-restore 端点 500 错误改为通用提示，
+  原始堆栈只进日志不进响应体
+- **SEC-06 bcrypt 异步化 + 账户操作竞态修复**：密码哈希/校验移入线程池
+  （cost=12 的同步调用此前会冻结整个事件循环）；`delete_user`/`update_user_role`/
+  `change_password`/`admin_reset_password` 的存在性检查与最后管理员统计全部移入
+  同一把用户锁临界区，消除 TOCTOU 竞态。admin 密码来源引入状态文件
+  `data/.admin_password_state` 调和两个历史行为：保留 v1.17.1 约定（配置密码启动时
+  同步密码文件与 DB）与 issue #6 语义（无配置密码沿用密码文件）；用户在 Web 界面
+  改密后来源标记为 "user"——此后 `.env` 中的旧 `PROTOFORGE_ADMIN_PASSWORD` 不再
+  回滚改密（防"改密重启神秘失效"），如需用配置值强制重置设
+  `PROTOFORGE_RESET_ADMIN_PASSWORD=true` 重启即可
+- **SEC-07 自更新供应链加固**：下载 URL 强制 HTTPS + 受信任域名白名单
+  （github.com/gitee.com）；新增 SHA-256 校验（`.sha256` 文件不匹配即中止）；
+  zip 防护四件套——解压体积上限 4GB、单文件 1GB、条目数 5 万、拒绝 symlink 条目；
+  下载体积上限 2GB 中断
+- **SEC-08 SSRF 全面防护**：前向转发（InfluxDB/HTTP）与 Webhook 目标统一走
+  DNS 解析级私网校验（13 个内网网段黑名单 + 私网域名拒绝），重定向不再跟随
+  （`follow_redirects=False`）；InfluxDB 私网目标由 `PROTOFORGE_FORWARD_ALLOW_PRIVATE`
+  控制（默认 `false`）；修复"校验结果赋值后被丢弃"的缺陷
+- **SEC-09 健康检查与路径安全**：`/health` 数据库探测增加 1s 超时（卡库不再拖死探针）；
+  SPA 静态文件服务改用 `Path.is_relative_to` 严格校验，杜绝目录穿越变体
+- **SEC-10 配置加固**：默认监听地址 `0.0.0.0` → **`127.0.0.1`**；配置更新两阶段提交
+  （先全量校验后写内存，非法值不再半途生效）；`.env` 写入原子化（tmp + os.replace）
+  并防御换行注入；Dockerfile 强制容器内 `PROTOFORGE_HOST=0.0.0.0` 保证容器场景可达
+
+#### 缺陷修复（BUG）
+
+- **BUG-01 备份导入表缺失崩溃**：`import_all` 补齐 integration_config/audit_log/
+  test_plans/test_runs/compliance_reports 五张表的列映射；users 表 password_hash
+  为空时保留库中原哈希；行级错误收集返回不再中断整个导入
+- **BUG-02 配置半途生效**：`update_settings` 改为两阶段提交，部分字段非法时整体拒绝
+- **BUG-03 数据库自愈恢复**：损坏 SQLite 恢复时临时文件放同目录（跨盘 rename 不再失败）；
+  恢复成功前将损坏库与 -wal/-shm 备份到 `.corrupt-backup-<ts>` 目录；`.recover`
+  子进程移入线程池不再阻塞事件循环
+- **BUG-04 中间件顺序错误**：修正中间件洋葱顺序为 ErrorMonitor → CORS → rate_limit →
+  auth → audit——429 限流响应此前没有 CORS 头导致浏览器侧不可读
+- **BUG-05 导出不含测试数据**：`export_all` 补导出 test_plans/test_runs/compliance_reports
+- **BUG-06 角色修改踢会话**：`update_user_role` 降权后立即递增 token_version，
+  旧 access/refresh token 全部失效
+- **BUG-07 前端 401 处理**：会话过期改为派发 `pf:session-expired` 事件由弹窗统一处理
+  （不再硬刷新丢失页面状态）；静态资源 404 不再误触发登出
+
+#### 性能优化（PERF）
+
+- **PERF-01 事件循环解冻**：bcrypt（cost=12）与 `.recover` 子进程全部异步化，
+  登录高峰期 API 不再整体卡顿
+- **PERF-02 AI 端点并发保护**：AI 路由加 `Semaphore(2)` 并发闸门 + `asyncio.to_thread`
+  卸载阻塞调用，防止 AI 高峰拖垮 worker
+- **PERF-03 前端包瘦身**：移除 naive-ui 全量注册改按需导入，**vendor-ui 1331KB → 783KB
+  （-41%）**
+- **PERF-04 前端常驻 WS 改轮询**：删除常驻日志 WebSocket 全套重连逻辑，改 30s `/health`
+  轮询 + 页面隐藏暂停；搜索数据刷新间隔 60s → 120s
+- **PERF-05 设备点位轮询降频**：设备页轮询 1s → 2s，页面隐藏时暂停，切回立即刷新
+- **PERF-06 限流 O(1) 化**：滑动窗口列表扫描 → O(1) 令牌桶（单次锁操作），
+  桶数上限 1 万、超限淘汰最久未用 10%
+
+#### 体验改进（UX）
+
+- **UX-01 菜单越权过滤 + 图标去重**：管理专属页面（设置/审计/备份/服务）对非 admin
+  隐藏；重复图标的菜单项改用独立 SVG
+- **UX-03 登录页优化**：输入框补 autocomplete；登录帮助折叠为 `<details>`；
+  右上角新增中英文切换按钮
+- **UX-04 会话过期优雅处理**：401 → 弹窗确认后跳登录页，不再硬刷新；
+  越权访问路由后落地页弹明确提示；Toast 3 秒去重
+- **UX-05 弹窗拖拽视口夹紧**：拖动标题栏时弹窗始终保持至少 60px 横向 / 40px 纵向可见，
+  不再拖出屏幕找不回
+- **UX-06 错误响应与审计日志**：500 detail 改通用文案；删除审计日志"清空/删除"占位
+  端点与按钮（审计日志只增不删）
+
+#### 部署优化（DEP）
+
+- **DEP-01 Dockerfile 镜像源 ARG 化**：新增 `APT_MIRROR`/`NPM_REGISTRY` 构建参数，
+  国内构建 `--build-arg APT_MIRROR=... --build-arg NPM_REGISTRY=...` 即可，无需改 Dockerfile；
+  npm 安装改 `npm ci` 严格锁定依赖
+- **DEP-02 容器非特权端口**：S7 监听 102 → **1102**（`PROTOFORGE_S7_PORT=1102`），
+  容器无需 root/NET_BIND_SERVICE 能力；宿主机映射 `-p 102:1102`
+
+#### 架构收敛（ARCH）
+
+- **ARCH-03 JWT 密钥存储统一**：新建 `protoforge/core/secret_store.py`，JWT 密钥与
+  未来敏感配置统一走 `load_or_create_secret`（原子写入 + `0600` 权限）
+
+#### 文档（DOC）
+
+- **DOC-01 README 瘦身**：中文 README 精简为快速上手版（完整版存档
+  [README_zh-CN-full.md](README_zh-CN-full.md)），新增"默认安全基线"说明块；
+  `docker run` 示例端口同步更正为 `-p 102:1102`
+
+#### 本版本有意不做的项（说明）
+
+以下审计建议涉及大规模重构，收益/风险比不足，暂缓并留待后续版本：
+
+- **ARCH-01** Devices.vue（2400+ 行）拆分、**UX-02** 设备页 13 个弹窗拆分
+- **ARCH-02** 全仓 1000+ 处宽泛 `except` 逐一收窄（高风险面太大）
+- **DOC-02** 测试覆盖率从 41% 提升（专项工程）
+- **ARCH-04** web/dist 移出版本库：**有意保留**——克隆后无 dist 前端会白屏，
+  桌面打包脚本亦依赖，属刻意设计
+- i18n 语言包懒加载拆分
+
 ## v1.24.2 — 2026-12-31
 
 ### 🔒 安全修复 — 提权漏洞修复补全（外部报告附件复核驱动）

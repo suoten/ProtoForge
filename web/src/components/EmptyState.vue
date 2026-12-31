@@ -21,6 +21,9 @@
 </template>
 
 <script setup>
+// PERF-03: 移除 main.js 全量 app.use(naive) 后，组件需显式按需导入
+import { NButton } from 'naive-ui'
+
 defineProps({
   title: { type: String, required: true },
   description: { type: String, default: '' },

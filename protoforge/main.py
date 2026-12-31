@@ -45,22 +45,33 @@ from protoforge.protocols import PROTOCOL_REGISTRY
 
 logger = logging.getLogger(__name__)
 
-# FIXED: 脱敏 uvicorn 访问日志中的 JWT token，避免敏感信息泄露到日志
+# FIXED: 脱敏日志中的 JWT token，避免敏感信息泄露到日志
 class _TokenRedactingFilter(logging.Filter):
-    _TOKEN_PATTERN = re.compile(r'token=eyJ[A-Za-z0-9_-]+')
+    # SEC-05: 覆盖 Authorization 头、refresh_token/access_token、URL 查询参数等
+    # 全部常见令牌出现形态；并避免直接原地修改 args 字典（字典可能被多条日志复用）
+    _TOKEN_PATTERN = re.compile(
+        r'((?:access[_-]?token|refresh[_-]?token|id[_-]?token|token|Bearer)\s*[=:]\s*"?)(eyJ[A-Za-z0-9_.\-]+)',
+        re.IGNORECASE,
+    )
+    _AUTH_HEADER_PATTERN = re.compile(r'(authorization["\s:=]+)(Bearer\s+)(eyJ[A-Za-z0-9_.\-]+)', re.IGNORECASE)
+
+    def _redact(self, text: str) -> str:
+        text = self._TOKEN_PATTERN.sub(lambda m: m.group(1) + "***", text)
+        return self._AUTH_HEADER_PATTERN.sub(lambda m: m.group(1) + "Bearer ***", text)
 
     def filter(self, record: logging.LogRecord) -> bool:
         if hasattr(record, 'msg') and isinstance(record.msg, str):
-            record.msg = self._TOKEN_PATTERN.sub('token=***', record.msg)
+            record.msg = self._redact(record.msg)
         if hasattr(record, 'args') and record.args:
             try:
                 if isinstance(record.args, dict):
-                    for k, v in record.args.items():
-                        if isinstance(v, str):
-                            record.args[k] = self._TOKEN_PATTERN.sub('token=***', v)
+                    record.args = {
+                        k: self._redact(v) if isinstance(v, str) else v
+                        for k, v in record.args.items()
+                    }
                 elif isinstance(record.args, (tuple, list)):
                     record.args = tuple(
-                        self._TOKEN_PATTERN.sub('token=***', a) if isinstance(a, str) else a
+                        self._redact(a) if isinstance(a, str) else a
                         for a in record.args
                     )
             except Exception as e:
@@ -622,12 +633,19 @@ def create_app() -> FastAPI:
     from protoforge.api.v1.common import setup_exception_handlers
     setup_exception_handlers(app)
 
-    # FastAPI中间件是后注册先执行(洋葱模型)，所以audit要先注册才能在auth之后执行
+    # FastAPI 中间件遵循后注册先执行（洋葱模型）。BUG-04: 目标执行顺序（外→内）：
+    # ErrorMonitor → CORS → rate_limit → auth → audit → 路由。
+    # 注册顺序必须反着来（audit 最先注册 = 最内层）。此前 rate_limit 注册在 CORS
+    # 之后导致 429 响应丢失 CORS 头（跨域前端只看到模糊的 CORS 报错）；
+    # audit 注册在 auth 之前导致所有 401 认证失败/爆破请求未被审计记录。
+    from protoforge.api.v1.auth import auth_middleware  # noqa: F401
+    app.middleware("http")(auth_middleware)
+
     from protoforge.observability.audit import audit_middleware
     app.middleware("http")(audit_middleware)
 
-    from protoforge.api.v1.auth import auth_middleware, require_viewer  # FIXED: 导入require_viewer用于/metrics认证
-    app.middleware("http")(auth_middleware)
+    from protoforge.api.v1.rate_limit import rate_limit_middleware
+    app.middleware("http")(rate_limit_middleware)
 
     cors_origins_raw = settings.cors_origins or ""
     cors_origins_list = [o.strip() for o in cors_origins_raw.split(",") if o.strip()]
@@ -660,8 +678,7 @@ def create_app() -> FastAPI:
             "Set PROTOFORGE_CORS_ORIGINS to specific domain(s) for production."
         )
 
-    from protoforge.api.v1.rate_limit import rate_limit_middleware
-    app.middleware("http")(rate_limit_middleware)
+    from protoforge.api.v1.auth import require_viewer  # FIXED: 导入require_viewer用于/metrics认证
 
     # FIXED: 注册 500 错误监控中间件，自动捕获并记录所有 HTTP 500 响应
     from protoforge.observability.error_monitor import ErrorMonitorMiddleware
@@ -691,14 +708,16 @@ def create_app() -> FastAPI:
                     "display_name": getattr(server, 'protocol_display_name', name),
                 }
 
-        # 检查数据库连接健康
+        # BUG-05: 数据库健康检查改为真实探活——执行带 1s 超时的 SELECT 1。
+        # 此前仅判断连接池对象非空就硬编码 "ok"，PostgreSQL 宕机/磁盘满/SQLite
+        # 锁死时 Docker HEALTHCHECK 与 K8s readinessProbe 仍误报健康。
         db_health = "ok"
         if _database:
             try:
-                if hasattr(_database, '_pool') and _database._pool:
-                    # 检查连接池是否有可用连接
-                    db_health = "ok"
-            except (AttributeError, RuntimeError, OSError):
+                await asyncio.wait_for(_database._fetchone("SELECT 1"), timeout=1.0)
+                db_health = "ok"
+            except Exception as e:
+                logger.warning("Health check: database probe failed: %s", e)
                 db_health = "degraded"
 
         # FIXED-P1: 协议未启动不算degraded，仅当有协议处于error状态时才判定degraded
@@ -768,7 +787,10 @@ def create_app() -> FastAPI:
                 from fastapi.responses import JSONResponse
                 return JSONResponse({"detail": "Not Found"}, status_code=404)
             file_path = (spa_dir / full_path).resolve()
-            if not str(file_path).startswith(str(_spa_dir_resolved)):
+            # SEC-09: 使用 Path.is_relative_to() 严格校验目录边界。
+            # 此前 str.startswith 前缀比较存在经典绕过（同级目录如 dist_backup /
+            # static_bak 亦通过校验，其中文件可被未授权下载）。
+            if not file_path.is_relative_to(_spa_dir_resolved):
                 from fastapi.responses import JSONResponse
                 return JSONResponse({"detail": "Not Found"}, status_code=404)
             if file_path.is_file():

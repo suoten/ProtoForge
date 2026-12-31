@@ -41,6 +41,7 @@ _ALLOWED_SCHEMES = {"http", "https"}
 
 
 def _is_url_allowed(url: str, allow_private: bool = True) -> tuple[bool, str]:  # FIXED-P1: 添加allow_private参数
+    """同步版 SSRF 校验（仅供非协程上下文使用；协程内请用 _is_url_allowed_async）。"""
     try:
         parsed = urlparse(url)
         if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
@@ -48,13 +49,13 @@ def _is_url_allowed(url: str, allow_private: bool = True) -> tuple[bool, str]:  
         hostname = parsed.hostname
         if not hostname:
             return False, "URL has no hostname"
-        try:
-            resolved_ips = socket.getaddrinfo(hostname, None)
-        except socket.gaierror:
-            return False, f"Cannot resolve hostname: {hostname}"
-        if not resolved_ips:
-            return False, f"No DNS records found for hostname: {hostname}"
         if not allow_private:  # FIXED-P1: 仅在allow_private=False时检查内网IP
+            try:
+                resolved_ips = socket.getaddrinfo(hostname, None)
+            except socket.gaierror:
+                return False, f"Cannot resolve hostname: {hostname}"
+            if not resolved_ips:
+                return False, f"No DNS records found for hostname: {hostname}"
             for _family, _, _, _, sockaddr in resolved_ips:
                 ip = ipaddress.ip_address(sockaddr[0])
                 for network in _get_blocked_networks():
@@ -63,6 +64,48 @@ def _is_url_allowed(url: str, allow_private: bool = True) -> tuple[bool, str]:  
         return True, ""
     except Exception as e:
         logger.debug("_is_url_allowed: ignored exception: %s", e)
+        return False, f"URL validation error: {e}"
+
+
+async def _is_url_allowed_async(url: str, allow_private: bool | None = None) -> tuple[bool, str]:
+    """SEC-08: 异步 SSRF 校验器。
+
+    - DNS 解析走 loop.getaddrinfo，不阻塞事件循环；
+    - allow_private 默认读取设置 PROTOFORGE_FORWARD_ALLOW_PRIVATE（默认 False，
+      禁止转发目标指向内网/云元数据地址，防止 SSRF 探测）；
+    - 字面量内网 IP 与域名解析指向内网均被拦截。
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
+            return False, f"URL scheme '{parsed.scheme}' not allowed, only http/https permitted"
+        hostname = parsed.hostname
+        if not hostname:
+            return False, "URL has no hostname"
+        if allow_private is None:
+            try:
+                from protoforge.config import get_settings
+                allow_private = bool(getattr(get_settings(), "forward_allow_private", False))
+            except Exception as e:
+                logger.debug("forward allow_private default fallback: %s", e)
+                allow_private = False
+        if not allow_private:
+            import asyncio as _asyncio
+            loop = _asyncio.get_running_loop()
+            try:
+                resolved_ips = await loop.getaddrinfo(hostname, None)
+            except socket.gaierror:
+                return False, f"Cannot resolve hostname: {hostname}"
+            if not resolved_ips:
+                return False, f"No DNS records found for hostname: {hostname}"
+            for _family, _type, _proto, _canonname, sockaddr in resolved_ips:
+                ip = ipaddress.ip_address(sockaddr[0])
+                for network in _get_blocked_networks():
+                    if ip in network:
+                        return False, f"URL resolves to internal IP {ip} (network {network}). Set PROTOFORGE_FORWARD_ALLOW_PRIVATE=true to allow intranet targets."
+        return True, ""
+    except Exception as e:
+        logger.debug("_is_url_allowed_async: ignored exception: %s", e)
         return False, f"URL validation error: {e}"
 
 
@@ -108,6 +151,7 @@ class InfluxDBTarget(ForwardTarget):
                 headers={"Authorization": f"Token {self._token}"},
                 timeout=get_http_timeout_default(),
                 trust_env=False,
+                follow_redirects=False,  # SEC-08: 禁止重定向绕过 SSRF 校验
             )
         return self._client
 
@@ -189,7 +233,7 @@ class HTTPTarget(ForwardTarget):
 
     async def _ensure_client(self) -> httpx.AsyncClient:
         if self._client is None:
-            self._client = httpx.AsyncClient(timeout=HTTP_TIMEOUT_DEFAULT, trust_env=False)
+            self._client = httpx.AsyncClient(timeout=HTTP_TIMEOUT_DEFAULT, trust_env=False, follow_redirects=False)  # SEC-08
         return self._client
 
     async def send(self, records: list[dict[str, Any]]) -> None:
@@ -407,6 +451,14 @@ class ForwardEngine:
 
 def create_target(config: dict[str, Any]) -> ForwardTarget:
     target_type = config.get("type", "http")
+    # SEC-08: 转发目标默认禁止内网地址（可用 PROTOFORGE_FORWARD_ALLOW_PRIVATE=true 放行）。
+    # 此前校验结果被赋值后从未检查（形同虚设），且 InfluxDB 目标无条件放行内网。
+    try:
+        from protoforge.config import get_settings
+        _allow_private = bool(getattr(get_settings(), "forward_allow_private", False))
+    except Exception as e:
+        logger.debug("forward allow_private setting fallback: %s", e)
+        _allow_private = False
     if target_type == "influxdb":
         url = config.get("url")
         if not url:
@@ -414,7 +466,9 @@ def create_target(config: dict[str, Any]) -> ForwardTarget:
         token = config.get("token")
         if not token:
             raise ValueError("InfluxDB target requires 'token' parameter")
-        allowed, reason = _is_url_allowed(url, allow_private=True)  # FIXED-P1: InfluxDB默认允许内网
+        allowed, reason = _is_url_allowed(url, allow_private=_allow_private)
+        if not allowed:
+            raise ValueError(f"InfluxDB target URL rejected: {reason}")
         return InfluxDBTarget(
             url=url, token=token,
             org=config.get("org", "default"), bucket=config.get("bucket", "protoforge"),
@@ -423,7 +477,10 @@ def create_target(config: dict[str, Any]) -> ForwardTarget:
         url = config.get("url")
         if not url:
             raise ValueError("HTTP target requires 'url' parameter")
-        allowed, reason = _is_url_allowed(url, allow_private=False)  # FIXED-P1: HTTP Webhook默认禁止内网
+        # HTTP Webhook 类目标始终禁止内网（不受白名单影响）
+        allowed, reason = _is_url_allowed(url, allow_private=False)
+        if not allowed:
+            raise ValueError(f"HTTP target URL rejected: {reason}")
         return HTTPTarget(
             url=url, headers=config.get("headers"),
             method=config.get("method", "POST"),

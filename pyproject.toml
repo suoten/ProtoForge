@@ -108,8 +108,8 @@ protoforge = "protoforge.cli:main"
 protoforge-sim = "protoforge.cli:main"
 
 [project.urls]
-Homepage = "https://gitee.com/suoten/protoforge"
-Repository = "https://gitee.com/suoten/protoforge"
+Homepage = "https://github.com/suoten/ProtoForge"
+Repository = "https://github.com/suoten/ProtoForge"
 
 [tool.ruff]
 target-version = "py310"

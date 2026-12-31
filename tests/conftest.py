@@ -200,10 +200,11 @@ async def client() -> AsyncIterator:
     _register_template_manager(main_module._template_manager)
 
     # Reset rate limiter state to avoid cross-test contamination
+    # v1.25.0: limiter rewritten as O(1) token buckets (_buckets keyed by client ip)
     try:
         from protoforge.api.v1.rate_limit import _auth_limiter, _default_limiter
-        _default_limiter._requests.clear()
-        _auth_limiter._requests.clear()
+        _default_limiter._buckets.clear()
+        _auth_limiter._buckets.clear()
     except Exception:
         pass
 

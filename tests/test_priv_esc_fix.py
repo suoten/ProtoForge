@@ -14,6 +14,17 @@ internal admin semantics.
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _enable_registration(monkeypatch):
+    """SEC-01: 注册默认关闭，攻击场景测试需要开放注册来创建低权限用户。"""
+    monkeypatch.setenv("PROTOFORGE_ALLOW_REGISTRATION", "true")
+    import protoforge.config as cfg
+    old_settings = cfg._settings
+    cfg._settings = None
+    yield
+    cfg._settings = old_settings
+
+
 async def _admin_token(client) -> str:
     """Get a working admin token regardless of earlier-test pollution.
 
@@ -24,7 +35,7 @@ async def _admin_token(client) -> str:
     """
     from protoforge.core.auth import user_manager
 
-    user_manager.reset_login_attempts("admin")
+    await user_manager.reset_login_attempts("admin")
     # NOTE: "admin" itself is rejected by the weak-password policy, so reset
     # to a strong password and log in with that.
     ok, msg = await user_manager.admin_reset_password("admin", "Admin#Reset123")

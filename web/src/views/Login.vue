@@ -20,14 +20,14 @@
       <div class="login-body">
         <n-form ref="loginFormRef" :model="form" :rules="loginRules" @keyup.enter="handleLogin">
           <n-form-item :label="t('login.username')" path="username">
-            <n-input v-model:value="form.username" :placeholder="t('login.usernameRequired')" size="large">
+            <n-input v-model:value="form.username" :placeholder="t('login.usernameRequired')" size="large" :input-props="{ autocomplete: 'username' }">
               <template #prefix>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#94a3b8" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               </template>
             </n-input>
           </n-form-item>
           <n-form-item :label="t('login.password')" path="password">
-            <n-input v-model:value="form.password" type="password" show-password-on="click" :placeholder="t('login.passwordRequired')" size="large">
+            <n-input v-model:value="form.password" type="password" show-password-on="click" :placeholder="t('login.passwordRequired')" size="large" :input-props="{ autocomplete: 'current-password' }">
               <template #prefix>
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#94a3b8" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
               </template>
@@ -35,15 +35,25 @@
           </n-form-item>
           <n-button type="primary" block size="large" @click="handleLogin" :loading="loading" style="margin-top:8px;font-weight:600">{{ t('login.loginButton') }}</n-button>
         </n-form>
+        <!-- UX-03: 生产环境不再只留一个空白信息图标——折叠帮助文字给出忘记密码的
+             明确恢复路径（首次启动随机密码位置 / 环境变量重置流程） -->
         <div class="login-hint">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#94a3b8" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4 M12 8h.01"/></svg>
-          <span v-if="isDev">{{ t('login.defaultAccount') }}</span>
+          <details class="login-hint-details">
+            <summary>{{ t('login.forgotPasswordTitle') }}</summary>
+            <span>{{ t('login.forgotPasswordHelp') }}</span>
+          </details>
         </div>
         <!-- FIXED: 登录页底部显示版本号（用户建议，NAS Docker 用户排查需提供版本） -->
         <div class="login-version">ProtoForge v{{ appVersion || '…' }}</div>
-        <!-- 服务与支持入口：登录受困用户（密码/环境问题）的出口，页面为公开路由 -->
-        <a class="login-support" href="/services">{{ t('login.supportLink') }} →</a>
+        <!-- 服务与支持入口：登录受困用户（密码/环境问题）的出口，页面为公开路由。
+             UX-03: 改用 router-link 避免原生 <a> 触发整页刷新 -->
+        <router-link class="login-support" to="/services">{{ t('login.supportLink') }} →</router-link>
       </div>
+      <!-- UX-03: 登录页补齐中英文切换 -->
+      <n-button quaternary size="small" round class="login-lang" @click="toggleLocale" aria-label="Switch language">
+        {{ locale === 'zh' ? 'EN' : '中文' }}
+      </n-button>
     </div>
   </div>
 </template>
@@ -55,7 +65,10 @@ import api from '../api.js'
 import { useI18n } from '../i18n.js'
 import { fetchAppVersion } from '../version.js'
 
-const { t } = useI18n()
+const { t, locale, setLocale } = useI18n()
+function toggleLocale() {
+  setLocale(locale.value === 'zh' ? 'en' : 'zh')
+}
 const message = useMessage()
 const loading = ref(false)
 const form = ref({ username: '', password: '' })
@@ -166,5 +179,30 @@ async function handleLogin() {
 }
 .login-support:hover {
   color: #6366f1;
+}
+/* UX-03: 忘记密码折叠帮助 */
+.login-hint-details {
+  text-align: left;
+  max-width: 340px;
+  user-select: text;
+}
+.login-hint-details summary {
+  cursor: pointer;
+  color: #64748b;
+  outline: none;
+}
+.login-hint-details span {
+  display: block;
+  margin-top: 6px;
+  color: #94a3b8;
+  line-height: 1.6;
+  user-select: text;
+}
+/* UX-03: 登录页语言切换按钮 */
+.login-lang {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  color: rgba(255, 255, 255, 0.9);
 }
 </style>

@@ -144,7 +144,6 @@ const searchQuery = ref('')
 const searchResults = ref([])
 const searchData = ref({ devices: [], templates: [], scenarios: [], protocols: [] })
 const wsConnected = ref(false)
-let ws = null
 
 const currentRoute = computed(() => route.path)
 
@@ -210,7 +209,15 @@ function svgIcon(pathD, color = 'currentColor') {
   ])
 }
 
-const menuOptions = computed(() => [
+// UX-01: 按角色过滤导航——管理员专属菜单（设置/审计/备份/服务）对普通用户隐藏，
+// 避免"点进去又被静默弹回首页"的困惑；普通用户视角菜单减半。
+const userRole = ref(localStorage.getItem('role') || 'user')
+const ADMIN_ONLY_KEYS = new Set(['/settings', '/audit', '/backup', '/services'])
+
+const menuOptions = computed(() => {
+  const isAdmin = userRole.value === 'admin'
+  const filterChildren = (children) => isAdmin ? children : children.filter(item => !ADMIN_ONLY_KEYS.has(item.key))
+  return [
   {
     type: 'group',
     label: t('nav.groupCore'),
@@ -236,12 +243,13 @@ const menuOptions = computed(() => [
     type: 'group',
     label: t('nav.groupTesting'),
     key: 'group-testing',
-    children: [
+    children: filterChildren([
+      // UX-01: 测试/测试计划/合规不再共用同一个对勾图标
       { label: t('nav.testing'), key: '/testing', icon: svgIcon('M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11') },
-      { label: t('nav.testPlans'), key: '/test-plans', icon: svgIcon('M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11') },
-      { label: t('nav.compliance'), key: '/compliance', icon: svgIcon('M9 11l3 3L22 4 M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11') },
+      { label: t('nav.testPlans'), key: '/test-plans', icon: svgIcon('M3 5h8 M3 12h8 M3 19h8 M17 4l3 3-3 3 M17 14l3 3-3 3') },
+      { label: t('nav.compliance'), key: '/compliance', icon: svgIcon('M9 12l2 2 4-4 M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z') },
       { label: t('nav.logs'), key: '/logs', icon: svgIcon('M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8') },
-    ]
+    ])
   },
   {
     type: 'group',
@@ -251,21 +259,23 @@ const menuOptions = computed(() => [
       { label: t('nav.integration'), key: '/integration', icon: svgIcon('M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3') },
       { label: t('nav.forward'), key: '/forward', icon: svgIcon('M22 12h-4l-3 9L9 3l-3 9H2') },
       { label: t('nav.recorder'), key: '/recorder', icon: svgIcon('M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M12 6v6l4 2') },
-      { label: t('nav.webhook'), key: '/webhook', icon: svgIcon('M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6 M15 3h6v6 M10 14L21 3') },
+      // UX-01: Webhook 不再与外部集成共用外链图标
+      { label: t('nav.webhook'), key: '/webhook', icon: svgIcon('M12 3a3 3 0 0 0-3 3c0 1.2.7 2.3 1.7 2.8L9 13a3 3 0 1 0 2.7 4.3L15 15.5A3 3 0 1 0 18.5 11l1.2-4.2A3 3 0 0 0 21 6a3 3 0 0 0-6-.6') },
     ]
   },
   {
     type: 'group',
     label: t('nav.groupSystem'),
     key: 'group-system',
-    children: [
+    children: filterChildren([
       { label: t('nav.settings'), key: '/settings', icon: svgIcon('M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z') },
       { label: t('nav.audit'), key: '/audit', icon: svgIcon('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z') },
       { label: t('nav.backup'), key: '/backup', icon: svgIcon('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4 M7 10l5 5 5-5 M12 15V3') },
       { label: t('nav.services'), key: '/services', icon: svgIcon('M20 7h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z M10 7h4V4h-4z') },
-    ]
+    ])
   },
-])
+]})
+
 
 const userMenuOptions = computed(() => [
   { label: t('header.changePassword'), key: 'change-password' },
@@ -288,14 +298,15 @@ function navigate(key) {
 function onLogin() {
   loggedIn.value = true
   username.value = localStorage.getItem('username') || ''
+  userRole.value = localStorage.getItem('role') || 'user'
   loadSearchData()
-  connectWebSocket()
+  startHealthPolling()
 }
 
 const showChangePassword = ref(false)
 
 function onChangePasswordSuccess() {
-  if (ws) { ws.close(); ws = null }
+  stopHealthPolling()
   loggedIn.value = false
 }
 
@@ -307,7 +318,7 @@ function onUserMenuSelect(key) {
       positiveText: t('header.logout'),
       negativeText: t('common.cancel'),
       onPositiveClick: () => {
-        if (ws) { ws.close(); ws = null }
+        stopHealthPolling()
         if (searchRefreshTimer) { clearInterval(searchRefreshTimer); searchRefreshTimer = null }
         localStorage.removeItem('token')
         localStorage.removeItem('refresh_token')
@@ -353,11 +364,24 @@ function onModalDragStart(e) {
   }
   modal.classList.add('pf-modal-dragging')
 }
+// UX-05: 弹窗拖拽增加视口边界夹紧——此前可把弹窗拖出屏幕永不可见，
+// 且关闭弹窗后偏移不重置。
 function onModalDragMove(e) {
   if (!modalDrag) return
   const { modal, sx, sy, dx, dy } = modalDrag
-  const nx = dx + e.clientX - sx
-  const ny = dy + e.clientY - sy
+  let nx = dx + e.clientX - sx
+  let ny = dy + e.clientY - sy
+  const rect = modal.getBoundingClientRect()
+  const curLeft = parseFloat(modal.style.left || '0')
+  const curTop = parseFloat(modal.style.top || '0')
+  // 本帧位移后的新视口位置 = 当前位置 + (新偏移 - 旧偏移)
+  const newLeft = rect.left + (nx - curLeft)
+  const newTop = rect.top + (ny - curTop)
+  // 至少保留 60px 横向 / 40px 纵向可见，防止整个弹窗被拖出屏幕
+  if (newLeft > window.innerWidth - 60) nx -= newLeft - (window.innerWidth - 60)
+  if (newLeft + rect.width < 60) nx += 60 - (newLeft + rect.width)
+  if (newTop > window.innerHeight - 40) ny -= newTop - (window.innerHeight - 40)
+  if (newTop + rect.height < 40) ny += 40 - (newTop + rect.height)
   modal.dataset.dragX = String(nx)
   modal.dataset.dragY = String(ny)
   modal.style.position = 'relative'
@@ -373,6 +397,18 @@ onMounted(async () => {
   document.addEventListener('mousedown', onModalDragStart)
   document.addEventListener('mousemove', onModalDragMove)
   document.addEventListener('mouseup', onModalDragEnd)
+  document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pf:session-expired', onSessionExpired)
+  // UX-01: 越权直达 URL 被弹回首页时给出明确权限提示（此前静默跳转让用户以为网页坏了）
+  const deniedPath = sessionStorage.getItem('pf_permission_denied')
+  if (deniedPath) {
+    sessionStorage.removeItem('pf_permission_denied')
+    if (loggedIn.value) {
+      message.warning(locale.value === 'zh'
+        ? `无权访问 ${deniedPath}：该页面需要管理员权限，如需使用请联系管理员调整角色。`
+        : `Access denied to ${deniedPath}: this page requires the admin role. Contact an administrator if you need access.`)
+    }
+  }
   // 拉取版本号（/health 为公开端点，未登录也可用）
   fetchAppVersion().then(v => { appVersion.value = v }).catch(() => {})
   const token = localStorage.getItem('token')
@@ -381,8 +417,9 @@ onMounted(async () => {
     if (valid) {
       loggedIn.value = true
       username.value = localStorage.getItem('username') || ''
+      userRole.value = localStorage.getItem('role') || 'user'
       loadSearchData()
-      connectWebSocket()
+      startHealthPolling()
     } else {
       localStorage.removeItem('token')
       localStorage.removeItem('refresh_token')
@@ -393,13 +430,43 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null }
+  if (healthPollTimer) { clearInterval(healthPollTimer); healthPollTimer = null }
   if (searchRefreshTimer) { clearInterval(searchRefreshTimer); searchRefreshTimer = null }
-  if (ws) { ws.close(); ws = null }
+  document.removeEventListener('keydown', onGlobalKeydown)  // BUG-07: 补齐此前遗漏的全局键盘监听清理
+  document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pf:session-expired', onSessionExpired)
   document.removeEventListener('mousedown', onModalDragStart)
   document.removeEventListener('mousemove', onModalDragMove)
   document.removeEventListener('mouseup', onModalDragEnd)
 })
+
+// ===== UX-04: 会话过期 → 原地弹窗确认，不再整页硬刷新丢草稿 =====
+function onSessionExpired(e) {
+  window.dispatchEvent(new CustomEvent('pf:session-expired-handled'))
+  discreteDialog.warning({
+    title: t('common.apiSessionExpired'),
+    content: t('header.logoutConfirm'),
+    positiveText: t('header.relogin') || '重新登录',
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      window.location.href = '/'
+    },
+  })
+}
+
+function onVisibilityChange() {
+  // PERF-04: 页面隐藏时暂停轮询，回到前台立即恢复——后台标签页不再白白消耗
+  // 服务器序列化 CPU 与带宽。
+  if (document.visibilityState === 'visible') {
+    if (loggedIn.value) {
+      loadSearchData()
+      startHealthPolling()
+    }
+  } else {
+    stopHealthPolling()
+    if (searchRefreshTimer) { clearInterval(searchRefreshTimer); searchRefreshTimer = null }
+  }
+}
 
 function onSearchInput(query) {
   if (!query) { searchResults.value = []; return }
@@ -430,61 +497,33 @@ function onSearchSelect(val) {
   searchQuery.value = ''
 }
 
-let wsReconnectTimer = null
-let wsReconnectDelay = 1000
-let wsReconnectAttempts = 0
-let searchRefreshTimer = null
-const WS_MAX_RECONNECT_DELAY = 30000
-const WS_MAX_RECONNECT_ATTEMPTS = 20
+// ===== PERF-04: 在线状态探测收敛 =====
+// 此前常驻一条 /ws/logs 全量报文 WebSocket，仅为了"在线"角标，onmessage 收到
+// 每一帧协议报文后直接丢弃；同时每 60s 无条件轮询 4 份完整列表，标签页切到
+// 后台也不停。现改为：轻量 /health 心跳轮询（仅页面可见时，30s 一次）+
+// 搜索数据仅前台可见时刷新 + visibilitychange 联动。
+let healthPollTimer = null
+const HEALTH_POLL_INTERVAL = 30000
 
-function connectWebSocket() {
+function startHealthPolling() {
+  if (healthPollTimer) return
+  pollHealth()
+  healthPollTimer = setInterval(pollHealth, HEALTH_POLL_INTERVAL)
+}
+
+function stopHealthPolling() {
+  if (healthPollTimer) { clearInterval(healthPollTimer); healthPollTimer = null }
+}
+
+async function pollHealth() {
   if (!loggedIn.value) return
-  const token = localStorage.getItem('token')
-  if (!token) return
-  try {
-    ws = api.createLogWs()
-    if (!ws) return
-  } catch (e) {
-    console.error('Failed to create WebSocket:', e.message)
-    wsReconnectAttempts++
-    if (wsReconnectAttempts < WS_MAX_RECONNECT_ATTEMPTS) {
-      wsReconnectTimer = setTimeout(connectWebSocket, 5000)
-    }
-    return
-  }
-  ws.onopen = () => { wsConnected.value = true; wsReconnectDelay = 1000; wsReconnectAttempts = 0; loadSearchData() }  // FIXED-P0: WS重连后刷新数据
-  ws.onclose = () => {
-    wsConnected.value = false
-    if (loggedIn.value) {
-      wsReconnectAttempts++
-      if (wsReconnectAttempts < WS_MAX_RECONNECT_ATTEMPTS) {
-        const delay = wsReconnectDelay
-        wsReconnectDelay = Math.min(wsReconnectDelay * 2, WS_MAX_RECONNECT_DELAY)
-        wsReconnectTimer = setTimeout(async () => {  // FIXED: WS reconnect was infinite loop when token expired
-          const valid = await api.ensureValidToken().catch(() => false)
-          if (valid) {
-            connectWebSocket()
-          } else {
-            if (ws) { try { ws.close() } catch (_) {} }  // FIXED: close stale WS before logout on token expiry
-            loggedIn.value = false
-            localStorage.removeItem('token')
-            localStorage.removeItem('refresh_token')
-          }
-        }, delay)
-      }
-    }
-  }
-  ws.onerror = () => {
-    wsConnected.value = false
-    wsReconnectDelay = Math.min(wsReconnectDelay * 2, WS_MAX_RECONNECT_DELAY)
-  }
-  ws.onmessage = () => {
-    // Log WebSocket: messages are handled by the Logs view's own WebSocket connection.
-    // This connection is used only for online status indication (wsConnected).
-  }
+  const data = await api.getHealth()
+  wsConnected.value = !!(data && (data.status === 'ok' || data.status === 'degraded'))
 }
 
 async function loadSearchData() {
+  // PERF-04: 页面隐藏时跳过刷新；定时刷新仅在可见时执行，间隔放宽到 120s
+  if (document.visibilityState !== 'visible') return
   const results = await Promise.allSettled([
     api.getDevices(), api.getTemplates(), api.getScenarios(), api.getProtocols(),
   ])
@@ -495,7 +534,7 @@ async function loadSearchData() {
     protocols: results[3].status === 'fulfilled' ? (results[3].value || []) : [],
   }
   if (!searchRefreshTimer) {
-    searchRefreshTimer = setInterval(loadSearchData, 60000)
+    searchRefreshTimer = setInterval(loadSearchData, 120000)
   }
 }
 </script>

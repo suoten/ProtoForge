@@ -1,7 +1,6 @@
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import axios from 'axios'
-import naive from 'naive-ui'
 import App from './App.vue'
 
 const NotFound = () => import('./views/NotFound.vue')
@@ -117,6 +116,8 @@ router.beforeEach(async (to, from, next) => {
 
   if (to.meta?.roles && !to.meta.roles.includes(userRole)) {
     console.warn(`Access to ${to.path} requires role: ${to.meta.roles.join(', ')}, current role: ${userRole}`)  // FIXED: Chinese log→English
+    // UX-01: 越权直达 URL 时给出明确提示，不再静默弹回首页让用户以为"网页坏了"
+    sessionStorage.setItem('pf_permission_denied', to.path)
     next('/')
     return
   }
@@ -126,8 +127,21 @@ router.beforeEach(async (to, from, next) => {
 
 const app = createApp(App)
 app.config.errorHandler = (err, instance, info) => {
+  // UX-04: 渲染异常不再只 console.error（用户看到白屏/僵死无任何解释）。
+  // 输出可见的降级提示；组件局部错误仍由视图自行处理。
   console.error('Vue error:', err, info)
+  if (typeof document !== 'undefined' && !window.__pfErrorToastShown) {
+    window.__pfErrorToastShown = true
+    setTimeout(() => { window.__pfErrorToastShown = false }, 5000)
+    const el = document.createElement('div')
+    el.textContent = '页面出现异常，请刷新重试；若反复出现请复制控制台错误反馈。'
+    el.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:99999;background:#ef4444;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;box-shadow:0 4px 12px rgba(0,0,0,.2)'
+    document.body.appendChild(el)
+    setTimeout(() => el.remove(), 5000)
+  }
 }
 app.use(router)
-app.use(naive)
+// PERF-03: 移除全局 app.use(naive)——此前一行代码把整个 Naive UI 打包进首屏
+// （vendor-ui 单包 1.3MB，占总构建 54%），且让所有视图的按需引入完全失效。
+// 所有组件改为各视图显式按需 import，Tree-Shaking 恢复生效。
 app.mount('#app')

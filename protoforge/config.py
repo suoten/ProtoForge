@@ -26,7 +26,9 @@ except Exception as e:  # pragma: no cover - paths 模块不可用时退回原�
 
 
 class Settings(BaseSettings):
-    host: str = "0.0.0.0"
+    # SEC-10: 默认仅监听本机回环地址，避免管理口与 31 处协议服务默认全网卡暴露。
+    # Docker/服务器部署通过 PROTOFORGE_HOST=0.0.0.0 显式开放。
+    host: str = "127.0.0.1"
     port: int = 8000
     db_path: str = "data/protoforge.db"
     jwt_secret: str = ""
@@ -36,6 +38,14 @@ class Settings(BaseSettings):
     no_auth: bool = False
     admin_password: str = ""  # FIXED: default empty; auto-generates random password if unset
     reset_admin_password: bool = False  # 设为 true 时，启动时用 PROTOFORGE_ADMIN_PASSWORD 重置 admin 密码
+    # SEC-01: 默认关闭自助注册。需要开放时设 PROTOFORGE_ALLOW_REGISTRATION=true，
+    # 或由管理员在「用户管理」中创建账号。
+    allow_registration: bool = False
+    # SEC-02: 可信反向代理列表（逗号分隔）。仅当直连 IP 在列表内时才解析
+    # X-Forwarded-For，防止伪造该请求头绕过限流。
+    trusted_proxies: str = ""
+    # SEC-08: 报文转发/集成目标是否允许内网地址。默认禁止，防止 SSRF 探测内网与云元数据。
+    forward_allow_private: bool = False
     grpc_port: int = 0  # 0 = gRPC disabled; set to a positive port (e.g. 50051) to activate
     failover_role: str = ""
     failover_primary: str = ""
@@ -184,37 +194,37 @@ class Settings(BaseSettings):
     @property
     def protocol_ports(self) -> dict[str, Any]:
         return {
-            "modbus_tcp": {"port": self.modbus_tcp_port, "host": self.host or "0.0.0.0"},
+            "modbus_tcp": {"port": self.modbus_tcp_port, "host": self.host},
             "modbus_rtu": {"port": self.modbus_rtu_port, "host": self.modbus_rtu_host},
-            "opcua": {"port": self.opcua_port, "host": self.host or "0.0.0.0"},
-            "mqtt": {"port": self.mqtt_port, "host": self.host or "0.0.0.0"},
-            "http": {"port": self.http_port, "host": self.host or "0.0.0.0"},
-            "gb28181": {"port": self.gb28181_port, "host": self.host or "0.0.0.0"},
-            "bacnet": {"port": self.bacnet_port, "host": self.host or "0.0.0.0"},
-            "s7": {"port": self.s7_port, "host": self.host or "0.0.0.0"},
-            "mc": {"port": self.mc_port, "host": self.host or "0.0.0.0"},
-            "fins": {"port": self.fins_port, "host": self.host or "0.0.0.0"},
-            "ab": {"port": self.ab_port, "host": self.host or "0.0.0.0"},
-            "opcda": {"port": self.opcda_port, "host": self.host or "0.0.0.0"},
-            "fanuc": {"port": self.fanuc_port, "host": self.host or "0.0.0.0"},
-            "mtconnect": {"port": self.mtconnect_port, "host": self.host or "0.0.0.0"},
-            "toledo": {"port": self.toledo_port, "host": self.host or "0.0.0.0"},
-            "profinet": {"port": self.profinet_port, "host": self.host or "0.0.0.0"},
-            "ethercat": {"port": self.ethercat_port, "host": self.host or "0.0.0.0"},
-            "iec104": {"port": self.iec104_port, "host": self.host or "0.0.0.0"},
-            "iec61850": {"port": self.iec61850_port, "host": self.host or "0.0.0.0"},
-            "coap": {"port": self.coap_port, "host": self.host or "0.0.0.0"},
-            "dds": {"port": self.dds_port, "host": self.host or "0.0.0.0"},
-            "dlt645": {"port": self.dlt645_port, "host": self.host or "0.0.0.0"},
-            "cjt188": {"port": self.cjt188_port, "host": self.host or "0.0.0.0"},
-            "dnp3": {"port": self.dnp3_port, "host": self.host or "0.0.0.0"},
-            "custom_tcp": {"port": self.custom_tcp_port, "host": self.host or "0.0.0.0"},
-            "custom_udp": {"port": self.custom_udp_port, "host": self.host or "0.0.0.0"},
-            "s7plus": {"port": self.s7plus_port, "host": self.host or "0.0.0.0"},
-            "mewtocol": {"port": self.mewtocol_port, "host": self.host or "0.0.0.0"},
-            "ads": {"port": self.ads_port, "host": self.host or "0.0.0.0"},
-            "atlas_open": {"port": self.atlas_open_port, "host": self.host or "0.0.0.0"},
-            "dlt698": {"port": self.dlt698_port, "host": self.host or "0.0.0.0"},
+            "opcua": {"port": self.opcua_port, "host": self.host},
+            "mqtt": {"port": self.mqtt_port, "host": self.host},
+            "http": {"port": self.http_port, "host": self.host},
+            "gb28181": {"port": self.gb28181_port, "host": self.host},
+            "bacnet": {"port": self.bacnet_port, "host": self.host},
+            "s7": {"port": self.s7_port, "host": self.host},
+            "mc": {"port": self.mc_port, "host": self.host},
+            "fins": {"port": self.fins_port, "host": self.host},
+            "ab": {"port": self.ab_port, "host": self.host},
+            "opcda": {"port": self.opcda_port, "host": self.host},
+            "fanuc": {"port": self.fanuc_port, "host": self.host},
+            "mtconnect": {"port": self.mtconnect_port, "host": self.host},
+            "toledo": {"port": self.toledo_port, "host": self.host},
+            "profinet": {"port": self.profinet_port, "host": self.host},
+            "ethercat": {"port": self.ethercat_port, "host": self.host},
+            "iec104": {"port": self.iec104_port, "host": self.host},
+            "iec61850": {"port": self.iec61850_port, "host": self.host},
+            "coap": {"port": self.coap_port, "host": self.host},
+            "dds": {"port": self.dds_port, "host": self.host},
+            "dlt645": {"port": self.dlt645_port, "host": self.host},
+            "cjt188": {"port": self.cjt188_port, "host": self.host},
+            "dnp3": {"port": self.dnp3_port, "host": self.host},
+            "custom_tcp": {"port": self.custom_tcp_port, "host": self.host},
+            "custom_udp": {"port": self.custom_udp_port, "host": self.host},
+            "s7plus": {"port": self.s7plus_port, "host": self.host},
+            "mewtocol": {"port": self.mewtocol_port, "host": self.host},
+            "ads": {"port": self.ads_port, "host": self.host},
+            "atlas_open": {"port": self.atlas_open_port, "host": self.host},
+            "dlt698": {"port": self.dlt698_port, "host": self.host},
         }
 
     model_config = {
@@ -237,36 +247,13 @@ def get_settings() -> Settings:
             _settings = Settings()
             if not _settings.jwt_secret:
                 # JWT_SECRET 为空时，尝试从持久化文件加载（防止重启后 token 全部失效 → 401）
-                from pathlib import Path as _Path
-                # FIXED(v1.6.0): 路径走 app_root（冻结模式= exe 旁，配置随目录走），
-                # 原包相对路径在 PyInstaller 下会写进只读的 _internal
+                # ARCH-03: 收敛到 core.secret_store 单一实现，临时文件 + os.replace 原子落盘
                 from protoforge.core.paths import app_root as _app_root
+                from protoforge.core.secret_store import load_or_create_secret
                 _jwt_file = _app_root() / "data" / ".jwt_secret"
-                if _jwt_file.exists():
-                    try:
-                        saved = _jwt_file.read_text(encoding="utf-8").strip()
-                        if saved and len(saved) >= 32:
-                            _settings.jwt_secret = saved
-                            logger.info("JWT secret loaded from persistent file: %s", _jwt_file)
-                    except Exception as e:
-                        logger.debug("Could not read persistent JWT secret: %s", e)
-                if not _settings.jwt_secret:
-                    _settings.jwt_secret = secrets.token_urlsafe(32)
-                    # 持久化保存，确保重启后密钥不变
-                    try:
-                        _jwt_file.parent.mkdir(parents=True, exist_ok=True)
-                        _jwt_file.write_text(_settings.jwt_secret, encoding="utf-8")
-                        with contextlib.suppress(OSError):
-                            os.chmod(_jwt_file, 0o600)
-                        logger.warning(
-                            "JWT secret not configured, auto-generated and saved to %s. "
-                            "Set PROTOFORGE_JWT_SECRET in .env for explicit control.", _jwt_file
-                        )
-                    except Exception as e:
-                        logger.warning(
-                            "JWT secret auto-generated but could not be persisted (%s). "
-                            "Tokens will invalidate on restart. Set PROTOFORGE_JWT_SECRET in .env.", e
-                        )
+                if not _jwt_file.exists():
+                    _jwt_file.parent.mkdir(parents=True, exist_ok=True)
+                _settings.jwt_secret = load_or_create_secret(_jwt_file)
             if _settings_overrides:
                 for key, value in _settings_overrides.items():
                     if hasattr(_settings, key):
@@ -337,6 +324,8 @@ UPDATABLE_SETTINGS_KEYS = frozenset({
     "influxdb_url", "influxdb_token", "influxdb_org", "influxdb_bucket",
     "edgelite_url", "edgelite_username", "edgelite_password",
     "protoforge_public_host",
+    # v1.25.0: 安全相关可运行时更新项（更新走两阶段校验 + 换行符拒绝）
+    "allow_registration", "trusted_proxies", "forward_allow_private",
 })
 
 
@@ -361,22 +350,32 @@ def update_settings(updates: dict[str, Any]) -> dict[str, Any]:
                         updates[field] = int(value)
                     except (TypeError, ValueError):
                         updates[field] = value  # 非数字交由下方校验给出明确报错
+        # BUG-02: 两阶段提交——先完成全部字段校验，全部通过后才写内存单例。
+        # 此前边校验边改内存，第二个字段校验失败时第一个字段已被脏改且不回滚，
+        # 造成"界面提示保存失败但部分设置已生效"的诡异状态。
+        validated: dict[str, Any] = {}
         for key, value in updates.items():
             if key.endswith("_port") or key in allowed_keys:
                 if value == "***":
+                    continue
+                # BUG-02: 拒绝包含换行符的值，防止向 .env 注入额外环境变量
+                if isinstance(value, str) and ("\n" in value or "\r" in value):
+                    errors.append(f"{key}: newlines are not allowed in setting values")
                     continue
                 validation_error = _validate_setting(key, value)
                 if validation_error:
                     errors.append(validation_error)
                     continue
-                _settings_overrides[key] = value
-                if hasattr(s, key):
-                    old_val = getattr(s, key)
-                    if old_val != value:
-                        setattr(s, key, value)
-                        changed[key] = {"old": old_val, "new": value}
+                validated[key] = value
         if errors:
             raise ConfigValidationError(errors)
+        for key, value in validated.items():
+            _settings_overrides[key] = value
+            if hasattr(s, key):
+                old_val = getattr(s, key)
+                if old_val != value:
+                    setattr(s, key, value)
+                    changed[key] = {"old": old_val, "new": value}
         _save_env()
     return changed
 
@@ -413,7 +412,15 @@ def _save_env() -> None:
                     lines.append(f"{env_key}={value}")
 
             _ENV_FILE.parent.mkdir(parents=True, exist_ok=True)
-            _ENV_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            # BUG-02: 临时文件 + os.replace 原子写入，避免并发/中断产生半写入的 .env；
+            # 值已在校验层拒绝换行，此处再做一次防御性剥离。
+            safe_lines = []
+            for line in lines:
+                key_part, _, value_part = line.partition("=")
+                safe_lines.append(f"{key_part}={str(value_part).replace(chr(10), ' ').replace(chr(13), ' ')}" if "=" in line else line)
+            tmp_path = _ENV_FILE.with_suffix(".env.tmp")
+            tmp_path.write_text("\n".join(safe_lines) + "\n", encoding="utf-8")
+            os.replace(str(tmp_path), str(_ENV_FILE))
         except (OSError, PermissionError) as e:
             logger.warning("Failed to save .env file: %s", e)
 

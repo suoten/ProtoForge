@@ -162,16 +162,17 @@ async def test_audit_stats_endpoint(client):
 
 @pytest.mark.asyncio
 async def test_audit_entry_delete_forbidden(client):
-    """Test that audit log entries cannot be deleted (compliance)."""
+    """v1.25.0 (UX-06): audit delete endpoints were removed entirely —
+    the log is append-only, so the routes must no longer exist."""
     resp = await client.delete("/api/v1/audit/1")
-    assert resp.status_code == 403
+    assert resp.status_code in (404, 405)
 
 
 @pytest.mark.asyncio
 async def test_audit_clear_forbidden(client):
-    """Test that audit log cannot be cleared (compliance)."""
+    """v1.25.0 (UX-06): audit log cannot be cleared — route removed."""
     resp = await client.delete("/api/v1/audit")
-    assert resp.status_code == 403
+    assert resp.status_code in (404, 405)
 
 
 @pytest.mark.asyncio

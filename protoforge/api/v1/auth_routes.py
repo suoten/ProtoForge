@@ -73,14 +73,16 @@ async def login(credentials: LoginRequest):
             raise HTTPException(
                 status_code=401,
                 detail="用户名或密码错误。若忘记密码：①设环境变量 "
-                       "PROTOFORGE_ADMIN_PASSWORD=新密码 后重启服务即生效；"
-                       "②未设该变量时，自动生成的密码存放在 data/.admin_password "
-                       "文件中（桌面版在程序旁 data 目录）。",)
+                       "PROTOFORGE_ADMIN_PASSWORD=新密码 与 PROTOFORGE_RESET_ADMIN_PASSWORD=true "
+                       "后重启服务即生效；②未设任何环境变量时，首次自动生成的密码存放在 "
+                       "data/.admin_password 文件中（桌面版在程序旁 data 目录）。",)
         access_token = create_token(
             user.id, user.username, user.role,
             token_version=user_manager.get_token_version(user.id),
         )
-        refresh_token = create_refresh_token(user.id)
+        refresh_token = create_refresh_token(
+            user.id, token_version=user_manager.get_token_version(user.id),
+        )
         return {
             "access_token": access_token,
             "refresh_token": refresh_token,
@@ -98,8 +100,14 @@ async def login(credentials: LoginRequest):
 @router.post("/auth/refresh")
 async def refresh_token(data: RefreshRequest):
     try:
-        from protoforge.core.auth import create_refresh_token, create_token, user_manager, verify_refresh_token
-        user_id = verify_refresh_token(data.refresh_token)
+        from protoforge.core.auth import (
+            _verify_refresh_payload,
+            create_refresh_token,
+            create_token,
+            user_manager,
+        )
+        payload = _verify_refresh_payload(data.refresh_token)
+        user_id = payload.get("sub") if payload else None
 
         if not user_id:
             raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
@@ -109,11 +117,17 @@ async def refresh_token(data: RefreshRequest):
         if not user:
             raise HTTPException(status_code=401, detail="User not found")
 
+        # SEC-04: 校验 refresh token 签发时的 token_version——改密/降权/删号后
+        # 旧 refresh token 立即失效，无法再续期换取新 access token。
+        current_ver = user_manager.get_token_version(user.id)
+        if int(payload.get("ver", 0) or 0) != current_ver:
+            raise HTTPException(status_code=401, detail="Refresh token invalidated by a password change or role update, please log in again")
+
         access_token = create_token(
             user.id, user.username, user.role,
-            token_version=user_manager.get_token_version(user.id),
+            token_version=current_ver,
         )
-        new_refresh_token = create_refresh_token(user.id)
+        new_refresh_token = create_refresh_token(user.id, token_version=current_ver)
         return {
             "access_token": access_token,
             "refresh_token": new_refresh_token,
@@ -130,6 +144,15 @@ async def refresh_token(data: RefreshRequest):
 
 @router.post("/auth/register")
 async def register(user_data: RegisterRequest):
+    # SEC-01: 自助注册默认关闭（PROTOFORGE_ALLOW_REGISTRATION，默认 false）。
+    # 防止任何能访问服务端口的人无限批量创建账号并占用仿真算力。
+    from protoforge.config import get_settings
+    if not get_settings().allow_registration:
+        raise HTTPException(
+            status_code=403,
+            detail="自助注册已关闭。请联系管理员在「用户管理」中创建账号，"
+                   "或由管理员设置环境变量 PROTOFORGE_ALLOW_REGISTRATION=true 开放注册。",
+        )
     from protoforge.core.auth import user_manager
 
     try:

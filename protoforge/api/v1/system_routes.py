@@ -160,8 +160,9 @@ async def update_settings(updates: dict[str, Any], _user: dict[str, Any] = Depen
     except ConfigValidationError as e:
         raise HTTPException(status_code=422, detail="; ".join(e.errors)) from e
     except Exception as e:
+        # UX-06: 原始异常（类名/SQL错误/本地路径）只进服务端日志，不透出给前端
         logger.exception("Failed to update settings: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to update settings: {e}") from e
+        raise HTTPException(status_code=500, detail="保存设置失败：请检查配置项取值是否合法，详情见服务端日志") from e
 
 
 @router.get("/audit")
@@ -190,7 +191,7 @@ async def query_audit_log(
         raise  # FIXED: 防止 HTTPException 被 except Exception 吞掉重新包装为 500
     except Exception as e:
         logger.exception("Failed to query audit log: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to query audit log: {e}") from e
+        raise HTTPException(status_code=500, detail="查询审计日志失败，请稍后重试（详情见服务端日志）") from e
 
 
 @router.get("/audit/stats")
@@ -202,20 +203,12 @@ async def get_audit_stats(_user: dict[str, Any] = Depends(require_admin)):
         raise  # FIXED: 防止 HTTPException 被 except Exception 吞掉重新包装为 500
     except Exception as e:
         logger.exception("Failed to get audit stats: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to get audit stats: {e}") from e
+        raise HTTPException(status_code=500, detail="获取审计统计失败，请稍后重试（详情见服务端日志）") from e
 
 
-@router.delete("/audit/{entry_id}")
-async def delete_audit_entry(entry_id: int, _user: dict[str, Any] = Depends(require_admin)):
-    raise HTTPException(status_code=403, detail="Audit log entries cannot be deleted. Audit logs are append-only for compliance.")
-
-
-@router.delete("/audit")
-async def clear_audit_log(
-    before: float | None = None,
-    _user: dict[str, Any] = Depends(require_admin),
-):
-    raise HTTPException(status_code=403, detail="Audit log cannot be cleared. Audit logs are append-only for compliance.")
+# UX-06: 移除"必报 403"的 DELETE /audit 占位端点——审计日志本就设计为只增不删
+# （防篡改合规要求），在 OpenAPI/Swagger 中保留一个不可调用的删除接口只会误导
+# 第三方对接者。审计保留策略（如定期归档清理）应由服务端配置实现，而非开放 API。
 
 
 # ---------------------------------------------------------------------------
@@ -377,8 +370,9 @@ async def import_backup(payload: dict[str, Any], _user: dict[str, Any] = Depends
     except HTTPException:
         raise
     except Exception as e:
+        # UX-06: 原始 IntegrityError/SQL 错误不透出给用户
         logger.exception("Failed to import backup: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to restore backup: {e}") from e
+        raise HTTPException(status_code=500, detail="恢复备份失败：备份文件可能损坏或与当前数据冲突，详情见服务端日志") from e
 
 
 @router.get("/error-stats")

@@ -9,10 +9,7 @@
           </n-space>
           <n-space size="small">
             <n-button size="small" @click="loadData" :loading="loading">{{ t('audit.refresh') }}</n-button>
-            <n-popconfirm @positive-click="handleClearAll" :positive-text="t('common.confirm')" :negative-text="t('common.cancel')">
-              <template #trigger><n-button size="small" type="warning" :loading="clearing">{{ t('audit.clearLog') }}</n-button></template>
-              {{ t('audit.confirmClear') }}
-            </n-popconfirm>
+            <!-- UX-06: 移除"清空审计日志"入口——审计日志只增不删（防篡改合规要求），后端已不提供删除接口 -->
           </n-space>
         </n-space>
       </template>
@@ -155,13 +152,7 @@ const columns = computed(() => [
   { title: t('audit.resourceType'), key: 'resource_type', width: 100, render: (row) => getResourceTypeLabel(row.resource_type) },
   { title: t('audit.resourceId'), key: 'resource_id', width: 140, ellipsis: { tooltip: true } },
   { title: t('common.detail'), key: 'detail', minWidth: 200, ellipsis: { tooltip: true } },
-  {
-    title: t('common.action'), key: 'actions', width: 80, fixed: 'right',
-    render: (row) => h(NPopconfirm, { onPositiveClick: () => handleDelete(row.id) }, {
-      trigger: () => h(NButton, { size: 'tiny', type: 'error', tertiary: true }, () => t('common.delete')),
-      default: () => t('common.confirmDelete')
-    }),
-  },
+  // UX-06: 移除行内"删除"操作——审计日志只增不删（防篡改合规要求）
 ])
 
 async function loadData() {
@@ -220,29 +211,6 @@ async function loadUserOptions() {
   } catch (e) {
     // Non-critical: username filter falls back to empty options
     usernameOptions.value = []
-  }
-}
-
-async function handleDelete(id) {
-  try {
-    await api.deleteAuditEntry(id)
-    message.success(t('common.deleted'))
-    await loadData()
-  } catch (e) {
-    message.error(t('common.deleteFailed') + ': ' + (e.response?.data?.detail || e.message))
-  }
-}
-
-async function handleClearAll() {
-  clearing.value = true
-  try {
-    await api.clearAuditLog()
-    message.success(t('audit.cleared'))
-    await loadData()
-  } catch (e) {
-    message.error(t('audit.clearFailed') + ': ' + (e.response?.data?.detail || e.message))
-  } finally {
-    clearing.value = false
   }
 }
 

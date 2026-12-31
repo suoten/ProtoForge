@@ -2053,9 +2053,17 @@ function stopPointsPolling() {
   }
 }
 
+function refreshCurrentPointsGuarded() {
+  // PERF-05: 页面隐藏（切到后台标签）时跳过轮询，多标签页同时开弹窗不再成倍
+  // 放大后端 HTTP 与鉴权开销；间隔从 1s 放宽到 2s（弹窗内仍有近实时读数）。
+  if (document.visibilityState !== 'visible') return
+  refreshCurrentPoints()
+}
+
 function startPointsPolling() {
   stopPointsPolling()
-  pointsPollingTimer = window.setInterval(refreshCurrentPoints, 1000)
+  refreshCurrentPoints()
+  pointsPollingTimer = window.setInterval(refreshCurrentPointsGuarded, 2000)
 }
 
 watch(showPointsModal, (visible) => {

@@ -5,8 +5,13 @@ POST /ai/create-device-from-text {text, name?, device_id?, protocol_hint?} → �
 
 LLM 默认本地 Ollama（OpenAI 兼容 /v1），配置见 protoforge/ai_extract.py。
 创建走 device_routes.create_device 同一管道（校验/落库/回滚/webhook 完全一致）。
+
+PERF-02: AIClient 底层是同步 httpx，本地 Ollama 推理一次 10-60s+。此前直接在
+async def 路由中调用会冻结与所有工业协议共享的事件循环（虚拟 PLC 集体失联）。
+现统一通过 asyncio.to_thread 移入线程池执行，并用信号量限制并发数。
 """
 
+import asyncio
 import logging
 import re
 from typing import Any
@@ -22,6 +27,9 @@ from protoforge.models.device import DeviceConfig
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+# PERF-02: 限制并发 AI 调用数，防止密码爆破式请求耗尽线程池
+_AI_SEMAPHORE = asyncio.Semaphore(2)
 
 
 def _ai_unavailable(result: dict[str, Any]) -> HTTPException:
@@ -51,7 +59,8 @@ def _do_extract(body: dict[str, Any]) -> dict[str, Any]:
 async def extract_points(body: dict[str, Any],
                          _user: dict[str, Any] = Depends(require_operator)):
     """解析说明书/寄存器表文本为设备配置 JSON（仅返回，不创建设备）。"""
-    return _do_extract(body)
+    async with _AI_SEMAPHORE:
+        return await asyncio.to_thread(_do_extract, body)
 
 
 @router.post("/ai/analyze-logs")
@@ -61,7 +70,11 @@ async def analyze_logs(body: dict[str, Any],
 
     body: {count?, protocol?, device_id?, direction?, message_type?, question?}
     """
-    count = int(body.get("count", 200))
+    # PERF-02: 非数字 count 此前直接 500，改为显式 400
+    try:
+        count = int(body.get("count", 200))
+    except (TypeError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=f"count 必须是整数，收到: {body.get('count')!r}") from e
     count = max(1, min(count, 1000))
     protocol = str(body.get("protocol", "")).strip() or None
     device_id = str(body.get("device_id", "")).strip() or None
@@ -76,7 +89,8 @@ async def analyze_logs(body: dict[str, Any],
         entries = [e for e in entries if message_type in e.get("message_type", "")]
     entries = entries[-count:]
 
-    result = analyze_debug_logs(entries, question=str(body.get("question", "")))
+    async with _AI_SEMAPHORE:
+        result = await asyncio.to_thread(analyze_debug_logs, entries, str(body.get("question", "")))
     if not result.get("ok"):
         raise _ai_unavailable(result)
     return result
@@ -89,7 +103,8 @@ async def create_device_from_text(body: dict[str, Any],
     # 延迟导入避免循环依赖（device_routes 不依赖本模块）
     from protoforge.api.v1.device_routes import create_device as _create_device_route
 
-    result = _do_extract(body)
+    async with _AI_SEMAPHORE:
+        result = await asyncio.to_thread(_do_extract, body)
     device = result["device"]
     name = str(body.get("name", "")).strip() or device["name"]
     device_id = str(body.get("device_id", "")).strip() or (

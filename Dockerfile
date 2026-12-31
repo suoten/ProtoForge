@@ -2,13 +2,19 @@ FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
-# 使用国内镜像源加速构建（解决 Docker 构建时 deb.debian.org 连接失败问题）
-RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list 2>/dev/null || true
+# DEP-01: 镜像源改为可选 build ARG（默认官方源）。
+# 国内构建加速: docker build --build-arg APT_MIRROR=mirrors.aliyun.com --build-arg NPM_REGISTRY=https://registry.npmmirror.com .
+ARG APT_MIRROR=""
+ARG NODE_SOURCE="https://deb.nodesource.com/setup_20.x"
+
+RUN if [ -n "$APT_MIRROR" ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list 2>/dev/null || true; \
+    fi
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc libffi-dev curl ca-certificates gnupg && \
-    curl -fsSL https://deb.nodesource.com/setup_20.x | bash - && \
+    curl -fsSL "${NODE_SOURCE}" | bash - && \
     apt-get install -y nodejs && \
     rm -rf /var/lib/apt/lists/*
 
@@ -23,7 +29,10 @@ RUN pip install --no-cache-dir ".[opcua,mqtt,bacnet,s7,postgres,grpc]"
 
 # FIXED: 优化 npm 依赖缓存 — 先复制 package.json 安装依赖，再复制源码构建
 COPY web/package.json web/package-lock.json* web/
-RUN cd web && npm config set registry https://registry.npmmirror.com && (npm ci || npm install)
+# DEP-01: npm 源改为可选 ARG；严格使用 npm ci 锁定 lockfile（不再静默降级为
+# 非确定性的 npm install，保证同一 commit 构建产物可复现）
+ARG NPM_REGISTRY=""
+RUN cd web && if [ -n "$NPM_REGISTRY" ]; then npm config set registry "$NPM_REGISTRY"; fi && npm ci --no-audit --no-fund
 
 COPY web/ web/
 RUN cd web && npm run build && cd .. && mkdir -p static && cp -r web/dist/* static/
@@ -32,9 +41,11 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# 使用国内镜像源加速构建
-RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
-    sed -i 's|deb.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list 2>/dev/null || true
+ARG APT_MIRROR=""
+RUN if [ -n "$APT_MIRROR" ]; then \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list.d/debian.sources 2>/dev/null || true && \
+      sed -i "s|deb.debian.org|${APT_MIRROR}|g" /etc/apt/sources.list 2>/dev/null || true; \
+    fi
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl libffi8 && \
@@ -53,7 +64,15 @@ RUN mkdir -p data && \
 
 USER protoforge
 
-EXPOSE 8000 5020 4840 1883 5060 5060/udp 47808/udp 102 8080 5000 9600 44818 51340 8193 7878 1701 34964 34980
+# SEC-10/DEP-02: 容器内显式开放监听（覆盖后端默认的 127.0.0.1），
+# 否则容器外无法访问管理界面与协议服务。
+ENV PROTOFORGE_HOST=0.0.0.0
+# DEP-02: 非 root 容器无权绑定特权端口 102（西门子 S7），无 NET_BIND_SERVICE
+# 能力的 K8s/NAS 环境必报 PermissionError。容器内默认改用非特权端口 1102，
+# 宿主机按需映射: -p 102:1102
+ENV PROTOFORGE_S7_PORT=1102
+
+EXPOSE 8000 5020 4840 1883 5060 5060/udp 47808/udp 1102 8080 5000 9600 44818 51340 8193 7878 1701 34964 34980
 # GB28181 RTP 媒体流端口范围 (6000-6999/udp)，如需外部播放视频流请映射此范围
 EXPOSE 6000-6999/udp
 

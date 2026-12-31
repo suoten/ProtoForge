@@ -45,6 +45,12 @@ function extractErrorDetail(data) {
 let _notifyFn = null
 let _tFn = null
 function _notifyUser(type, key, params) {
+  // UX-04: 提示去重节流——并发请求失败时同一 key 3 秒内只弹 1 条，避免错误提示风暴刷屏
+  const now = Date.now()
+  if (!_notifyUser._last) _notifyUser._last = new Map()
+  const last = _notifyUser._last.get(key) || 0
+  if (now - last < 3000) return
+  _notifyUser._last.set(key, now)
   if (_notifyFn) {
     const msg = _tFn ? _tFn(key, params) : key
     _notifyFn(type, msg)
@@ -76,6 +82,8 @@ api.interceptors.response.use(
     const originalRequest = error?.config
     const status = error?.response?.status
     const detail = extractErrorDetail(error?.response?.data)
+    // UX-04: 支持 silentError 请求选项——轮询类/后台静默请求可跳过全局 Toast
+    const silent = originalRequest && originalRequest.silentError
 
     if (status === 401 && !originalRequest._retry && !isLoginRequest(originalRequest.url)) {
       const refreshToken = localStorage.getItem('refresh_token')
@@ -120,32 +128,53 @@ api.interceptors.response.use(
       localStorage.removeItem('refresh_token')
       localStorage.removeItem('username')
       localStorage.removeItem('role')
-      _notifyUser('warning', 'common.apiSessionExpired')
-      if (window.location.pathname !== '/') {
-        window.location.href = '/'
-      }
+      // UX-04: 会话过期不再整页硬刷新（会把正在编辑的点位/场景草稿全部丢掉）。
+      // 改为派发事件，由 App.vue 弹出"重新登录"确认框，用户确认后才跳转登录页。
+      if (!silent) _notifyUser('warning', 'common.apiSessionExpired')
+      let handled = false
+      const onHandled = () => { handled = true }
+      window.addEventListener('pf:session-expired-handled', onHandled, { once: true })
+      window.dispatchEvent(new CustomEvent('pf:session-expired', { detail: { detail } }))
+      setTimeout(() => {
+        window.removeEventListener('pf:session-expired-handled', onHandled)
+        if (!handled && window.location.pathname !== '/') {
+          window.location.href = '/'
+        }
+      }, 150)
     } else if (status === 403) {
-      console.error('Permission denied:', detail)
-      _notifyUser('warning', 'common.apiPermissionDenied', { detail: detail || '' })
+      if (!silent) {
+        console.error('Permission denied:', detail)
+        _notifyUser('warning', 'common.apiPermissionDenied', { detail: detail || '' })
+      }
     } else if (status === 429) {
-      const retryAfter = error?.response?.data?.retry_after
-      const msg = retryAfter ? 'common.apiRateLimitedWithRetry' : 'common.apiRateLimited'
-      const params = retryAfter ? { seconds: retryAfter } : {}
-      console.warn('Rate limited:', msg)
-      _notifyUser('warning', msg, params)
+      if (!silent) {
+        const retryAfter = error?.response?.data?.retry_after
+        const msg = retryAfter ? 'common.apiRateLimitedWithRetry' : 'common.apiRateLimited'
+        const params = retryAfter ? { seconds: retryAfter } : {}
+        console.warn('Rate limited:', msg)
+        _notifyUser('warning', msg, params)
+      }
     } else if (status === 404) {
-      console.error('Resource not found:', detail)
-      _notifyUser('warning', 'common.apiResourceNotFound', { detail: detail || '' })
+      if (!silent) {
+        console.error('Resource not found:', detail)
+        _notifyUser('warning', 'common.apiResourceNotFound', { detail: detail || '' })
+      }
     } else if (status === 503) {
       // Service unavailable - show backend friendly error message (e.g. protocol start failure)
-      console.warn('Service unavailable:', detail)
-      _notifyUser('warning', 'common.apiServiceUnavailable', { detail: detail || '' })
+      if (!silent) {
+        console.warn('Service unavailable:', detail)
+        _notifyUser('warning', 'common.apiServiceUnavailable', { detail: detail || '' })
+      }
     } else if (status >= 500) {
-      console.error('Server error:', detail)
-      _notifyUser('error', 'common.apiServerError')
+      if (!silent) {
+        console.error('Server error:', detail)
+        _notifyUser('error', 'common.apiServerError')
+      }
     } else if (!error.response) {
-      console.error('Network error: Unable to connect to server')
-      _notifyUser('error', 'common.apiNetworkError')
+      if (!silent) {
+        console.error('Network error: Unable to connect to server')
+        _notifyUser('error', 'common.apiNetworkError')
+      }
     }
     return Promise.reject(error)
   }
@@ -176,9 +205,10 @@ export default {
   listUsers: () => d(api.get('/auth/users')).then(r => normalizeList(r, 'users')),
   changePassword: (old_password, new_password) => d(api.post('/auth/change-password', { old_password, new_password })),
   adminResetPassword: (username, new_password) => d(api.post(`/auth/admin/reset-password`, { username, new_password })),
-  adminUnlockUser: (username) => d(api.post(`/auth/admin/unlock/${username}`)),
-  adminUpdateRole: (username, role) => d(api.put(`/auth/users/${username}/role`, { role })),
-  deleteUser: (username) => d(api.delete(`/auth/users/${username}`)),
+  // BUG-07: 路径参数统一 encodeURIComponent，防止含特殊字符的用户名导致 404/路径注入
+  adminUnlockUser: (username) => d(api.post(`/auth/admin/unlock/${encodeURIComponent(username)}`)),
+  adminUpdateRole: (username, role) => d(api.put(`/auth/users/${encodeURIComponent(username)}/role`, { role })),
+  deleteUser: (username) => d(api.delete(`/auth/users/${encodeURIComponent(username)}`)),
 
   getProtocols: () => d(api.get('/protocols')).then(r => normalizeList(r, 'protocols')),
   getProtocolInfo: () => d(api.get('/protocols/info')).then(r => {
@@ -390,14 +420,20 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   deleteAlarmRule: (ruleId) => d(api.delete(`/integration/alarm-rules/${ruleId}`)),
   sendIntegrationMessage: (type, payload) => d(api.post('/integration/message', { type, payload })),
 
+  // SEC-05: JWT 不再拼在 URL 查询参数中（会被 Nginx/企业代理访问日志、浏览器
+  // 历史、开发者工具录屏完整记录）。改为建连成功后通过首帧 JSON 发送
+  // {"token": ...}，后端 _ws_authenticate 原生支持。
+  // 注意：用 addEventListener 注册（先于使用方设置的 onopen 执行），确保 token 帧最先到达。
   createDeviceWs: () => {
     try {  // FIXED: 添加try-catch防止WebSocket创建失败崩溃
       const token = localStorage.getItem('token')
       if (!token) { console.warn('No auth token available, WebSocket connection will be rejected by server'); return null }
       const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws'
       const host = window.location.host
-      const url = `${wsProto}://${host}/api/v1/ws/devices?token=${encodeURIComponent(token)}`
-      return new WebSocket(url)
+      const url = `${wsProto}://${host}/api/v1/ws/devices`
+      const ws = new WebSocket(url)
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ token })), { once: true })
+      return ws
     } catch (e) {
       console.error('Failed to create device WebSocket:', e)
       return null
@@ -410,8 +446,10 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
       if (!token) { console.warn('No auth token available, WebSocket connection will be rejected by server'); return null }
       const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws'
       const host = window.location.host
-      const url = `${wsProto}://${host}/api/v1/ws/logs?token=${encodeURIComponent(token)}`
-      return new WebSocket(url)
+      const url = `${wsProto}://${host}/api/v1/ws/logs`
+      const ws = new WebSocket(url)
+      ws.addEventListener('open', () => ws.send(JSON.stringify({ token })), { once: true })
+      return ws
     } catch (e) {
       console.error('Failed to create log WebSocket:', e)
       return null
@@ -489,13 +527,7 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
 
   queryAuditLog: (params) => d(api.get('/audit', { params })),
   getAuditStats: () => d(api.get('/audit/stats')),
-  deleteAuditEntry: (id) => {
-    // FIXED: Number(id)对非数字id产生NaN，后端返回422 — 添加NaN防护
-    const numId = Number(id)
-    if (!Number.isFinite(numId)) return Promise.reject(new Error('Invalid audit entry ID'))
-    return d(api.delete(`/audit/${numId}`))
-  },
-  clearAuditLog: (before) => d(api.delete('/audit', { params: before ? { before } : {} })),
+  // UX-06: 移除 deleteAuditEntry/clearAuditLog——审计日志只增不删（防篡改合规），后端已不提供删除端点
 
   exportBackup: () => api.get('/backup', { responseType: 'blob' }).then(r => {
     const disposition = r.headers['content-disposition']

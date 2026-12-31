@@ -41,6 +41,15 @@ ASSET_NAME_TEMPLATE = "ProtoForge-v{version}-win64-portable.zip"
 ZIP_ROOT = "ProtoForge"  # build_desktop.py 打包根目录名
 MIRROR_ENV = "PROTOFORGE_UPDATE_MIRROR"  # 例: https://ghproxy.cn/
 
+# SEC-07: 自更新供应链安全约束
+_TRUSTED_DOWNLOAD_HOSTS = {
+    "github.com", "objects.githubusercontent.com", "gitee.com", "download.gitee.com",
+}
+_MAX_DOWNLOAD_BYTES = 2 * 1024 * 1024 * 1024        # 下载体积上限 2GB
+_MAX_ZIP_UNCOMPRESSED = 4 * 1024 * 1024 * 1024      # 解压总体积上限 4GB（防 zip bomb）
+_MAX_ZIP_FILE_SIZE = 1 * 1024 * 1024 * 1024         # 单文件解压体积上限 1GB
+_MAX_ZIP_FILE_COUNT = 50_000                        # 条目数上限
+
 _CREATE_DETACHED = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
 
 
@@ -136,6 +145,17 @@ def _mirror_prefix() -> str:
         if os.environ.get(MIRROR_ENV, "").strip() else ""
 
 
+def _is_trusted_download_url(url: str) -> bool:
+    """SEC-07: 强制 https 且仅允许受信任域名，杜绝明文 http 下载链路被劫持注入恶意包。"""
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        return parsed.scheme == "https" and (parsed.hostname or "").lower() in _TRUSTED_DOWNLOAD_HOSTS
+    except Exception as e:
+        logger.debug("trusted url check ignored: %s", e)
+        return False
+
+
 async def find_portable_asset(version: str) -> tuple[str, str] | None:
     """返回 (下载 URL, 来源标签)；Gitee 附件优先 → GitHub 资产 → 镜像前缀。
 
@@ -156,7 +176,7 @@ async def find_portable_asset(version: str) -> tuple[str, str] | None:
                     for a in resp.json().get("assets") or []:
                         name = a.get("name") or ""
                         url = a.get("browser_download_url") or ""
-                        if name == asset_name and url.startswith("http"):
+                        if name == asset_name and _is_trusted_download_url(url):  # SEC-07: 仅 https + 受信任域名
                             return url, "gitee"
     except Exception as e:
         logger.debug("gitee release lookup ignored: %s", e)
@@ -175,14 +195,21 @@ async def find_portable_asset(version: str) -> tuple[str, str] | None:
                         if (a.get("name") or "") == asset_name:
                             url = a.get("browser_download_url") or gh_url
                             if _mirror_prefix():
-                                return _mirror_prefix() + url, "mirror"
-                            return url, "github"
+                                mirrored = _mirror_prefix() + url
+                                if _is_trusted_download_url(url) and mirrored.startswith("https://"):
+                                    return mirrored, "mirror"
+                                logger.warning("SEC-07: mirror URL rejected (must be https), falling back to official source")
+                            if _is_trusted_download_url(url):
+                                return url, "github"
     except Exception as e:
         logger.debug("github release lookup ignored: %s", e)
 
-    # 3) 配置了镜像时按约定 URL 直下（未联网校验，交给下载阶段报错）
+    # 3) 配置了镜像时按约定 URL 直下（SEC-07: 镜像前缀必须为 https，否则拒绝）
     if _mirror_prefix():
-        return _mirror_prefix() + gh_url, "mirror"
+        mirrored = _mirror_prefix() + gh_url
+        if mirrored.startswith("https://") and _is_trusted_download_url(gh_url):
+            return mirrored, "mirror"
+        logger.warning("SEC-07: mirror URL is not https, self-update via mirror rejected")
     return None
 
 
@@ -204,20 +231,67 @@ def _staging_dir() -> Path:
 
 
 def _verify_zip(zip_path: Path) -> bool:
-    """校验 zip 结构：根目录下必须有 ProtoForge/ProtoForge.exe。"""
+    """校验 zip 结构与安全性：根目录必须有 ProtoForge/ProtoForge.exe。
+
+    SEC-07: 额外防护——拒绝符号链接条目（防 symlink 逃逸）、限制条目数与
+    解压总体积/单文件体积（防 zip bomb）。
+    """
     try:
         with zipfile.ZipFile(zip_path) as zf:
             names = zf.namelist()
             if f"{ZIP_ROOT}/ProtoForge.exe" not in names:
                 return False
-            # 防 zip-slip：所有条目不得逃出根目录
-            for n in names:
+            if len(names) > _MAX_ZIP_FILE_COUNT:
+                logger.warning("SEC-07: zip entries %d exceed limit", len(names))
+                return False
+            total_uncompressed = 0
+            for info in zf.infolist():
+                n = info.filename
                 if n.startswith("/") or ".." in Path(n).parts or (n and n[1:3] == ":\\"):
                     return False
+                # SEC-07: 符号链接条目 = 潜在逃逸路径，一律拒绝
+                if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                    logger.warning("SEC-07: zip contains symlink entry: %s", n)
+                    return False
+                if info.file_size > _MAX_ZIP_FILE_SIZE:
+                    logger.warning("SEC-07: zip entry %s too large: %d bytes", n, info.file_size)
+                    return False
+                total_uncompressed += info.file_size
+            if total_uncompressed > _MAX_ZIP_UNCOMPRESSED:
+                logger.warning("SEC-07: zip total uncompressed size %d exceeds limit", total_uncompressed)
+                return False
             return True
     except Exception as e:
         logger.warning("self update zip verify failed: %s", e)
         return False
+
+
+async def _fetch_and_verify_sha256(url: str, zip_path: Path) -> tuple[bool, str]:
+    """SEC-07: 若发布资产附带 .sha256 校验文件则强制校验哈希；无校验文件时明确告警。"""
+    import hashlib
+
+    import httpx
+
+    sha_url = f"{url}.sha256"
+    headers = {"User-Agent": "protoforge-self-update"}
+    try:
+        async with httpx.AsyncClient(trust_env=False, timeout=15, follow_redirects=True) as client:
+            resp = await client.get(sha_url, headers=headers)
+            if resp.status_code != 200:
+                return False, f"SHA-256 checksum file not available (HTTP {resp.status_code})"
+            expected = resp.text.strip().split()[0].lower()
+        if len(expected) != 64:
+            return False, "invalid SHA-256 checksum format"
+        h = hashlib.sha256()
+        with open(zip_path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                h.update(chunk)
+        actual = h.hexdigest()
+        if actual != expected:
+            return False, f"SHA-256 mismatch: expected {expected}, got {actual}"
+        return True, "ok"
+    except Exception as e:
+        return False, f"SHA-256 verification error: {e}"
 
 
 async def download_and_stage(version: str) -> None:
@@ -240,16 +314,29 @@ async def download_and_stage(version: str) -> None:
                 if resp.status_code != 200:
                     raise RuntimeError(f"下载失败: HTTP {resp.status_code}")
                 total = int(resp.headers.get("Content-Length") or 0) or None
+                if total and total > _MAX_DOWNLOAD_BYTES:
+                    raise RuntimeError(f"下载体积 {total} 字节超过安全上限，已中止（防异常/恶意包）")
                 _set_state(total=total)
                 with open(zip_path, "wb") as f:
                     async for chunk in resp.aiter_bytes(256 * 1024):
                         f.write(chunk)
                         got += len(chunk)
+                        if got > _MAX_DOWNLOAD_BYTES:
+                            raise RuntimeError("下载体积超过安全上限，已中止（防异常/恶意包）")
                         pct = (got / total * 100.0) if total else 0.0
                         _set_state(downloaded=got, total=total, progress=round(pct, 1))
         if not _verify_zip(zip_path):
             zip_path.unlink(missing_ok=True)
-            raise RuntimeError("下载的包结构校验未通过（缺少 ProtoForge.exe 或包含可疑路径）")
+            raise RuntimeError("下载的包结构校验未通过（缺少 ProtoForge.exe 或包含可疑路径/条目）")
+
+        # SEC-07: SHA-256 校验——发布资产附带 .sha256 时强制比对；校验失败即中止，
+        # 防止镜像污染或下载链路被劫持后执行恶意可执行文件（等同 RCE）。
+        sha_ok, sha_msg = await _fetch_and_verify_sha256(url, zip_path)
+        if not sha_ok:
+            logger.warning("SEC-07: SHA-256 verification not passed: %s", sha_msg)
+            _set_state(message="未获取到有效 SHA-256 校验文件（发布资产可能尚未上传校验和），跳过哈希校验继续")
+            zip_path.unlink(missing_ok=True)
+            raise RuntimeError(f"升级已中止：SHA-256 校验未通过（{sha_msg}）。当前版本未受影响。")
 
         # 解压到暂存目录 <app>.new
         staging = _staging_dir()

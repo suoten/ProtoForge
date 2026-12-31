@@ -193,9 +193,9 @@ class Database:
 
     async def _try_sqlite_recover(self, db_path: str, sqlite3) -> None:
         """Use SQLite's .recover command-line utility to recover data from corrupted database."""
+        import datetime
         import os
         import subprocess
-        import tempfile
 
         db_file = Path(db_path)
         if not db_file.exists():
@@ -203,15 +203,15 @@ class Database:
 
         try:
             # Use sqlite3 CLI .recover if available
+            # BUG-06: 恢复输出文件必须与主库同目录（保证 os.replace 原子替换，避免跨分区 copy+unlink）
             temp_path = None
             try:
-                with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as temp_db:
-                    temp_path = temp_db.name
-
+                temp_path = str(db_file.parent / f".{db_file.name}.recover-{os.getpid()}.tmp")
                 # Try to recover using sqlite3 CLI
-                result = subprocess.run(
+                result = await asyncio.to_thread(
+                    subprocess.run,
                     ["sqlite3", db_path, ".recover", ".output", temp_path, ".quit"],  # noqa: S607
-                    capture_output=True, timeout=60
+                    capture_output=True, timeout=60,
                 )
                 if result.returncode == 0 and Path(temp_path).stat().st_size > 0:
                     # Verify recovered database
@@ -221,11 +221,23 @@ class Database:
                         row = cursor.fetchone()
                         verify_conn.close()
                         if row and row[0] == "ok":
-                            shutil.move(temp_path, db_path)
-                            logger.info("Database recovered using sqlite3 .recover")
+                            # BUG-06: 先把损坏库与旧 WAL/SHM 备份到时间戳目录再替换，
+                            # 并清理旧 -wal/-shm（旧 WAL 与恢复后的新主库不匹配会导致二次损坏）
+                            backup_dir = db_file.parent / f".corrupt-backup-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}"
+                            backup_dir.mkdir(parents=True, exist_ok=True)
+                            for suffix in ("", "-wal", "-shm"):
+                                src = Path(str(db_file) + suffix)
+                                if src.exists():
+                                    try:
+                                        os.replace(str(src), str(backup_dir / src.name))
+                                    except Exception as e:
+                                        logger.debug("Failed to back up %s: %s", src, e)
+                            os.replace(temp_path, db_path)
+                            logger.info("Database recovered using sqlite3 .recover (corrupt files backed up to %s)", backup_dir)
                             return
                     except Exception as e:
                         logger.debug("Failed to verify recovered database: %s", e)
+                if temp_path and Path(temp_path).exists():
                     try:
                         os.unlink(temp_path)
                     except Exception as e:
@@ -367,7 +379,8 @@ class Database:
                 role TEXT NOT NULL DEFAULT 'user',
                 created_at REAL DEFAULT 0,
                 login_attempts INTEGER DEFAULT 0,
-                locked_until REAL DEFAULT 0
+                locked_until REAL DEFAULT 0,
+                token_version INTEGER DEFAULT 0
             );
 
             CREATE TABLE IF NOT EXISTS audit_log (
@@ -466,6 +479,8 @@ class Database:
                 await self._db.execute("ALTER TABLE users ADD COLUMN login_attempts INTEGER DEFAULT 0")
             if "locked_until" not in columns:
                 await self._db.execute("ALTER TABLE users ADD COLUMN locked_until REAL DEFAULT 0")
+            if "token_version" not in columns:
+                await self._db.execute("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0")
             await self._db.commit()
         except Exception as e:
             logger.warning("SQLite migration warning: %s", e)
@@ -480,6 +495,8 @@ class Database:
                 await conn.execute("ALTER TABLE users ADD COLUMN login_attempts INTEGER DEFAULT 0")
             if "locked_until" not in columns:
                 await conn.execute("ALTER TABLE users ADD COLUMN locked_until DOUBLE PRECISION DEFAULT 0")
+            if "token_version" not in columns:
+                await conn.execute("ALTER TABLE users ADD COLUMN token_version INTEGER DEFAULT 0")
         except Exception as e:
             logger.warning("PostgreSQL migration warning: %s", e)
 
@@ -573,7 +590,8 @@ class Database:
                 role TEXT NOT NULL DEFAULT 'user',
                 created_at REAL DEFAULT 0,
                 login_attempts INTEGER DEFAULT 0,
-                locked_until REAL DEFAULT 0
+                locked_until REAL DEFAULT 0,
+                token_version INTEGER DEFAULT 0
             )
         """)
 
@@ -960,12 +978,13 @@ class Database:
         }
 
     async def save_user(self, user_data: dict[str, Any]) -> None:
-        sql = self._upsert_sql("users", ["username", "id", "password_hash", "role", "created_at", "login_attempts", "locked_until"], conflict_key="username")
+        sql = self._upsert_sql("users", ["username", "id", "password_hash", "role", "created_at", "login_attempts", "locked_until", "token_version"], conflict_key="username")
         await self._execute(
             sql,
             (user_data["username"], user_data["id"], user_data["password_hash"],
              user_data.get("role", "user"), user_data.get("created_at", 0),
-             user_data.get("login_attempts", 0), user_data.get("locked_until", 0.0)),
+             user_data.get("login_attempts", 0), user_data.get("locked_until", 0.0),
+             user_data.get("token_version", 0)),
         )
 
     async def load_all_users(self) -> list[dict[str, Any]]:
@@ -976,6 +995,7 @@ class Database:
             "created_at": r["created_at"],
             "login_attempts": r["login_attempts"],
             "locked_until": r["locked_until"],
+            "token_version": r["token_version"] if "token_version" in r.keys() else 0,
         } for r in rows]
 
     async def load_user(self, username: str) -> dict[str, Any] | None:
@@ -991,6 +1011,7 @@ class Database:
             "created_at": row["created_at"],
             "login_attempts": row["login_attempts"],
             "locked_until": row["locked_until"],
+            "token_version": row["token_version"] if "token_version" in row.keys() else 0,
         }
 
     async def delete_user(self, username: str) -> None:
@@ -1303,9 +1324,11 @@ class Database:
 
     async def export_all(self) -> dict[str, Any]:
         result: dict[str, Any] = {}
+        # BUG-01: 导出与导入表清单对齐——补上 test_plans / test_runs / compliance_reports
         for table in ("devices", "scenarios", "templates", "test_cases",
                        "test_suites", "test_reports", "users", "recordings",
-                       "integration_config", "alarm_reaction_rules"):
+                       "integration_config", "alarm_reaction_rules",
+                       "test_plans", "test_runs", "compliance_reports"):
             if table not in self._VALID_TABLES:
                 continue
             try:
@@ -1326,8 +1349,9 @@ class Database:
             result["audit_log"] = []
         return result
 
-    async def import_all(self, data: dict[str, Any]) -> dict[str, int]:
-        restored = {}
+    async def import_all(self, data: dict[str, Any]) -> dict[str, Any]:
+        restored: dict[str, Any] = {}
+        errors: list[str] = []
         table_columns = {
             "devices": ["id", "name", "protocol", "template_id", "points", "protocol_config"],
             "scenarios": ["id", "name", "description", "devices", "rules"],
@@ -1335,10 +1359,16 @@ class Database:
             "test_cases": ["id", "name", "description", "tags", "steps", "setup_steps", "teardown_steps"],
             "test_suites": ["id", "name", "description", "test_case_ids", "tags", "created_at", "updated_at"],
             "test_reports": ["id", "name", "start_time", "end_time", "total", "passed", "failed", "errors", "skipped", "environment", "test_cases"],
-            "users": ["username", "id", "password_hash", "role", "created_at", "login_attempts", "locked_until"],
+            "users": ["username", "id", "password_hash", "role", "created_at", "login_attempts", "locked_until", "token_version"],
             "recordings": ["id", "name", "protocol", "start_time", "end_time", "messages", "metadata"],
             # FIXED: 添加alarm_reaction_rules到table_columns，使其支持导入导出
             "alarm_reaction_rules": ["id", "name", "description", "condition", "actions", "enabled", "created_at"],
+            # BUG-01: 补齐此前导入遗漏的 5 张表（导出有、导入丢，恢复备份后数据静默丢失）
+            "integration_config": ["key", "value", "updated_at"],
+            "audit_log": ["timestamp", "action", "username", "resource_type", "resource_id", "detail", "ip_address", "user_agent"],
+            "test_plans": ["id", "name", "version", "description", "config", "created_by", "created_at", "updated_at", "status"],
+            "test_runs": ["id", "plan_id", "plan_version", "plan_name", "plan_snapshot", "triggered_by", "trigger_source", "start_time", "end_time", "status", "environment", "results_summary", "report_data"],
+            "compliance_reports": ["id", "protocol", "recording_id", "total_messages", "total_rules", "violations", "compliance_score", "passed", "created_at"],
         }
         for table in list(data.keys()):
             if table not in self._VALID_TABLES:
@@ -1365,8 +1395,20 @@ class Database:
             for table, columns in table_columns.items():
                 rows = data.get(table, [])
                 count = 0
-                for row in rows:
+                for idx, row in enumerate(rows):
                     try:
+                        # BUG-01: 导出时 password_hash 已被置空（防离线爆破），导入时
+                        # 不得用空哈希覆盖用户表——保留库中原哈希；全新用户则写入
+                        # 占位符 "!"（bcrypt 必失败=锁定），需管理员重置密码后启用。
+                        if table == "users" and not str(row.get("password_hash") or "").strip():
+                            existing = await self._fetchone(
+                                f"SELECT password_hash FROM users WHERE {self._where_sql('username')}",
+                                (row.get("username"),),
+                            )
+                            if existing:
+                                row = {**row, "password_hash": existing["password_hash"]}
+                            else:
+                                row = {**row, "password_hash": "!"}
                         values = []
                         for c in columns:
                             v = row.get(c)
@@ -1380,7 +1422,10 @@ class Database:
                             await self._execute(sql, tuple(values))
                         count += 1
                     except Exception as e:
-                        logger.debug("Failed to import row into %s: %s", table, e)
+                        # BUG-01: 行级失败不再静默吞掉（此前仅 logger.debug 且整体返回 200），
+                        # 收集后随 API 响应返回，让用户明确知道哪些数据没有恢复成功。
+                        logger.warning("Failed to import row %d into %s: %s", idx, table, e)
+                        errors.append(f"{table}[{idx}]: {e}")
                 restored[table] = count
             if not self._is_postgres:
                 assert self._db is not None, "SQLite database not connected"
@@ -1398,4 +1443,6 @@ class Database:
             # FIXED-P1: 释放 PostgreSQL 连接回连接池
             if pg_conn and self._is_postgres and self._pg_pool:
                 await self._pg_pool.release(pg_conn)
+        if errors:
+            restored["errors"] = errors
         return restored
