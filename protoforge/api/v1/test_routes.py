@@ -86,6 +86,28 @@ async def _close_internal_client():
         _internal_client = None
 
 
+async def _get_request_client(request: Request):
+    """Build an ASGI test client carrying the *initiating user's* credentials.
+
+    Used for user-defined ``http_request`` test steps so they never inherit the
+    internal admin token (privilege-escalation fix). Falls back to an
+    unauthenticated client in no-auth mode or when no bearer token is present.
+    """
+    from httpx import ASGITransport, AsyncClient
+
+    headers: dict[str, str] = {}
+    auth = request.headers.get("authorization")
+    from protoforge.api.v1.auth import is_no_auth
+    if auth and not is_no_auth():
+        headers["Authorization"] = auth
+    return AsyncClient(transport=ASGITransport(app=_get_app()), base_url="http://testserver", headers=headers)
+
+
+def _get_app():
+    from protoforge.main import app
+    return app
+
+
 @router.post("/tests/cases")
 async def create_test_case(case_def: dict[str, Any], _user: dict[str, Any] = Depends(require_user)):
     if not isinstance(case_def, dict) or not case_def:
@@ -215,8 +237,9 @@ async def run_test(request: Request, payload: dict[str, Any] = Body(...), _user:
         raise HTTPException(status_code=400, detail=f"Invalid test case in request: {e}") from e
 
     api_client = await _get_internal_client()
+    auth_client = await _get_request_client(request)
     lang = get_lang_from_request(request)
-    report = await runner.run_test_suite(tmsg("suite_api_test", lang), cases, api_client=api_client, lang=lang)
+    report = await runner.run_test_suite(tmsg("suite_api_test", lang), cases, api_client=api_client, auth_client=auth_client, lang=lang)
     await _trigger_webhook_safe("test_complete", {"report_id": report.id, "passed": report.passed, "failed": report.failed, "total": report.total})
     return report.to_dict()
 
@@ -230,8 +253,9 @@ async def run_test_case_by_id(case_id: str, request: Request, _user: dict[str, A
         raise HTTPException(status_code=404, detail="Test case not found")
 
     api_client = await _get_internal_client()
+    auth_client = await _get_request_client(request)
     lang = get_lang_from_request(request)
-    report = await runner.run_test_suite(tmsg("suite_single", lang, name=tc.name), [tc], api_client=api_client, lang=lang)
+    report = await runner.run_test_suite(tmsg("suite_single", lang, name=tc.name), [tc], api_client=api_client, auth_client=auth_client, lang=lang)
     await _trigger_webhook_safe("test_complete", {"report_id": report.id, "passed": report.passed, "failed": report.failed, "total": report.total})
     return report.to_dict()
 
@@ -240,10 +264,11 @@ async def run_test_case_by_id(case_id: str, request: Request, _user: dict[str, A
 async def run_test_suite_by_id(suite_id: str, request: Request, _user: dict[str, Any] = Depends(require_user)):
     runner = _get_test_runner()
     api_client = await _get_internal_client()
+    auth_client = await _get_request_client(request)
     lang = get_lang_from_request(request)
 
     try:
-        report = await runner.run_test_suite_by_id(suite_id, api_client=api_client, lang=lang)
+        report = await runner.run_test_suite_by_id(suite_id, api_client=api_client, auth_client=auth_client, lang=lang)
         await _trigger_webhook_safe("test_complete", {"report_id": report.id, "passed": report.passed, "failed": report.failed, "total": report.total})
         return report.to_dict()
     except ValueError as e:
@@ -315,7 +340,8 @@ async def quick_test(request: Request, scope: str = "all", target_id: Optional[s
             ))
 
     api_client = await _get_internal_client()
-    report = await _get_test_runner().run_test_suite(tmsg("suite_quick_test", lang), cases, api_client=api_client, lang=lang)
+    auth_client = await _get_request_client(request)
+    report = await _get_test_runner().run_test_suite(tmsg("suite_quick_test", lang), cases, api_client=api_client, auth_client=auth_client, lang=lang)
     return report.to_dict()
 
 

@@ -80,12 +80,13 @@
 
 ## 漏洞报告
 
-如发现安全漏洞，请通过以下方式报告：
+如发现安全漏洞，请通过以下方式报告（**首选 GitHub 私密漏洞报告**）：
 
-1. 不要公开披露漏洞细节
-2. 发送邮件至项目维护者（替换为实际邮箱）
-3. 提供复现步骤和影响范围
-4. 等待修复后再公开讨论
+1. **GitHub Private Vulnerability Reporting（首选）**：在 [仓库 Security 页](https://github.com/suoten/ProtoForge/security) 点击 "Report a vulnerability"，全程私密、自动生成安全公告草稿
+2. **邮件**：发送至 suoten@163.com（标题注明 `[ProtoForge Security]`）
+3. 请勿公开披露漏洞细节；提供复现步骤、影响版本和范围
+4. 我们会在 72 小时内确认收到，修复发布前（最长 90 天）保持保密
+5. 修复后会在 Release Notes 中致谢报告者（除非要求匿名），并按需申请 CVE 编号
 
 ## 安全相关配置参考
 

@@ -727,14 +727,14 @@ class TestRunner:
         self._test_cases[tc.id] = tc
         return tc
 
-    async def run_test(self, test_case: TestCase, api_client=None) -> TestCase:
+    async def run_test(self, test_case: TestCase, api_client=None, auth_client=None) -> TestCase:
         test_case.status = TestStatus.RUNNING
         test_case.start_time = time.time()
         var_store = VariableStore()
 
         if test_case.setup_steps:
             for step in test_case.setup_steps:
-                await self._execute_step(step, api_client, var_store)
+                await self._execute_step(step, api_client, var_store, auth_client=auth_client)
 
         for step in test_case.steps:
             if step.skip:
@@ -751,7 +751,7 @@ class TestRunner:
                     await asyncio.sleep(step.delay)
 
                 resolved_params = var_store.resolve(step.params)
-                result = await self._execute_step_with_params(step, resolved_params, api_client)
+                result = await self._execute_step_with_params(step, resolved_params, api_client, auth_client=auth_client)
                 step.actual = result
                 step.duration = time.time() - step_start
 
@@ -791,7 +791,7 @@ class TestRunner:
         if test_case.teardown_steps:
             for step in test_case.teardown_steps:
                 try:
-                    await self._execute_step(step, api_client, var_store)
+                    await self._execute_step(step, api_client, var_store, auth_client=auth_client)
                 except Exception as e:
                     logger.warning("Teardown step failed: %s", e)
 
@@ -809,7 +809,7 @@ class TestRunner:
 
         return test_case
 
-    async def run_test_suite_by_id(self, suite_id: str, api_client=None, lang: str = "zh") -> TestReport:
+    async def run_test_suite_by_id(self, suite_id: str, api_client=None, auth_client=None, lang: str = "zh") -> TestReport:
         suite = self._test_suites.get(suite_id)
         if not suite:
             raise ValueError(f"Test suite not found: {suite_id}")
@@ -818,10 +818,10 @@ class TestRunner:
             tc = self._test_cases.get(cid)
             if tc:
                 cases.append(tc)
-        return await self.run_test_suite(suite.name, cases, api_client, lang=lang)
+        return await self.run_test_suite(suite.name, cases, api_client, auth_client=auth_client, lang=lang)
 
     async def run_test_suite(self, name: str, test_cases: list[TestCase],
-                             api_client=None, lang: str = "zh") -> TestReport:
+                             api_client=None, auth_client=None, lang: str = "zh") -> TestReport:
         report = TestReport(
             id=uuid.uuid4().hex[:12],
             name=name,
@@ -831,7 +831,7 @@ class TestRunner:
         report.lang = lang
 
         for tc in test_cases:
-            await self.run_test(tc, api_client)
+            await self.run_test(tc, api_client, auth_client=auth_client)
             report.test_cases.append(tc)
 
         report.end_time = time.time()
@@ -883,12 +883,13 @@ class TestRunner:
         ]
 
     async def _execute_step(self, step: TestStep, api_client=None,
-                            var_store: VariableStore | None = None) -> Any:
+                            var_store: VariableStore | None = None,
+                            auth_client=None) -> Any:
         resolved_params = var_store.resolve(step.params) if var_store else step.params
-        return await self._execute_step_with_params(step, resolved_params, api_client)
+        return await self._execute_step_with_params(step, resolved_params, api_client, auth_client=auth_client)
 
     async def _execute_step_with_params(self, step: TestStep, params: dict[str, Any],
-                                        api_client=None) -> Any:
+                                        api_client=None, auth_client=None) -> Any:
         action = step.action
 
         if action == "wait":
@@ -973,6 +974,10 @@ class TestRunner:
             resp = await api_client.request("DELETE", "/api/v1/devices/batch", json=params.get("device_ids", params.get("ids", [])))
             return self._resp_to_dict(resp)
         elif action == "http_request":
+            # SECURITY: user-defined requests run as the *initiating user*, never with
+            # the internal admin token. auth_client carries the requester's own
+            # credentials (see _get_request_client in api/v1/test_routes.py).
+            request_client = auth_client if auth_client is not None else api_client
             method = params.get("method", "GET").upper()
             url = params.get("url", "")
             if url.startswith("http://") or url.startswith("https://"):
@@ -999,13 +1004,13 @@ class TestRunner:
             elif not url.startswith("/"):
                 url = f"/{url}"
             if not url.startswith("http"):
-                url = f"{api_client.base_url}{url}" if hasattr(api_client, 'base_url') else url
+                url = f"{request_client.base_url}{url}" if hasattr(request_client, 'base_url') else url
             headers = params.get("headers", {})
             body = params.get("body")
             kwargs = {"headers": headers}
             if body and method in ("POST", "PUT", "PATCH"):
                 kwargs["json"] = body
-            resp = await api_client.request(method, url, **kwargs)
+            resp = await request_client.request(method, url, **kwargs)
             return self._resp_to_dict(resp)
 
         logger.warning("Unknown test action: %s", action)
