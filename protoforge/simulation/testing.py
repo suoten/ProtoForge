@@ -899,29 +899,37 @@ class TestRunner:
         elif action == "assert_value":
             return params
 
-        if not api_client:
-            return {"error": f"Cannot execute action '{action}': no API client available"}
+        # SECURITY (bypass fix, reported by Joshua Urianza / RootReap3r):
+        # every step — built-in actions included — runs with the *initiating
+        # user's* credentials only. There is NO fallback to the internal admin
+        # client: the admin client carried user-controlled path parameters
+        # (e.g. start_protocol protocol="../auth/admin/reset-password") that
+        # reached admin-only routes. Callers that pass no auth client get a
+        # refused step instead of an admin-privileged one.
+        request_client = auth_client
+        if not request_client:
+            return {"error": f"Cannot execute action '{action}': no authenticated client available"}
 
         if action == "create_device":
-            resp = await api_client.post("/api/v1/devices", json=params)
+            resp = await request_client.post("/api/v1/devices", json=params)
             return self._resp_to_dict(resp)
         elif action == "get_device":
             device_id = params.get("device_id", "")
-            resp = await api_client.get(f"/api/v1/devices/{device_id}")
+            resp = await request_client.get(f"/api/v1/devices/{device_id}")
             return self._resp_to_dict(resp)
         elif action == "delete_device":
             device_id = params.get("device_id", "")
-            resp = await api_client.delete(f"/api/v1/devices/{device_id}")
+            resp = await request_client.delete(f"/api/v1/devices/{device_id}")
             return self._resp_to_dict(resp)
         elif action == "read_points":
             device_id = params.get("device_id", "")
-            resp = await api_client.get(f"/api/v1/devices/{device_id}/points")
+            resp = await request_client.get(f"/api/v1/devices/{device_id}/points")
             return self._resp_to_dict(resp)
         elif action == "write_point":
             device_id = params.get("device_id", "")
             point_name = params.get("point_name", "")
             value = params.get("value")
-            resp = await api_client.put(
+            resp = await request_client.put(
                 f"/api/v1/devices/{device_id}/points/{point_name}",
                 json={"value": value},
             )
@@ -929,32 +937,32 @@ class TestRunner:
         elif action == "start_protocol":
             protocol = params.get("protocol", "")
             config = params.get("config", {})
-            resp = await api_client.post(f"/api/v1/protocols/{protocol}/start", json=config)
+            resp = await request_client.post(f"/api/v1/protocols/{protocol}/start", json=config)
             return self._resp_to_dict(resp)
         elif action == "stop_protocol":
             protocol = params.get("protocol", "")
-            resp = await api_client.post(f"/api/v1/protocols/{protocol}/stop")
+            resp = await request_client.post(f"/api/v1/protocols/{protocol}/stop")
             return self._resp_to_dict(resp)
         elif action == "list_devices":
-            resp = await api_client.get("/api/v1/devices")
+            resp = await request_client.get("/api/v1/devices")
             return self._resp_to_dict(resp)
         elif action == "create_scenario":
-            resp = await api_client.post("/api/v1/scenarios", json=params)
+            resp = await request_client.post("/api/v1/scenarios", json=params)
             return self._resp_to_dict(resp)
         elif action == "start_scenario":
             scenario_id = params.get("scenario_id", "")
-            resp = await api_client.post(f"/api/v1/scenarios/{scenario_id}/start")
+            resp = await request_client.post(f"/api/v1/scenarios/{scenario_id}/start")
             return self._resp_to_dict(resp)
         elif action == "stop_scenario":
             scenario_id = params.get("scenario_id", "")
-            resp = await api_client.post(f"/api/v1/scenarios/{scenario_id}/stop")
+            resp = await request_client.post(f"/api/v1/scenarios/{scenario_id}/stop")
             return self._resp_to_dict(resp)
         elif action == "delete_scenario":
             scenario_id = params.get("scenario_id", "")
-            resp = await api_client.delete(f"/api/v1/scenarios/{scenario_id}")
+            resp = await request_client.delete(f"/api/v1/scenarios/{scenario_id}")
             return self._resp_to_dict(resp)
         elif action == "list_templates":
-            resp = await api_client.get("/api/v1/templates")
+            resp = await request_client.get("/api/v1/templates")
             return self._resp_to_dict(resp)
         elif action == "instantiate_template":
             template_id = params.get("template_id", "")
@@ -962,22 +970,23 @@ class TestRunner:
             device_name = params.get("device_name", params.get("name", "Test Device"))
             protocol_config = params.get("protocol_config")
             body = {"protocol_config": protocol_config} if protocol_config else None
-            resp = await api_client.post(
+            resp = await request_client.post(
                 f"/api/v1/templates/{template_id}/instantiate",
                 json=body, params={"device_id": device_id, "device_name": device_name},
             )
             return self._resp_to_dict(resp)
         elif action == "batch_create_devices":
-            resp = await api_client.post("/api/v1/devices/batch", json=params.get("devices", []))
+            resp = await request_client.post("/api/v1/devices/batch", json=params.get("devices", []))
             return self._resp_to_dict(resp)
         elif action == "batch_delete_devices":
-            resp = await api_client.request("DELETE", "/api/v1/devices/batch", json=params.get("device_ids", params.get("ids", [])))
+            resp = await request_client.request("DELETE", "/api/v1/devices/batch", json=params.get("device_ids", params.get("ids", [])))
             return self._resp_to_dict(resp)
         elif action == "http_request":
-            # SECURITY: user-defined requests run as the *initiating user*, never with
-            # the internal admin token. auth_client carries the requester's own
-            # credentials (see _get_request_client in api/v1/test_routes.py).
-            request_client = auth_client if auth_client is not None else api_client
+            # SECURITY: all steps (http_request and built-in actions alike) run
+            # with the initiating user's credentials via request_client; the
+            # client's request hook refuses account-management routes by their
+            # final decoded path (see _refuse_account_routes in test_routes.py),
+            # closing percent-encoding and dot-segment traversal bypasses.
             method = params.get("method", "GET").upper()
             url = params.get("url", "")
             if url.startswith("http://") or url.startswith("https://"):
@@ -1005,22 +1014,6 @@ class TestRunner:
                 url = f"/{url}"
             if not url.startswith("http"):
                 url = f"{request_client.base_url}{url}" if hasattr(request_client, 'base_url') else url
-            # SECURITY (second layer): when a step runs with a real user's
-            # credentials, block account-management routes. This stops a
-            # low-privilege user from storing a malicious test case and
-            # gaining admin rights when an administrator later runs it
-            # (role change / password reset are the escalation primitives).
-            if auth_client is not None:
-                from protoforge.api.v1.auth import is_no_auth
-                if not is_no_auth():
-                    from urllib.parse import urlparse
-                    step_path = urlparse(url).path if url.startswith("http") else url
-                    for blocked_prefix in ("/api/v1/auth/users", "/api/v1/auth/admin", "/api/v1/auth/change-password"):
-                        if step_path.startswith(blocked_prefix):
-                            logger.warning("Test step blocked from account-management route: %s %s", method, step_path)
-                            raise ValueError(
-                                f"Blocked: test steps may not call account-management routes ({step_path})"
-                            )
             headers = params.get("headers", {})
             body = params.get("body")
             kwargs = {"headers": headers}

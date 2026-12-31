@@ -1,5 +1,39 @@
 # Changelog
 
+## v1.25.2 — 2026-12-31
+
+### 🔒 安全修复 — 测试步骤权限绕过三连（外部报告，RootReap3r）
+
+> Joshua Urianza（GitHub: RootReap3r）在 v1.24.2/v1.25.1 上复测后报告的三个绕过。
+> v1.24.2 的修复只覆盖了 `http_request` 步骤的文本级账户路由拦截，本版本按其
+> 建议彻底收敛测试步骤的权限模型。
+
+- **测试步骤权限模型彻底收敛（高危，CVSS 8.8 High）**：
+  - **所有步骤（内置动作 + `http_request`）一律以发起测试的用户身份执行**，
+    彻底移除内部 admin client 兜底——此前内置动作（`start_protocol`、
+    `delete_device` 等）仍以内部 admin client 执行，且其用户可控参数直接拼入
+    URL 路径：`start_protocol` 的 `protocol="../auth/admin/reset-password?x="`
+    可经路径遍历调用 admin-only 密码重置接口接管管理员账户，`delete_device`
+    的 `device_id="../auth/users/<name>"` 可删除任意账户。
+  - **管理员发起的测试步骤自动降权为 `operator`**：operator 可执行全部设备/
+    协议操作（既有用例不受影响），但任何 admin-only 路由（用户管理、系统设置、
+    备份/恢复等）一律 403——存储用例投毒即使骗到管理员运行也无法再触达
+    admin-only 面。
+  - **账户路由拦截改为最终解码路径判定**：新增 httpx 请求事件钩子，对
+    percent-encoding（`/api/v1/%61uth/...`）与 `..` 路径遍历
+    （`/api/v1/x/../auth/...`）双重解码 + 规范化后再拦截，原文本级检查可被
+    两种编码绕过的问题一并关闭。
+- **行为变化**（与报告者 patch 语义一致）：`user` 角色不再能经测试步骤创建
+  设备/启动协议（`operator` 及以上不受影响）；测试步骤无论由谁发起都无法再
+  调用 admin-only 路由。
+- **已知边界**（后续版本处理）：存储测试用例仍按"发起者（最高 operator）"权限
+  执行，用例级作者降权（保存作者身份、取两方较低角色）需要数据模型改动，列入
+  路线图。
+- 新增回归测试 5 项：start_protocol 遍历重置管理员密码拦截、delete_device
+  遍历删号拦截、percent-encoding/点段遍历拦截、admin 发起降权验证（admin-only
+  路由拒绝 + operator 级操作正常）、user 内置动作降权验证。
+- 致谢：Joshua Urianza（GitHub: RootReap3r），负责任披露 + 完整 lab 复现与修复建议。
+
 ## v1.25.1 — 2026-12-31
 
 ### 🔧 补丁修复 — v1.25.0 发布后 CI 暴露的两处缺陷

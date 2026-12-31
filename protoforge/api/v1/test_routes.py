@@ -86,21 +86,89 @@ async def _close_internal_client():
         _internal_client = None
 
 
-async def _get_request_client(request: Request):
-    """Build an ASGI test client carrying the *initiating user's* credentials.
+async def _refuse_account_routes(request):
+    """Request hook: refuse account-management routes by the *final decoded* path.
 
-    Used for user-defined ``http_request`` test steps so they never inherit the
-    internal admin token (privilege-escalation fix). Falls back to an
-    unauthenticated client in no-auth mode or when no bearer token is present.
+    SECURITY (bypass fix, reported by Joshua Urianza / RootReap3r): the earlier
+    textual check compared the raw URL string, so percent-encoded paths
+    (``/api/v1/%61uth/...``) and dot-segment traversal (``/api/v1/x/../auth/...``)
+    slipped past it. httpx exposes the decoded path the app actually routes on,
+    so normalizing and matching here closes both bypasses.
+    """
+    from urllib.parse import unquote
+
+    p = request.url.path
+    for _ in range(2):  # unwrap double percent-encoding as well
+        decoded = unquote(p)
+        if decoded == p:
+            break
+        p = decoded
+    parts: list[str] = []
+    for seg in p.split("/"):
+        if seg == ".":
+            continue
+        if seg == "..":
+            if len(parts) > 1:
+                parts.pop()
+            continue
+        if seg == "" and parts:
+            continue
+        parts.append(seg)
+    norm = "/".join(parts) or "/"
+    for prefix in ("/api/v1/auth/users", "/api/v1/auth/admin", "/api/v1/auth/change-password"):
+        if norm == prefix or norm.startswith(prefix + "/"):
+            logger.warning("Test step blocked from account-management route: %s", norm)
+            raise PermissionError(
+                f"Blocked: test steps may not call account-management routes ({norm})"
+            )
+
+
+async def _get_request_client(request: Request):
+    """Build an ASGI test client that executes *test steps* on behalf of the initiator.
+
+    SECURITY (bypass fix, reported by Joshua Urianza / RootReap3r):
+    - Steps always run with the *initiating user's* credentials.
+    - When the initiator is an administrator the token is re-signed as
+      ``operator``: admin-started runs must never execute steps with admin
+      privileges, so admin-only routes (account management, settings,
+      backup/restore, ...) stay out of reach even for built-in actions with
+      user-controlled path parameters.
+    - A request event hook refuses account-management routes by their final
+      decoded path (see :func:`_refuse_account_routes`).
+    Falls back to an unauthenticated client in no-auth mode or when no bearer
+    token is present.
     """
     from httpx import ASGITransport, AsyncClient
 
+    from protoforge.api.v1.auth import is_no_auth
+
     headers: dict[str, str] = {}
     auth = request.headers.get("authorization")
-    from protoforge.api.v1.auth import is_no_auth
     if auth and not is_no_auth():
-        headers["Authorization"] = auth
-    return AsyncClient(transport=ASGITransport(app=_get_app()), base_url="http://testserver", headers=headers)
+        step_token = auth
+        try:
+            from protoforge.core.auth import create_token, verify_token
+
+            payload = verify_token(auth.split(" ", 1)[-1].strip())
+            if payload and payload.get("role") == "admin":
+                # Downgrade admin-initiated steps to "operator": every
+                # operator-only action still works, admin-only routes do not.
+                step_token = create_token(
+                    payload.get("sub", ""),
+                    payload.get("username", ""),
+                    "operator",
+                    token_version=payload.get("ver", 0),
+                )
+        except Exception as exc:
+            logger.debug("Test step token re-sign skipped: %s", exc)
+        headers["Authorization"] = step_token
+    hooks = None if is_no_auth() else {"request": [_refuse_account_routes]}
+    return AsyncClient(
+        transport=ASGITransport(app=_get_app()),
+        base_url="http://testserver",
+        headers=headers,
+        event_hooks=hooks,
+    )
 
 
 def _get_app():
