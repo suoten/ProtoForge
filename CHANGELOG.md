@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.25.1 — 2026-12-31
+
+### 🔧 补丁修复 — v1.25.0 发布后 CI 暴露的两处缺陷
+
+> v1.25.0 tag 首次 CI 运行暴露两处问题，本补丁修复。因 PyPI 不允许重传同版本
+> 文件（v1.25.0 的 `protoforge-sim` 已发布，不含下述修复），pip 安装用户请升级
+> 到本版本。
+
+- **`/health` 数据库探活缺少 `import asyncio`**（v1.25.0 BUG-05 修复引入）：
+  健康检查执行 `asyncio.wait_for` 时抛 `NameError`，导致每次健康检查都误报
+  `db_health: degraded`（功能不受影响，但 Docker HEALTHCHECK / K8s readinessProbe
+  会误判）。已在模块顶层补上导入。
+- **PERF-03 回归补齐：naive-ui 按需导入漏项**：移除全局 `app.use(naive)` 后，
+  9 个视图/组件存在模板使用但未按需导入的组件——App.vue 缺
+  `NDialogProvider`/`NMessageProvider`（导致登录后主布局不渲染，E2E 失败根因）、
+  Compliance/Settings/Testing/TestPlans 等缺 `NCard`/`NDataTable`/`NSelect` 等。
+  已全部补齐并新增全量扫描脚本核验；顺带修正 Compliance/TestPlans 中无效的
+  `<n-stat>` 用法为 `<n-statistic>`（此前全局注册时代同样未生效的既有问题）。
+
 ## v1.25.0 — 2026-12-31
 
 ### 🔒 安全修复 + 性能与体验优化 — v1.24.2 深度审计（37 项全面处理）

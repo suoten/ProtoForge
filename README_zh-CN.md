@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/suoten/ProtoForge/actions"><img src="https://img.shields.io/badge/build-passing-brightgreen" alt="Build"></a>
-  <img src="https://img.shields.io/badge/version-1.25.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-1.25.1-blue" alt="Version">
   <img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License">
   <img src="https://img.shields.io/badge/python-3.10%2B-blue" alt="Python">
 </p>
