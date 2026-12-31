@@ -117,7 +117,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, h, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { NLayout, NLayoutSider, NLayoutHeader, NLayoutContent, NMenu, NSpace, NAutoComplete, NTag, NButton, NDropdown, NConfigProvider, NBreadcrumb, NBreadcrumbItem, zhCN, dateZhCN, enUS, dateEnUS } from 'naive-ui'
+import { NLayout, NLayoutSider, NLayoutHeader, NLayoutContent, NMenu, NSpace, NAutoComplete, NTag, NButton, NDropdown, NConfigProvider, NBreadcrumb, NBreadcrumbItem, zhCN, dateZhCN, enUS, dateEnUS, NDialogProvider, NMessageProvider } from 'naive-ui'
 import { useI18n } from './i18n.js'
 import { createDiscreteApi } from 'naive-ui'
 import api, { setNotifyFunction } from './api.js'

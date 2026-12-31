@@ -279,7 +279,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { NSpace, NGrid, NGi, NCard, NTag, NButton, NAlert, NModal, NForm, NFormItem, NInput, NInputNumber, NText, NDescriptions, NDescriptionsItem, NDataTable, NSpin, NProgress, NSkeleton, NTooltip, NDivider, NCollapse, NCollapseItem, useMessage, useDialog } from 'naive-ui'
+import { NSpace, NGrid, NGi, NCard, NTag, NButton, NAlert, NModal, NForm, NFormItem, NInput, NInputNumber, NText, NDescriptions, NDescriptionsItem, NDataTable, NSpin, NProgress, NSkeleton, NTooltip, NDivider, NCollapse, NCollapseItem, useMessage, useDialog, NSelect } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 import { protocolColors, protocolModes } from '../constants.js'

@@ -168,7 +168,7 @@
 
 <script setup>
 import { ref, computed, onMounted, h, unref } from 'vue'
-import { NSpace, NSelect, NInput, NButton, NGrid, NGi, NCard, NTag, NDescriptions, NDescriptionsItem, NModal, NForm, NFormItem, NInputNumber, NDivider, NDataTable, NDynamicTags, NSpin, useMessage, useDialog } from 'naive-ui'
+import { NSpace, NSelect, NInput, NButton, NGrid, NGi, NCard, NTag, NDescriptions, NDescriptionsItem, NModal, NForm, NFormItem, NInputNumber, NDivider, NDataTable, NDynamicTags, NSpin, useMessage, useDialog, NText } from 'naive-ui'
 import api from '../api.js'
 import SclImport from '../components/SclImport.vue'
 import { useI18n } from '../i18n.js'

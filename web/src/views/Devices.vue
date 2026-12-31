@@ -666,8 +666,7 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, h, unref } from 'vue'
-import { NSpace, NSelect, NButton, NButtonGroup, NDataTable, NModal, NForm, NFormItem, NInput, NInputNumber, NTag,
-  NText, NAlert, NSpin, NCard, NSkeleton, NDropdown, NDivider, NTooltip, NSwitch, useMessage, useDialog } from 'naive-ui'
+import { NSpace, NSelect, NButton, NButtonGroup, NDataTable, NModal, NForm, NFormItem, NInput, NInputNumber, NTag, NText, NAlert, NSpin, NCard, NSkeleton, NDropdown, NDivider, NTooltip, NSwitch, useMessage, useDialog, NUpload } from 'naive-ui'
 import { useRouter } from 'vue-router'
 import api from '../api.js'
 import { useI18n, getLocale } from '../i18n.js'

@@ -260,7 +260,7 @@
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
 import { fetchAppVersion } from '../version.js'
-import { NButton, NSpace, NTag, NPopconfirm, NSelect, NForm, NFormItem, useMessage, useDialog } from 'naive-ui'
+import { NButton, NSpace, NTag, NPopconfirm, NSelect, NForm, NFormItem, useMessage, useDialog, NAlert, NCard, NDataTable, NDescriptions, NDescriptionsItem, NDivider, NH2, NInput, NInputNumber, NModal, NSpin, NSwitch, NTabPane, NTable, NTabs, NText } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 import { getProtocolLabel, PASSWORD_MASK } from '../constants.js'

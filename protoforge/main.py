@@ -1,5 +1,6 @@
 """Module: main."""
 
+import asyncio
 import contextlib
 import logging
 import logging.handlers

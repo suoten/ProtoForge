@@ -58,9 +58,9 @@
               :description="t('compliance.score') + ': ' + checkResult.compliance_score + '%'">
             </n-result>
             <n-space>
-              <n-stat :label="t('compliance.totalMessages')" :value="checkResult.total_messages" />
-              <n-stat :label="t('compliance.totalRules')" :value="checkResult.total_rules" />
-              <n-stat :label="t('compliance.violationsCount')" :value="checkResult.violations.length" />
+              <n-statistic :label="t('compliance.totalMessages')" :value="checkResult.total_messages" />
+              <n-statistic :label="t('compliance.totalRules')" :value="checkResult.total_rules" />
+              <n-statistic :label="t('compliance.violationsCount')" :value="checkResult.violations.length" />
             </n-space>
             <div v-if="checkResult.violations.length > 0">
               <n-text strong style="display: block; margin-bottom: 8px">{{ t('compliance.violationsList') }}</n-text>
@@ -101,7 +101,7 @@
 
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
-import { NButton, NSpace, NTag, useMessage } from 'naive-ui'
+import { NButton, NSpace, NTag, useMessage, NCard, NDataTable, NEmpty, NForm, NFormItem, NH2, NInput, NResult, NSelect, NSpin, NTabPane, NTable, NTabs, NText, NStatistic } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 

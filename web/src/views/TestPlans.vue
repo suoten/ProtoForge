@@ -99,11 +99,11 @@
           :title="runResult.plan_name" :description="t('testPlans.runStatus.' + runResult.status)">
           <template #footer>
             <n-space justify="center">
-              <n-stat label="Total" :value="runResult.results_summary?.total || 0" />
-              <n-stat label="Passed" :value="runResult.results_summary?.passed || 0" />
-              <n-stat label="Failed" :value="runResult.results_summary?.failed || 0" />
-              <n-stat label="Errors" :value="runResult.results_summary?.errors || 0" />
-              <n-stat label="Duration" :value="(runResult.results_summary?.duration_seconds || 0) + 's'" />
+              <n-statistic label="Total" :value="runResult.results_summary?.total || 0" />
+              <n-statistic label="Passed" :value="runResult.results_summary?.passed || 0" />
+              <n-statistic label="Failed" :value="runResult.results_summary?.failed || 0" />
+              <n-statistic label="Errors" :value="runResult.results_summary?.errors || 0" />
+              <n-statistic label="Duration" :value="(runResult.results_summary?.duration_seconds || 0) + 's'" />
             </n-space>
           </template>
         </n-result>
@@ -120,7 +120,7 @@
 
 <script setup>
 import { ref, computed, h, onMounted } from 'vue'
-import { NButton, NSpace, NTag, NPopconfirm, useMessage, useDialog } from 'naive-ui'
+import { NButton, NSpace, NTag, NPopconfirm, useMessage, useDialog, NCard, NDataTable, NDivider, NEmpty, NForm, NFormItem, NGrid, NGridItem, NH2, NInput, NModal, NResult, NSelect, NSpin, NText, NStatistic } from 'naive-ui'
 import api from '../api.js'
 import { useI18n } from '../i18n.js'
 
