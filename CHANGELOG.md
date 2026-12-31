@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.25.3 — 2026-12-31
+
+### 🐛 修复 — v1.25.2 管理员发起测试步骤 401（外部复测报告，RootReap3r）
+
+> Joshua Urianza（GitHub: RootReap3r）复测 v1.25.2 后报告的功能性缺陷（非安全问题）：
+> 三个绕过漏洞均已被拦截，但管理员发起的测试步骤以"未登录"身份执行。
+
+- **管理员重签 token 丢失 `Bearer ` 前缀**：`_get_request_client` 中管理员
+  发起测试时 token 会降权重签为 `operator`，但重签结果（裸 JWT）直接写入
+  `Authorization` 头，缺少 `Bearer ` 前缀——HTTPBearer 保护的路由
+  （如 `/api/v1/devices`）全部回答 401 "Not authenticated"。已补上
+  `"Bearer " + create_token(...)`。
+- **修复前现象**（v1.25.2）：管理员发起的 `http_request GET /api/v1/devices`
+  报 401 失败；`create_device` 步骤因无断言呈"假绿 passed"但设备实际未创建；
+  admin-only 路由返回 401 而非预期的 403。
+- **修复后**：管理员可正常执行 operator 级步骤（设备创建真实生效），
+  admin-only 路由（/settings、/backup、/backup/restore）按设计返回 403，
+  三个绕过攻击路径依旧全部拦截。
+- **回归测试加强**：新增"管理员发起 `http_request` 命中 HTTPBearer 路由
+  必须 200"与"内置 `create_device` 报 passed 时设备必须真实存在"（防
+  无断言假绿）两项断言。
+- 致谢：Joshua Urianza（GitHub: RootReap3r）复测发现并提供了单行修复建议。
+
 ## v1.25.2 — 2026-12-31
 
 ### 🔒 安全修复 — 测试步骤权限绕过三连（外部报告，RootReap3r）

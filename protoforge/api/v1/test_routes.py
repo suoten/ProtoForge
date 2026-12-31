@@ -153,7 +153,11 @@ async def _get_request_client(request: Request):
             if payload and payload.get("role") == "admin":
                 # Downgrade admin-initiated steps to "operator": every
                 # operator-only action still works, admin-only routes do not.
-                step_token = create_token(
+                # NOTE: keep the "Bearer " prefix — create_token returns the
+                # bare JWT and HTTPBearer-protected routes would otherwise
+                # answer 401 "Not authenticated" (functional bug reported by
+                # Joshua Urianza / RootReap3r on v1.25.2).
+                step_token = "Bearer " + create_token(
                     payload.get("sub", ""),
                     payload.get("username", ""),
                     "operator",

@@ -230,12 +230,15 @@ async def test_admin_initiated_steps_run_as_operator(auth_enabled, client):
     assert status == "error", f"admin-initiated step reached an admin-only route: {error}"
 
     # ...while operator-level actions still work for the same admin-initiated run.
+    # v1.25.3 regression: the re-signed operator token must carry the "Bearer "
+    # prefix, otherwise HTTPBearer-protected routes answer 401 "Not
+    # authenticated" (functional bug reported by RootReap3r on v1.25.2).
     case_operator = {
         "name": "operator-level",
         "steps": [{
-            "name": "list_cases",
+            "name": "list_devices",
             "action": "http_request",
-            "params": {"method": "GET", "url": "/api/v1/tests/cases"},
+            "params": {"method": "GET", "url": "/api/v1/devices"},
         }],
     }
     resp = await client.post(
@@ -244,10 +247,31 @@ async def test_admin_initiated_steps_run_as_operator(auth_enabled, client):
         headers={"Authorization": f"Bearer {admin_token}"},
     )
     assert resp.status_code == 200, resp.text
+    status, error = _run_step_status(resp.json())
+    assert status == "passed", (
+        f"admin-initiated http_request against an HTTPBearer route broke: {error}"
+    )
+
+    # A plain read-only endpoint keeps working too.
+    case_cases = {
+        "name": "operator-level-cases",
+        "steps": [{
+            "name": "list_cases",
+            "action": "http_request",
+            "params": {"method": "GET", "url": "/api/v1/tests/cases"},
+        }],
+    }
+    resp = await client.post(
+        "/api/v1/tests/run",
+        json={"test_cases": [case_cases]},
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert resp.status_code == 200, resp.text
     status, _ = _run_step_status(resp.json())
     assert status == "passed", f"operator-level step broke for admin-initiated run: {status}"
 
-    # Built-in device actions also keep working for admin-initiated runs.
+    # Built-in device actions also keep working for admin-initiated runs —
+    # and the device must really be created (no 401-in-disguise fake green).
     case_device = {
         "name": "builtin-device",
         "steps": [{
@@ -264,6 +288,17 @@ async def test_admin_initiated_steps_run_as_operator(auth_enabled, client):
     assert resp.status_code == 200, resp.text
     status, error = _run_step_status(resp.json())
     assert status == "passed", f"built-in create_device broke for admin-initiated run: {error}"
+
+    resp = await client.get(
+        "/api/v1/devices",
+        headers={"Authorization": f"Bearer {admin_token}"},
+    )
+    assert resp.status_code == 200, resp.text
+    devices = resp.json().get("devices", [])
+    ids = [d.get("id") or d.get("device_id") for d in devices]
+    assert "bypass-admin-device" in ids, (
+        f"admin-initiated create_device reported passed but created nothing: {ids}"
+    )
 
     await _close_internal_client()
 
