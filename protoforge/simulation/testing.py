@@ -1005,6 +1005,22 @@ class TestRunner:
                 url = f"/{url}"
             if not url.startswith("http"):
                 url = f"{request_client.base_url}{url}" if hasattr(request_client, 'base_url') else url
+            # SECURITY (second layer): when a step runs with a real user's
+            # credentials, block account-management routes. This stops a
+            # low-privilege user from storing a malicious test case and
+            # gaining admin rights when an administrator later runs it
+            # (role change / password reset are the escalation primitives).
+            if auth_client is not None:
+                from protoforge.api.v1.auth import is_no_auth
+                if not is_no_auth():
+                    from urllib.parse import urlparse
+                    step_path = urlparse(url).path if url.startswith("http") else url
+                    for blocked_prefix in ("/api/v1/auth/users", "/api/v1/auth/admin", "/api/v1/auth/change-password"):
+                        if step_path.startswith(blocked_prefix):
+                            logger.warning("Test step blocked from account-management route: %s %s", method, step_path)
+                            raise ValueError(
+                                f"Blocked: test steps may not call account-management routes ({step_path})"
+                            )
             headers = params.get("headers", {})
             body = params.get("body")
             kwargs = {"headers": headers}

@@ -7,7 +7,7 @@ import logging
 import threading
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from protoforge.api.v1._helpers import _get_database, _get_engine
@@ -140,6 +140,7 @@ async def clone_test_plan(
 @router.post("/test-plans/{plan_id}/run")
 async def run_test_plan(
     plan_id: str,
+    request: Request,
     body: dict[str, Any] | None = None,
     _user: dict[str, Any] = Depends(require_user),
 ):
@@ -154,9 +155,13 @@ async def run_test_plan(
     trigger_source = cfg.get("trigger_source", "manual")
 
     # Get test runner for executing suites
-    from protoforge.api.v1.test_routes import _get_test_runner, _get_internal_client
+    # SECURITY: user-defined http_request steps must run as the *initiating
+    # user*, never with the internal admin token (privilege-escalation fix,
+    # reported by Joshua Urianza). Built-in actions keep admin semantics.
+    from protoforge.api.v1.test_routes import _get_test_runner, _get_internal_client, _get_request_client
     test_runner = _get_test_runner()
     api_client = await _get_internal_client()
+    auth_client = await _get_request_client(request)
 
     runner = _get_plan_runner()
     run = await runner.execute_plan(
@@ -165,6 +170,7 @@ async def run_test_plan(
         trigger_source=trigger_source,
         test_runner=test_runner,
         api_client=api_client,
+        auth_client=auth_client,
     )
     return run.to_dict()
 

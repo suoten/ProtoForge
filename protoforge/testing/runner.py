@@ -33,6 +33,7 @@ class PlanRunner:
         trigger_source: str = "manual",
         test_runner=None,
         api_client=None,
+        auth_client=None,
         lang: str = "zh",
     ) -> TestRun:
         """Execute a test plan and return the test run with results.
@@ -42,7 +43,11 @@ class PlanRunner:
             triggered_by: Who triggered this run.
             trigger_source: How it was triggered (manual/jenkins/gitlab/cron).
             test_runner: Optional TestRunner instance for running suites.
-            api_client: Optional httpx client for internal API calls.
+            api_client: Optional httpx client for internal API calls (built-in actions).
+            auth_client: Optional httpx client carrying the *initiating user's*
+                credentials for user-defined http_request steps. When omitted,
+                http_request steps fall back to api_client (scheduler context,
+                which does not execute suites).
             lang: Language for test messages.
         """
         run = self._plan_manager.create_run(plan, triggered_by, trigger_source)
@@ -78,7 +83,7 @@ class PlanRunner:
 
                     try:
                         report = await test_runner.run_test_suite_by_id(
-                            suite_id, api_client=api_client, lang=lang
+                            suite_id, api_client=api_client, auth_client=auth_client, lang=lang
                         )
                         total += report.total
                         passed += report.passed
