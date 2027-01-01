@@ -39,24 +39,28 @@ def _pw_file(holder):
     return holder["app_root"] / "data" / ".admin_password"
 
 
-def test_config_password_synced_to_file(isolated_env):
-    """配置密码生效时必须同步写入密码文件（修复的根因场景）。"""
+def test_config_password_not_written_to_file(isolated_env):
+    """SEC-06: 配置密码生效时**不再**向磁盘写入明文副本（v1.17.1 的
+    "文件密码 = 生效密码" 约定已废弃——.env/环境变量本身就是密码来源，
+    再落一份明文只会扩大泄露面）。生效密码仍可通过登录验证。"""
     isolated_env["settings"] = _FakeSettings("envpw123")
     um = UserManager()
-    assert _pw_file(isolated_env).read_text(encoding="utf-8") == "envpw123"
+    assert not _pw_file(isolated_env).exists()
+    assert um._effective_admin_password == "envpw123"
     admin = um._users["admin"]
     assert verify_password("envpw123", admin.password_hash)
 
 
 def test_config_password_change_resyncs_on_restart(isolated_env):
-    """重启时改了配置密码 → 文件跟随更新（旧内容不复用）。"""
+    """重启时改了配置密码 → 生效密码跟随更新（无明文文件参与）。"""
     isolated_env["settings"] = _FakeSettings("oldpw")
     UserManager()
-    assert _pw_file(isolated_env).read_text(encoding="utf-8") == "oldpw"
+    assert not _pw_file(isolated_env).exists()
 
     isolated_env["settings"] = _FakeSettings("newpw456")
     um = UserManager()
-    assert _pw_file(isolated_env).read_text(encoding="utf-8") == "newpw456"
+    assert not _pw_file(isolated_env).exists()
+    assert um._effective_admin_password == "newpw456"
     assert verify_password("newpw456", um._users["admin"].password_hash)
 
 

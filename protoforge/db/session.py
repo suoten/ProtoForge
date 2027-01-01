@@ -1333,7 +1333,8 @@ class Database:
                 continue
             try:
                 if table == "users":  # FIXED-P1: 导出时排除password_hash，防止备份文件泄露后离线暴力破解
-                    rows = await self._fetchall(f"SELECT username, id, role, created_at, login_attempts, locked_until FROM {table}")
+                    # SEC-04: 补导 token_version，避免恢复备份后会话吊销状态被重置
+                    rows = await self._fetchall(f"SELECT username, id, role, created_at, login_attempts, locked_until, token_version FROM {table}")
                     rows = [{**r, "password_hash": ""} for r in rows]
                 else:
                     rows = await self._fetchall(f"SELECT * FROM {table}")

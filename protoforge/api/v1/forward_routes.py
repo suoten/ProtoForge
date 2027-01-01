@@ -58,7 +58,7 @@ async def add_forward_target(config: dict[str, Any], _user: dict[str, Any] = Dep
             else:
                 config["url"] = f"http://{host}:{port}"
                 config.setdefault("type", "http")
-        target = create_target(config)
+        target = await create_target(config)
         engine.add_target(name, target)
         return {"status": "ok", "name": name}
     except HTTPException:
@@ -272,7 +272,7 @@ async def apply_forward_preset(preset_id: str, params: dict[str, Any] = Body(def
         from protoforge.integrations.forward import create_target
 
         engine = _get_forward_engine()
-        target = create_target(resolved)
+        target = await create_target(resolved)
         engine.add_target(target_name, target)
         return {"status": "ok", "name": target_name, "preset_id": preset_id}
     except HTTPException:

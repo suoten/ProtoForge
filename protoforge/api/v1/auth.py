@@ -123,6 +123,15 @@ async def auth_middleware(request: Request, call_next):
     user_id = payload.get("sub", "")
     if user_id:
         from protoforge.core.auth import user_manager
+        # SEC-04: 必须同时校验用户仍存在。已删除用户的 token_version 键会被移除，
+        # get_token_version 对缺失键默认返回 0——若仅比对版本号，从未改密（ver=0）
+        # 的已删账号令牌会因 0 == 0 被放行。
+        if user_manager.get_user_by_id(user_id) is None:
+            return JSONResponse(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                content={"code": 401, "data": None, "message": "Account no longer exists", "detail": "Account no longer exists", "reason": "account_deleted", "timestamp": int(time.time() * 1000)},
+                headers={"WWW-Authenticate": "Bearer"},
+            )
         current_ver = user_manager.get_token_version(user_id)
         if current_ver != token_ver:
             return JSONResponse(

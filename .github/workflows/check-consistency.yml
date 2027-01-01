@@ -156,3 +156,21 @@ jobs:
           else
             echo "✅ No hardcoded ports/URLs found."
           fi
+
+  # DOC-01: 前后端版本一致性强制校验（protoforge/__init__.py vs web/package.json）
+  check-version-consistency:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Fail on frontend/backend version drift
+        run: |
+          BACKEND_VERSION=$(python -c "import re;print(re.search(r'__version__\s*=\s*\"([^\"]+)\"', open('protoforge/__init__.py',encoding='utf-8').read()).group(1))")
+          FRONTEND_VERSION=$(python -c "import json;print(json.load(open('web/package.json',encoding='utf-8'))['version'])")
+          echo "backend=$BACKEND_VERSION frontend=$FRONTEND_VERSION"
+          if [ "$BACKEND_VERSION" != "$FRONTEND_VERSION" ]; then
+            echo "::error::Version drift: protoforge/__init__.py=$BACKEND_VERSION but web/package.json=$FRONTEND_VERSION. Bump both in the same release commit."
+            exit 1
+          fi
+          echo "✅ Version consistency OK"

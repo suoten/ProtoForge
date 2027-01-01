@@ -87,6 +87,18 @@ async def _ws_authenticate(websocket: WebSocket) -> tuple[bool, str]:
         await websocket.close(code=4001, reason="Invalid token")
         return False, ""
 
+    # SEC-04: WebSocket 通道同样必须校验用户存在性与 token_version，
+    # 否则被改密/降权/删除的账号令牌仍可订阅设备状态与协议报文。
+    user_id = payload.get("sub", "")
+    if user_id:
+        from protoforge.core.auth import user_manager
+        if user_manager.get_user_by_id(user_id) is None:
+            await websocket.close(code=4001, reason="Account no longer exists")
+            return False, ""
+        if user_manager.get_token_version(user_id) != payload.get("ver", 0):
+            await websocket.close(code=4001, reason="Token invalidated, please re-login")
+            return False, ""
+
     role = payload.get("role", "user")
     if role not in ("admin", "operator", "user", "viewer"):
         await websocket.close(code=4003, reason="Insufficient permissions")

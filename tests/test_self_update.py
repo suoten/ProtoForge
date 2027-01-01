@@ -144,6 +144,8 @@ def test_mirror_env_only(monkeypatch):
         return None
 
     monkeypatch.setenv("PROTOFORGE_UPDATE_MIRROR", "https://mirror.example.com/")
+    # SEC-07: 镜像主机必须在 PROTOFORGE_TRUSTED_MIRRORS 白名单内才允许
+    monkeypatch.setenv("PROTOFORGE_TRUSTED_MIRRORS", "mirror.example.com")
     import protoforge.core.version_check as vc
     async def fake_fetch(current, timeout=6.0):
         return {"latest": None}
@@ -162,6 +164,7 @@ def test_mirror_env_only(monkeypatch):
         assert "ProtoForge-v9.9.9-win64-portable.zip" in url
     finally:
         monkeypatch.delenv("PROTOFORGE_UPDATE_MIRROR", raising=False)
+        monkeypatch.delenv("PROTOFORGE_TRUSTED_MIRRORS", raising=False)
 
 
 def test_start_download_rejects_busy_or_unsupported(monkeypatch):

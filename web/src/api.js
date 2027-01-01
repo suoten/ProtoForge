@@ -3,6 +3,8 @@ import axios from 'axios'
 const API_TIMEOUT_MS = 30000  // FIXED: named constant for API request timeout
 const TOKEN_REFRESH_THRESHOLD_SEC = 300  // FIXED: named constant for token refresh window (5 min)
 
+const enc = encodeURIComponent  // BUG-07: 路径参数统一编码助手
+
 const api = axios.create({
   baseURL: '/api/v1',
   timeout: API_TIMEOUT_MS,
@@ -215,18 +217,18 @@ export default {
     if (r && Array.isArray(r.protocols)) return r.protocols  // FIXED: removed dead Array.isArray(r) branch
     return []
   }),
-  getProtocolConfig: (name) => d(api.get(`/protocols/${name}/config`)),
-  getProtocolDeviceConfig: (name) => d(api.get(`/protocols/${name}/device-config`)),
+  getProtocolConfig: (name) => d(api.get(`/protocols/${enc(name)}/config`)),
+  getProtocolDeviceConfig: (name) => d(api.get(`/protocols/${enc(name)}/device-config`)),
   startProtocol: (name, config) => {
     const body = (config && Object.keys(config).length > 0) ? config : undefined  // FIXED: empty object {} now treated as no config
-    return d(api.post(`/protocols/${name}/start`, body))
+    return d(api.post(`/protocols/${enc(name)}/start`, body))
   },
-  stopProtocol: (name) => d(api.post(`/protocols/${name}/stop`)),
+  stopProtocol: (name) => d(api.post(`/protocols/${enc(name)}/stop`)),
   startAllProtocols: () => d(api.post('/protocols/start-all')),
   stopAllProtocols: () => d(api.post('/protocols/stop-all')),
 
   // 连接诊断（UX 增强：一键体检"连不上"类问题）
-  diagnoseProtocol: (name) => d(api.post(`/diagnostics/protocol/${name}`)),
+  diagnoseProtocol: (name) => d(api.post(`/diagnostics/protocol/${enc(name)}`)),
   diagnoseOutbound: (host, port) => d(api.post('/diagnostics/outbound', { host, port })),
   listNics: () => d(api.get('/diagnostics/nics')).then(r => r.addresses || []),
   versionCheck: () => d(api.get('/system/version-check')),
@@ -239,19 +241,19 @@ export default {
 
   // 测点调试 Force（临时钉值，引擎重启后失效）
   forcePoint: (deviceId, pointName, value) =>
-    d(api.post(`/devices/${deviceId}/points/${pointName}/force`, { value })),
-  listForcedPoints: (deviceId) => d(api.get(`/devices/${deviceId}/forces`)).then(r => r.forced_points || {}),
+    d(api.post(`/devices/${enc(deviceId)}/points/${enc(pointName)}/force`, { value })),
+  listForcedPoints: (deviceId) => d(api.get(`/devices/${enc(deviceId)}/forces`)).then(r => r.forced_points || {}),
 
   getDevices: (protocol) => d(api.get('/devices', { params: { protocol } })).then(r => normalizeList(r, 'devices')),
-  getDevice: (id) => d(api.get(`/devices/${id}`)),
+  getDevice: (id) => d(api.get(`/devices/${enc(id)}`)),
   createDevice: (config) => d(api.post('/devices', config)),
   quickCreateDevice: (templateId, name, id, protocolConfig) => d(api.post('/devices/quick-create', { template_id: templateId, name, id, protocol_config: protocolConfig || {} })),
-  getDeviceConfig: (id) => d(api.get(`/devices/${id}/config`)),
-  updateDevice: (id, config) => d(api.put(`/devices/${id}`, config)),
-  deleteDevice: (id) => d(api.delete(`/devices/${id}`)),
-  startDevice: (id) => d(api.post(`/devices/${id}/start`)),
-  stopDevice: (id) => d(api.post(`/devices/${id}/stop`)),
-  getDevicePoints: (id) => d(api.get(`/devices/${id}/points`)).then(r => {
+  getDeviceConfig: (id) => d(api.get(`/devices/${enc(id)}/config`)),
+  updateDevice: (id, config) => d(api.put(`/devices/${enc(id)}`, config)),
+  deleteDevice: (id) => d(api.delete(`/devices/${enc(id)}`)),
+  startDevice: (id) => d(api.post(`/devices/${enc(id)}/start`)),
+  stopDevice: (id) => d(api.post(`/devices/${enc(id)}/stop`)),
+  getDevicePoints: (id) => d(api.get(`/devices/${enc(id)}/points`)).then(r => {
     // FIXED: getDevicePoints丢弃后端返回的protocol_active字段 — 保留完整响应结构
     if (r && typeof r === 'object') {
       const points = normalizeList(r, 'points')
@@ -259,11 +261,11 @@ export default {
     }
     return { points: [], protocol_active: false }
   }),
-  getDeviceConnectionGuide: (id) => d(api.get(`/devices/${id}/connection-guide`)),
-  getResolvedAddresses: (id) => d(api.get(`/devices/${id}/resolved-addresses`)),
-  writeDevicePoint: (id, point, value) => d(api.put(`/devices/${id}/points/${point}`, { value })),
-resetDevicePoint: (id, point) => d(api.post(`/devices/${id}/points/${point}/reset`)),
-resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
+  getDeviceConnectionGuide: (id) => d(api.get(`/devices/${enc(id)}/connection-guide`)),
+  getResolvedAddresses: (id) => d(api.get(`/devices/${enc(id)}/resolved-addresses`)),
+  writeDevicePoint: (id, point, value) => d(api.put(`/devices/${enc(id)}/points/${enc(point)}`, { value })),
+resetDevicePoint: (id, point) => d(api.post(`/devices/${enc(id)}/points/${enc(point)}/reset`)),
+resetAllDevicePoints: (id) => d(api.post(`/devices/${enc(id)}/points/reset-all`)),
   batchCreateDevices: (configs) => d(api.post('/devices/batch', configs)),
   batchDeleteDevices: (ids) => d(api.post('/devices/batch/delete', { device_ids: ids })),  // FIXED: changed from DELETE to POST
   batchStartDevices: (ids) => d(api.post('/devices/batch/start', { device_ids: ids })),
@@ -283,47 +285,47 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   listContributions: (status = 'pending') => d(api.get('/templates/contributions', { params: { status } })),
 
   // Device/Scenario clone
-  cloneDevice: (id, params) => d(api.post(`/devices/${id}/clone`, params || {})),
-  cloneScenario: (id, params) => d(api.post(`/scenarios/${id}/clone`, params || {})),
+  cloneDevice: (id, params) => d(api.post(`/devices/${enc(id)}/clone`, params || {})),
+  cloneScenario: (id, params) => d(api.post(`/scenarios/${enc(id)}/clone`, params || {})),
 
   // Forward presets
   getForwardPresets: () => d(api.get('/forward/presets')).then(r => normalizeList(r, 'presets')),
-  applyForwardPreset: (presetId, params) => d(api.post(`/forward/presets/${presetId}/apply`, params || {})),
+  applyForwardPreset: (presetId, params) => d(api.post(`/forward/presets/${enc(presetId)}/apply`, params || {})),
 
   // Rule chains
   getRuleChains: () => d(api.get('/rule-chains')),
   createRuleChain: (chain) => d(api.post('/rule-chains', chain)),
-  getRuleChain: (id) => d(api.get(`/rule-chains/${id}`)),
-  updateRuleChain: (id, chain) => d(api.put(`/rule-chains/${id}`, chain)),
-  deleteRuleChain: (id) => d(api.delete(`/rule-chains/${id}`)),
-  startRuleChain: (id) => d(api.post(`/rule-chains/${id}/start`)),
-  stopRuleChain: (id) => d(api.post(`/rule-chains/${id}/stop`)),
+  getRuleChain: (id) => d(api.get(`/rule-chains/${enc(id)}`)),
+  updateRuleChain: (id, chain) => d(api.put(`/rule-chains/${enc(id)}`, chain)),
+  deleteRuleChain: (id) => d(api.delete(`/rule-chains/${enc(id)}`)),
+  startRuleChain: (id) => d(api.post(`/rule-chains/${enc(id)}/start`)),
+  stopRuleChain: (id) => d(api.post(`/rule-chains/${enc(id)}/stop`)),
   getRuleChainTemplates: () => d(api.get('/rule-chains/templates')).then(r => normalizeList(r, 'templates')),
 
   // 联动模板库（v1.23.0：参数化行业联动，选模板填参数直接生成规则）
   listRuleTemplates: () => d(api.get('/rule-templates')).then(r => normalizeList(r, 'templates')),
   applyRuleTemplate: (body) => d(api.post('/rule-templates/apply', body)),
   createRuleTemplate: (body) => d(api.post('/rule-templates', body)),
-  deleteRuleTemplate: (id) => d(api.delete(`/rule-templates/${id}`)),
+  deleteRuleTemplate: (id) => d(api.delete(`/rule-templates/${enc(id)}`)),
 
   // 设备详情（含状态机、故障、控制回路）
-  getDeviceDetail: (id) => d(api.get(`/devices/${id}/detail`)),
+  getDeviceDetail: (id) => d(api.get(`/devices/${enc(id)}/detail`)),
 
   // 故障注入
-  injectDeviceFault: (id, config) => d(api.post(`/devices/${id}/faults`, config)),
-  listDeviceFaults: (id, activeOnly = false) => d(api.get(`/devices/${id}/faults`, { params: { active_only: activeOnly } })),
-  removeDeviceFault: (id, faultId) => d(api.delete(`/devices/${id}/faults/${faultId}`)),
-  clearDeviceFaults: (id) => d(api.delete(`/devices/${id}/faults`)),
+  injectDeviceFault: (id, config) => d(api.post(`/devices/${enc(id)}/faults`, config)),
+  listDeviceFaults: (id, activeOnly = false) => d(api.get(`/devices/${enc(id)}/faults`, { params: { active_only: activeOnly } })),
+  removeDeviceFault: (id, faultId) => d(api.delete(`/devices/${enc(id)}/faults/${enc(faultId)}`)),
+  clearDeviceFaults: (id) => d(api.delete(`/devices/${enc(id)}/faults`)),
 
   // 设备状态机
-  triggerStateTransition: (id, event, reason = '') => d(api.post(`/devices/${id}/state/transition`, { event, reason })),
-  getDeviceState: (id) => d(api.get(`/devices/${id}/state`)),
-  getDeviceStateHistory: (id, count = 50) => d(api.get(`/devices/${id}/state/history`, { params: { count } })),
+  triggerStateTransition: (id, event, reason = '') => d(api.post(`/devices/${enc(id)}/state/transition`, { event, reason })),
+  getDeviceState: (id) => d(api.get(`/devices/${enc(id)}/state`)),
+  getDeviceStateHistory: (id, count = 50) => d(api.get(`/devices/${enc(id)}/state/history`, { params: { count } })),
 
   // 控制回路
-  addControlLoop: (id, config) => d(api.post(`/devices/${id}/control-loops`, config)),
-  removeControlLoop: (id, loopId) => d(api.delete(`/devices/${id}/control-loops/${loopId}`)),
-  listControlLoops: (id) => d(api.get(`/devices/${id}/control-loops`)),
+  addControlLoop: (id, config) => d(api.post(`/devices/${enc(id)}/control-loops`, config)),
+  removeControlLoop: (id, loopId) => d(api.delete(`/devices/${enc(id)}/control-loops/${enc(loopId)}`)),
+  listControlLoops: (id) => d(api.get(`/devices/${enc(id)}/control-loops`)),
 
   // 网络仿真
   configureNetwork: (profile, enabled = true) => d(api.post('/network/configure', { profile, enabled })),
@@ -332,18 +334,18 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   // 故障传播规则
   addFaultPropagationRule: (config) => d(api.post('/faults/propagation/rules', config)),
   listFaultPropagationRules: () => d(api.get('/faults/propagation/rules')),
-  removeFaultPropagationRule: (index) => d(api.delete(`/faults/propagation/rules/${index}`)),
+  removeFaultPropagationRule: (index) => d(api.delete(`/faults/propagation/rules/${enc(index)}`)),
 
   // 时间序列模式
   addTimeSeriesPattern: (config) => d(api.post('/timeseries/patterns', config)),
   listTimeSeriesPatterns: () => d(api.get('/timeseries/patterns')),
-  removeTimeSeriesPattern: (pointName) => d(api.delete(`/timeseries/patterns/${pointName}`)),
+  removeTimeSeriesPattern: (pointName) => d(api.delete(`/timeseries/patterns/${enc(pointName)}`)),
 
   getTemplates: (protocol) => d(api.get('/templates', { params: { protocol } })).then(r => normalizeList(r, 'templates')),
-  getTemplate: (id) => d(api.get(`/templates/${id}`)),
+  getTemplate: (id) => d(api.get(`/templates/${enc(id)}`)),
   createTemplate: (template) => d(api.post('/templates', template)),
-  deleteTemplate: (id) => d(api.delete(`/templates/${id}`)),
-  updateTemplate: (id, data) => d(api.put(`/templates/${id}`, data)),
+  deleteTemplate: (id) => d(api.delete(`/templates/${enc(id)}`)),
+  updateTemplate: (id, data) => d(api.put(`/templates/${enc(id)}`, data)),
   searchTemplates: (params) => d(api.get('/templates/search', { params })).then(r => normalizeList(r, 'templates')),
   // IEC 61850 SCL/ICD 导入：解析预览 + 生成模板
   inspectScl: (payload) => d(api.post('/templates/inspect-scl', payload)),
@@ -354,56 +356,56 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   }),
   instantiateTemplate: (id, params) => {
     const genId = () => 'dev-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
-    if (!params) return d(api.post(`/templates/${id}/instantiate`, null, { params: { device_id: genId(), device_name: 'Device' } }))
+    if (!params) return d(api.post(`/templates/${enc(id)}/instantiate`, null, { params: { device_id: genId(), device_name: 'Device' } }))
     const { device_id, device_name, protocol_config } = params
-    return d(api.post(`/templates/${id}/instantiate`, protocol_config ? { protocol_config } : null, { params: { device_id: device_id || genId(), device_name: device_name || 'Device' } }))
+    return d(api.post(`/templates/${enc(id)}/instantiate`, protocol_config ? { protocol_config } : null, { params: { device_id: device_id || genId(), device_name: device_name || 'Device' } }))
   },
 
   getScenarios: () => d(api.get('/scenarios')).then(r => normalizeList(r, 'scenarios')),
   createScenario: (config) => d(api.post('/scenarios', config)),
-  getScenario: (id) => d(api.get(`/scenarios/${id}`)),
-  updateScenario: (id, config) => d(api.put(`/scenarios/${id}`, config)),
-  deleteScenario: (id) => d(api.delete(`/scenarios/${id}`)),
-  startScenario: (id) => d(api.post(`/scenarios/${id}/start`)),
-  stopScenario: (id) => d(api.post(`/scenarios/${id}/stop`)),
-  exportScenario: (id) => d(api.get(`/scenarios/${id}/export`)),
+  getScenario: (id) => d(api.get(`/scenarios/${enc(id)}`)),
+  updateScenario: (id, config) => d(api.put(`/scenarios/${enc(id)}`, config)),
+  deleteScenario: (id) => d(api.delete(`/scenarios/${enc(id)}`)),
+  startScenario: (id) => d(api.post(`/scenarios/${enc(id)}/start`)),
+  stopScenario: (id) => d(api.post(`/scenarios/${enc(id)}/stop`)),
+  exportScenario: (id) => d(api.get(`/scenarios/${enc(id)}/export`)),
   importScenario: (config) => d(api.post('/scenarios/import', config)),
-  getScenarioSnapshot: (id) => d(api.get(`/scenarios/${id}/snapshot`)),
+  getScenarioSnapshot: (id) => d(api.get(`/scenarios/${enc(id)}/snapshot`)),
 
   getLogs: (params) => d(api.get('/logs', { params })).then(r => normalizeList(r, 'entries')),
   clearLogs: () => d(api.delete('/logs')),
 
   createTestCase: (data) => d(api.post('/tests/cases', data)),
   listTestCases: (params) => d(api.get('/tests/cases', { params })).then(r => normalizeList(r, 'cases')),
-  getTestCase: (id) => d(api.get(`/tests/cases/${id}`)),
-  updateTestCase: (id, data) => d(api.put(`/tests/cases/${id}`, data)),
-  deleteTestCase: (id) => d(api.delete(`/tests/cases/${id}`)),
+  getTestCase: (id) => d(api.get(`/tests/cases/${enc(id)}`)),
+  updateTestCase: (id, data) => d(api.put(`/tests/cases/${enc(id)}`, data)),
+  deleteTestCase: (id) => d(api.delete(`/tests/cases/${enc(id)}`)),
   createTestSuite: (data) => d(api.post('/tests/suites', data)),
   listTestSuites: () => d(api.get('/tests/suites')).then(r => normalizeList(r, 'suites')),
-  getTestSuite: (id) => d(api.get(`/tests/suites/${id}`)),
-  deleteTestSuite: (id) => d(api.delete(`/tests/suites/${id}`)),
+  getTestSuite: (id) => d(api.get(`/tests/suites/${enc(id)}`)),
+  deleteTestSuite: (id) => d(api.delete(`/tests/suites/${enc(id)}`)),
   runTests: (cases) => d(api.post('/tests/run', { test_cases: cases })),  // FIXED: wrap in object for explicit contract
-  runTestCase: (id) => d(api.post(`/tests/run/case/${id}`)),
-  runTestSuite: (id) => d(api.post(`/tests/run/suite/${id}`)),
+  runTestCase: (id) => d(api.post(`/tests/run/case/${enc(id)}`)),
+  runTestSuite: (id) => d(api.post(`/tests/run/suite/${enc(id)}`)),
   quickTest: (scope, targetId) => d(api.post('/tests/quick-test', null, { params: { scope, target_id: targetId || undefined } })),
   getTestSuggestions: () => d(api.get('/tests/suggestions')).then(r => normalizeList(r, 'suggestions')),
   getTestActionTypes: () => d(api.get('/tests/action-types')).then(r => normalizeList(r, 'action_types')),
   getTestAssertionTypes: () => d(api.get('/tests/assertion-types')).then(r => normalizeList(r, 'assertion_types')),
   listTestReports: () => d(api.get('/tests/reports')).then(r => normalizeList(r, 'reports')),
-  getTestReport: (id) => d(api.get(`/tests/reports/${id}`)),
+  getTestReport: (id) => d(api.get(`/tests/reports/${enc(id)}`)),
   getTestReportHtml: (id, token) => {
     const params = token ? { token } : {}  // FIXED: support token query param for browser access
-    return api.get(`/tests/reports/${id}/html`, { params, transformResponse: [r => r] }).then(r => r.data)
+    return api.get(`/tests/reports/${enc(id)}/html`, { params, transformResponse: [r => r] }).then(r => r.data)
   },
   getReportTrend: (params) => d(api.get('/tests/reports/trend', { params })).then(r => normalizeList(r, 'trends')),
 
   importEdgelite: (config) => d(api.post('/edgelite', config)),
   importPygbsentry: (config) => d(api.post('/edgelite/pygbsentry', config)),
-  pushToEdgelite: (deviceId) => d(api.post(`/edgelite/push/${deviceId}`)),
-  removeDeviceFromEdgelite: (deviceId) => d(api.delete(`/edgelite/push/${deviceId}`)),
-  getEdgeliteDeviceStatus: (deviceId) => d(api.get(`/edgelite/status/${deviceId}`)),
-  readEdgeliteDevicePoints: (deviceId) => d(api.get(`/edgelite/points/${deviceId}`)),
-  verifyEdgelitePipeline: (deviceId) => d(api.get(`/edgelite/pipeline/${deviceId}`)),
+  pushToEdgelite: (deviceId) => d(api.post(`/edgelite/push/${enc(deviceId)}`)),
+  removeDeviceFromEdgelite: (deviceId) => d(api.delete(`/edgelite/push/${enc(deviceId)}`)),
+  getEdgeliteDeviceStatus: (deviceId) => d(api.get(`/edgelite/status/${enc(deviceId)}`)),
+  readEdgeliteDevicePoints: (deviceId) => d(api.get(`/edgelite/points/${enc(deviceId)}`)),
+  verifyEdgelitePipeline: (deviceId) => d(api.get(`/edgelite/pipeline/${enc(deviceId)}`)),
   testEdgeliteConnection: (config) => d(api.post('/edgelite/test', config)),
 
   getIntegrationStatus: () => d(api.get('/integration/status')),
@@ -411,13 +413,13 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   getIntegrationProtocols: () => d(api.get('/integration/protocols')),
   validateDeviceCompatibility: (data) => d(api.post('/integration/validate', data)),  // FIXED: removed redundant config->driver_config remap, backend handles both
   batchPushDevices: (data) => d(api.post('/integration/batch-push', data)),
-  startIntegrationDevice: (deviceId) => d(api.post(`/integration/device/${deviceId}/start`)),
-  stopIntegrationDevice: (deviceId) => d(api.post(`/integration/device/${deviceId}/stop`)),
+  startIntegrationDevice: (deviceId) => d(api.post(`/integration/device/${enc(deviceId)}/start`)),
+  stopIntegrationDevice: (deviceId) => d(api.post(`/integration/device/${enc(deviceId)}/stop`)),
   getBackhaulData: (params) => d(api.get('/integration/backhaul-data', { params })),
   getDeviceStatusCache: () => d(api.get('/integration/device-status')),
   getAlarmRules: () => d(api.get('/integration/alarm-rules')).then(r => normalizeList(r, 'rules')),
   addAlarmRule: (data) => d(api.post('/integration/alarm-rules', data)),
-  deleteAlarmRule: (ruleId) => d(api.delete(`/integration/alarm-rules/${ruleId}`)),
+  deleteAlarmRule: (ruleId) => d(api.delete(`/integration/alarm-rules/${enc(ruleId)}`)),
   sendIntegrationMessage: (type, payload) => d(api.post('/integration/message', { type, payload })),
 
   // SEC-05: JWT 不再拼在 URL 查询参数中（会被 Nginx/企业代理访问日志、浏览器
@@ -430,7 +432,7 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
       if (!token) { console.warn('No auth token available, WebSocket connection will be rejected by server'); return null }
       const wsProto = window.location.protocol === 'https:' ? 'wss' : 'ws'
       const host = window.location.host
-      const url = `${wsProto}://${host}/api/v1/ws/devices`
+      const url = `${enc(wsProto)}://${enc(host)}/api/v1/ws/devices`
       const ws = new WebSocket(url)
       ws.addEventListener('open', () => ws.send(JSON.stringify({ token })), { once: true })
       return ws
@@ -498,7 +500,7 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
 
   listForwardTargets: () => d(api.get('/forward/targets')).then(r => normalizeList(r, 'targets')),
   addForwardTarget: (config) => d(api.post('/forward/targets', config)),
-  removeForwardTarget: (name) => d(api.delete(`/forward/targets/${name}`)),
+  removeForwardTarget: (name) => d(api.delete(`/forward/targets/${enc(name)}`)),
   startForward: () => d(api.post('/forward/start')),
   stopForward: () => d(api.post('/forward/stop')),
   getForwardStats: () => d(api.get('/forward/stats')),
@@ -506,17 +508,17 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   startRecording: (config) => d(api.post('/recorder/start', config)),
   stopRecording: () => d(api.post('/recorder/stop')),
   listRecordings: () => d(api.get('/recorder/recordings')).then(r => normalizeList(r, 'recordings')),
-  getRecording: (id) => d(api.get(`/recorder/recordings/${id}`)),
-  deleteRecording: (id) => d(api.delete(`/recorder/recordings/${id}`)),
-  replayRecording: (id, config) => d(api.post(`/recorder/recordings/${id}/replay`, config)),
-  exportRecording: (id) => d(api.get(`/recorder/recordings/${id}/export`)),
+  getRecording: (id) => d(api.get(`/recorder/recordings/${enc(id)}`)),
+  deleteRecording: (id) => d(api.delete(`/recorder/recordings/${enc(id)}`)),
+  replayRecording: (id, config) => d(api.post(`/recorder/recordings/${enc(id)}/replay`, config)),
+  exportRecording: (id) => d(api.get(`/recorder/recordings/${enc(id)}/export`)),
   getRecorderStats: () => d(api.get('/recorder/stats')),
 
   listWebhooks: () => d(api.get('/webhooks')).then(r => normalizeList(r, 'webhooks')),
   addWebhook: (config) => d(api.post('/webhooks', config)),
-  updateWebhook: (id, config) => d(api.put(`/webhooks/${id}`, config)),
-  deleteWebhook: (id) => d(api.delete(`/webhooks/${id}`)),
-  testWebhook: (id) => d(api.post(`/webhooks/${id}/test`)),
+  updateWebhook: (id, config) => d(api.put(`/webhooks/${enc(id)}`, config)),
+  deleteWebhook: (id) => d(api.delete(`/webhooks/${enc(id)}`)),
+  testWebhook: (id) => d(api.post(`/webhooks/${enc(id)}/test`)),
   getWebhookStats: () => d(api.get('/webhooks/stats')),
 
   setupDemo: () => d(api.post('/setup/demo')),
@@ -553,20 +555,20 @@ resetAllDevicePoints: (id) => d(api.post(`/devices/${id}/points/reset-all`)),
   // ── Test Plans ──────────────────────────────────────────────────
   createTestPlan: (data) => d(api.post('/test-plans', data)),
   listTestPlans: (params) => d(api.get('/test-plans', { params })).then(r => normalizeList(r, 'plans')),
-  getTestPlan: (id) => d(api.get(`/test-plans/${id}`)),
-  updateTestPlan: (id, data) => d(api.put(`/test-plans/${id}`, data)),
-  deleteTestPlan: (id) => d(api.delete(`/test-plans/${id}`)),
-  cloneTestPlan: (id, data) => d(api.post(`/test-plans/${id}/clone`, data)),
-  runTestPlan: (id, data) => d(api.post(`/test-plans/${id}/run`, data || {})),
-  abortTestRun: (runId) => d(api.post(`/test-runs/${runId}/abort`)),
-  listPlanRuns: (planId, limit) => d(api.get(`/test-plans/${planId}/runs`, { params: { limit } })).then(r => normalizeList(r, 'runs')),
-  getTestRun: (runId) => d(api.get(`/test-runs/${runId}`)),
-  getTestRunReport: (runId, format) => d(api.get(`/test-runs/${runId}/report`, { params: { format } })),
+  getTestPlan: (id) => d(api.get(`/test-plans/${enc(id)}`)),
+  updateTestPlan: (id, data) => d(api.put(`/test-plans/${enc(id)}`, data)),
+  deleteTestPlan: (id) => d(api.delete(`/test-plans/${enc(id)}`)),
+  cloneTestPlan: (id, data) => d(api.post(`/test-plans/${enc(id)}/clone`, data)),
+  runTestPlan: (id, data) => d(api.post(`/test-plans/${enc(id)}/run`, data || {})),
+  abortTestRun: (runId) => d(api.post(`/test-runs/${enc(runId)}/abort`)),
+  listPlanRuns: (planId, limit) => d(api.get(`/test-plans/${enc(planId)}/runs`, { params: { limit } })).then(r => normalizeList(r, 'runs')),
+  getTestRun: (runId) => d(api.get(`/test-runs/${enc(runId)}`)),
+  getTestRunReport: (runId, format) => d(api.get(`/test-runs/${enc(runId)}/report`, { params: { format } })),
 
   // ── Compliance ──────────────────────────────────────────────────
   listComplianceProtocols: () => d(api.get('/compliance/protocols')).then(r => normalizeList(r, 'protocols')),
-  getComplianceRules: (protocol) => d(api.get(`/compliance/rules/${protocol}`)),
+  getComplianceRules: (protocol) => d(api.get(`/compliance/rules/${enc(protocol)}`)),
   runComplianceCheck: (data) => d(api.post('/compliance/check', data)),
   listComplianceReports: (params) => d(api.get('/compliance/reports', { params })).then(r => normalizeList(r, 'reports')),
-  getComplianceReport: (id) => d(api.get(`/compliance/reports/${id}`)),
+  getComplianceReport: (id) => d(api.get(`/compliance/reports/${enc(id)}`)),
 }

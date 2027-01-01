@@ -80,7 +80,7 @@ async def setup_status(_user: dict[str, Any] = Depends(require_viewer)):
         raise  # FIXED: 防止 HTTPException 被 except Exception 吞掉重新包装为 500
     except Exception as e:
         logger.exception("Failed to get setup status: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to get system status: {e}") from e
+        raise HTTPException(status_code=500, detail="获取系统状态失败，请查看服务端日志") from e
 
 
 @router.get("/settings")
@@ -92,7 +92,7 @@ async def get_settings(_user: dict[str, Any] = Depends(require_admin)):
         raise  # FIXED: 防止 HTTPException 被 except Exception 吞掉重新包装为 500
     except Exception as e:
         logger.exception("Failed to get settings: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to get settings: {e}") from e
+        raise HTTPException(status_code=500, detail="获取系统设置失败，请查看服务端日志") from e
 
 
 _ALLOWED_SETTINGS_KEYS = {
@@ -353,7 +353,7 @@ async def export_backup(_user: dict[str, Any] = Depends(require_admin)):
         raise  # FIXED: 防止 HTTPException(503) 被 except Exception 吞掉重新包装为 500
     except Exception as e:
         logger.exception("Failed to export backup: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to export backup: {e}") from e
+        raise HTTPException(status_code=500, detail="导出备份失败，请查看服务端日志") from e
 
 
 @router.post("/backup/restore")
@@ -388,7 +388,7 @@ async def get_error_stats(_user: dict[str, Any] = Depends(require_admin)):
         raise  # FIXED: 防止 HTTPException 被 except Exception 吞掉重新包装为 500
     except Exception as e:
         logger.exception("Failed to get error stats: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to get error stats: {e}") from e
+        raise HTTPException(status_code=500, detail="获取错误统计失败，请查看服务端日志") from e
 
 
 @router.post("/error-stats/reset")
@@ -402,7 +402,7 @@ async def reset_error_stats(_user: dict[str, Any] = Depends(require_admin)):
         raise  # FIXED: 防止 HTTPException 被 except Exception 吞掉重新包装为 500
     except Exception as e:
         logger.exception("Failed to reset error stats: %s", e)
-        raise HTTPException(status_code=500, detail=f"Failed to reset error stats: {e}") from e
+        raise HTTPException(status_code=500, detail="重置错误统计失败，请查看服务端日志") from e
 
 
 # ── 协议地址格式指引 ──

@@ -145,6 +145,23 @@ def _mirror_prefix() -> str:
         if os.environ.get(MIRROR_ENV, "").strip() else ""
 
 
+def _trusted_mirror_hosts() -> frozenset[str]:
+    """SEC-07: 可信镜像主机白名单（PROTOFORGE_TRUSTED_MIRRORS，逗号分隔）。
+
+    优先读环境变量（与 PROTOFORGE_UPDATE_MIRROR 读取方式一致），
+    其次读设置项。
+    """
+    raw = os.environ.get("PROTOFORGE_TRUSTED_MIRRORS", "").strip()
+    if not raw:
+        try:
+            from protoforge.config import get_settings
+            raw = getattr(get_settings(), "trusted_mirrors", "") or ""
+        except Exception as e:
+            logger.debug("trusted mirror hosts read ignored: %s", e)
+            raw = ""
+    return frozenset(h.strip().lower() for h in raw.split(",") if h.strip())
+
+
 def _is_trusted_download_url(url: str) -> bool:
     """SEC-07: 强制 https 且仅允许受信任域名，杜绝明文 http 下载链路被劫持注入恶意包。"""
     try:
@@ -153,6 +170,21 @@ def _is_trusted_download_url(url: str) -> bool:
         return parsed.scheme == "https" and (parsed.hostname or "").lower() in _TRUSTED_DOWNLOAD_HOSTS
     except Exception as e:
         logger.debug("trusted url check ignored: %s", e)
+        return False
+
+
+def _is_trusted_mirror_url(url: str) -> bool:
+    """SEC-07: 镜像 URL 单独校验——https 且主机在官方域或 PROTOFORGE_TRUSTED_MIRRORS 白名单内。
+
+    此前只检查 mirrored.startswith("https://")，任何 https 恶意镜像均可绕过白名单。
+    """
+    try:
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower()
+        return parsed.scheme == "https" and host in (_TRUSTED_DOWNLOAD_HOSTS | _trusted_mirror_hosts())
+    except Exception as e:
+        logger.debug("trusted mirror url check ignored: %s", e)
         return False
 
 
@@ -196,20 +228,25 @@ async def find_portable_asset(version: str) -> tuple[str, str] | None:
                             url = a.get("browser_download_url") or gh_url
                             if _mirror_prefix():
                                 mirrored = _mirror_prefix() + url
-                                if _is_trusted_download_url(url) and mirrored.startswith("https://"):
+                                # SEC-07: 必须对 mirrored 本身做域名白名单校验——
+                                # 此前只校验原始 url，任何 https:// 恶意镜像均可绕过
+                                if _is_trusted_download_url(url) and _is_trusted_mirror_url(mirrored):
                                     return mirrored, "mirror"
-                                logger.warning("SEC-07: mirror URL rejected (must be https), falling back to official source")
+                                logger.warning(
+                                    "SEC-07: mirror URL rejected (host not in PROTOFORGE_TRUSTED_MIRRORS "
+                                    "or not https), falling back to official source"
+                                )
                             if _is_trusted_download_url(url):
                                 return url, "github"
     except Exception as e:
         logger.debug("github release lookup ignored: %s", e)
 
-    # 3) 配置了镜像时按约定 URL 直下（SEC-07: 镜像前缀必须为 https，否则拒绝）
+    # 3) 配置了镜像时按约定 URL 直下（SEC-07: 镜像必须 https 且主机在可信白名单）
     if _mirror_prefix():
         mirrored = _mirror_prefix() + gh_url
-        if mirrored.startswith("https://") and _is_trusted_download_url(gh_url):
+        if _is_trusted_download_url(gh_url) and _is_trusted_mirror_url(mirrored):
             return mirrored, "mirror"
-        logger.warning("SEC-07: mirror URL is not https, self-update via mirror rejected")
+        logger.warning("SEC-07: mirror URL rejected (host not whitelisted or not https), self-update via mirror rejected")
     return None
 
 
@@ -266,16 +303,53 @@ def _verify_zip(zip_path: Path) -> bool:
         return False
 
 
+async def _resolve_trusted_url(url: str, headers: dict, timeout: float = 30.0) -> str:
+    """SEC-07: 手动跟随重定向并逐跳校验目标域名受信任，返回最终安全 URL。
+
+    GitHub/Gitee 资产下载会 302 到 CDN（objects.githubusercontent.com 等），
+    不能简单 follow_redirects=False（会彻底断掉下载）；改为每一跳都强制
+    https + 域名白名单（官方域 ∪ PROTOFORGE_TRUSTED_MIRRORS ∪ 源站主机），
+    防止下载链路被 302 劫持到恶意主机。
+    """
+    import httpx
+    from urllib.parse import urljoin, urlparse
+
+    current = url
+    origin_host = (urlparse(url).hostname or "").lower()
+    allowed_hosts = _TRUSTED_DOWNLOAD_HOSTS | _trusted_mirror_hosts() | {origin_host}
+    async with httpx.AsyncClient(trust_env=False, timeout=timeout, follow_redirects=False) as client:
+        for _hop in range(6):
+            req = client.build_request("GET", current, headers=headers)
+            resp = await client.send(req, stream=True)
+            if 300 <= resp.status_code < 400 and resp.headers.get("location"):
+                next_url = urljoin(current, resp.headers["location"])
+                parsed = urlparse(next_url)
+                host = (parsed.hostname or "").lower()
+                await resp.aclose()
+                if parsed.scheme != "https" or host not in allowed_hosts:
+                    raise RuntimeError(
+                        f"SEC-07: 重定向目标不受信任，已中止下载（{next_url}）。"
+                        "如为自有镜像，请将其主机名加入 PROTOFORGE_TRUSTED_MIRRORS。"
+                    )
+                current = next_url
+                continue
+            await resp.aclose()
+            return current
+    raise RuntimeError("SEC-07: 重定向次数超限，已中止下载")
+
+
 async def _fetch_and_verify_sha256(url: str, zip_path: Path) -> tuple[bool, str]:
     """SEC-07: 若发布资产附带 .sha256 校验文件则强制校验哈希；无校验文件时明确告警。"""
     import hashlib
 
     import httpx
 
-    sha_url = f"{url}.sha256"
     headers = {"User-Agent": "protoforge-self-update"}
     try:
-        async with httpx.AsyncClient(trust_env=False, timeout=15, follow_redirects=True) as client:
+        sha_url = f"{url}.sha256"
+        # SEC-07: 逐跳校验重定向目标域名后再取校验文件
+        sha_url = await _resolve_trusted_url(sha_url, headers, timeout=15.0)
+        async with httpx.AsyncClient(trust_env=False, timeout=15, follow_redirects=False) as client:
             resp = await client.get(sha_url, headers=headers)
             if resp.status_code != 200:
                 return False, f"SHA-256 checksum file not available (HTTP {resp.status_code})"
@@ -309,8 +383,11 @@ async def download_and_stage(version: str) -> None:
         zip_path = _zip_path()
         zip_path.parent.mkdir(parents=True, exist_ok=True)
         got = 0
-        async with httpx.AsyncClient(trust_env=False, timeout=30, follow_redirects=True) as client:
-            async with client.stream("GET", url) as resp:
+        headers = {"User-Agent": "protoforge-self-update"}
+        # SEC-07: 先逐跳校验重定向链（禁用自动跟随），再对最终受信任 URL 流式下载
+        final_url = await _resolve_trusted_url(url, headers, timeout=30.0)
+        async with httpx.AsyncClient(trust_env=False, timeout=30, follow_redirects=False) as client:
+            async with client.stream("GET", final_url, headers=headers) as resp:
                 if resp.status_code != 200:
                     raise RuntimeError(f"下载失败: HTTP {resp.status_code}")
                 total = int(resp.headers.get("Content-Length") or 0) or None
@@ -334,7 +411,9 @@ async def download_and_stage(version: str) -> None:
         sha_ok, sha_msg = await _fetch_and_verify_sha256(url, zip_path)
         if not sha_ok:
             logger.warning("SEC-07: SHA-256 verification not passed: %s", sha_msg)
-            _set_state(message="未获取到有效 SHA-256 校验文件（发布资产可能尚未上传校验和），跳过哈希校验继续")
+            # NEW-03: 修正此前自相矛盾的提示文案（fail-closed 是正确行为，但旧文案
+            # "跳过哈希校验继续" 会误导用户以为升级将继续进行）
+            _set_state(message="SHA-256 校验未通过，正在中止升级以保障安全")
             zip_path.unlink(missing_ok=True)
             raise RuntimeError(f"升级已中止：SHA-256 校验未通过（{sha_msg}）。当前版本未受影响。")
 

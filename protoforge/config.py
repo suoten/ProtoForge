@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     # SEC-02: 可信反向代理列表（逗号分隔）。仅当直连 IP 在列表内时才解析
     # X-Forwarded-For，防止伪造该请求头绕过限流。
     trusted_proxies: str = ""
+    # SEC-07: 自更新镜像主机白名单（逗号分隔）。配置 PROTOFORGE_UPDATE_MIRROR 时，
+    # 镜像主机名必须出现在此列表中，否则回退官方源（防止任意 https 恶意镜像）。
+    trusted_mirrors: str = ""
     # SEC-08: 报文转发/集成目标是否允许内网地址。默认禁止，防止 SSRF 探测内网与云元数据。
     forward_allow_private: bool = False
     grpc_port: int = 0  # 0 = gRPC disabled; set to a positive port (e.g. 50051) to activate
@@ -73,7 +76,9 @@ class Settings(BaseSettings):
     http_timeout_short: float = 5.0
     http_timeout_long: float = 30.0
 
-    audit_max_entries: int = 50000
+    # PERF-06: 内存热缓冲默认从 50000 降至 1000——完整历史可直接查询数据库，
+    # 常驻 5 万条 AuditEntry 对象在长时间高频运行下白白占用数十 MB 内存
+    audit_max_entries: int = 1000
     event_bus_max_history: int = 5000
     event_bus_subscriber_queue: int = 1000
     log_bus_max_entries: int = 10000
@@ -326,6 +331,8 @@ UPDATABLE_SETTINGS_KEYS = frozenset({
     "protoforge_public_host",
     # v1.25.0: 安全相关可运行时更新项（更新走两阶段校验 + 换行符拒绝）
     "allow_registration", "trusted_proxies", "forward_allow_private",
+    # v1.25.4 (SEC-07): 自更新可信镜像主机白名单
+    "trusted_mirrors",
 })
 
 
@@ -447,5 +454,9 @@ def get_all_settings_dict() -> dict[str, Any]:
         "edgelite_username": s.edgelite_username,
         "edgelite_password": "***" if s.edgelite_password else "",
         "protoforge_public_host": s.protoforge_public_host or "",
+        # NEW-02: 回显 v1.25.0 新增的 3 个安全开关，管理员在设置页可确认当前策略
+        "allow_registration": s.allow_registration,
+        "trusted_proxies": s.trusted_proxies or "",
+        "forward_allow_private": s.forward_allow_private,
         "protocol_ports": {k: v["port"] for k, v in s.protocol_ports.items()},
     }

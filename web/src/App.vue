@@ -1,5 +1,5 @@
 <template>
-  <n-config-provider :locale="naiveLocale" :date-locale="naiveDateLocale">
+  <n-config-provider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme="naiveTheme">
   <n-message-provider>
     <n-dialog-provider>
       <div v-if="!loggedIn" class="login-wrapper">
@@ -41,6 +41,11 @@
               </g>
             </svg>
           </div>
+          <div v-if="!collapsed" class="sider-menu-mode">
+            <n-button size="tiny" quaternary block @click="toggleSimpleMenu" :title="simpleMenu ? t('nav.fullMode') : t('nav.simpleMode')">
+              {{ simpleMenu ? t('nav.fullMode') : t('nav.simpleMode') }}
+            </n-button>
+          </div>
           <n-menu
             :value="currentRoute"
             :collapsed="collapsed"
@@ -80,6 +85,15 @@
                 <template #icon><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></svg></template>
                 {{ t('common.online') }}
               </n-tag>
+              <!-- UX-05: 主题切换（浅色/深色/跟随系统） -->
+              <n-dropdown :options="themeMenuOptions" trigger="click" @select="onThemeMenuSelect">
+                <n-button quaternary size="small" round aria-label="Switch theme">
+                  <template #icon>
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                  </template>
+                  {{ themeMode === 'auto' ? t('common.themeAuto') : (themeMode === 'dark' ? t('common.themeDark') : t('common.themeLight')) }}
+                </n-button>
+              </n-dropdown>
               <n-dropdown :options="langMenuOptions" trigger="click" @select="onLangMenuSelect">
                 <n-button quaternary size="small" round aria-label="Switch language">
                   <template #icon>
@@ -117,7 +131,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, h, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { NLayout, NLayoutSider, NLayoutHeader, NLayoutContent, NMenu, NSpace, NAutoComplete, NTag, NButton, NDropdown, NConfigProvider, NBreadcrumb, NBreadcrumbItem, zhCN, dateZhCN, enUS, dateEnUS, NDialogProvider, NMessageProvider } from 'naive-ui'
+import { NLayout, NLayoutSider, NLayoutHeader, NLayoutContent, NMenu, NSpace, NAutoComplete, NTag, NButton, NDropdown, NConfigProvider, NBreadcrumb, NBreadcrumbItem, zhCN, dateZhCN, enUS, dateEnUS, NDialogProvider, NMessageProvider, darkTheme } from 'naive-ui'
 import { useI18n } from './i18n.js'
 import { createDiscreteApi } from 'naive-ui'
 import api, { setNotifyFunction } from './api.js'
@@ -133,6 +147,30 @@ const { t, locale, setLocale } = useI18n()
 
 const naiveLocale = computed(() => locale.value === 'zh' ? zhCN : enUS)
 const naiveDateLocale = computed(() => locale.value === 'zh' ? dateZhCN : dateEnUS)
+
+// ===== UX-05: 主题切换（浅色/深色/跟随系统），localStorage 持久化 =====
+const themeMode = ref(localStorage.getItem('pf_theme') || 'auto')
+const systemPrefersDark = ref(
+  typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+)
+function onSystemThemeChange(e) { systemPrefersDark.value = e.matches }
+const naiveTheme = computed(() => {
+  const dark = themeMode.value === 'dark' || (themeMode.value === 'auto' && systemPrefersDark.value)
+  return dark ? darkTheme : null
+})
+// 同步自定义 CSS 变量（:root[data-pf-theme="dark"] 覆盖）
+watch(naiveTheme, (th) => {
+  document.documentElement.dataset.pfTheme = th ? 'dark' : 'light'
+}, { immediate: true })
+const themeMenuOptions = computed(() => [
+  { label: t('common.themeLight'), key: 'light' },
+  { label: t('common.themeDark'), key: 'dark' },
+  { label: t('common.themeAuto'), key: 'auto' },
+])
+function onThemeMenuSelect(key) {
+  themeMode.value = key
+  localStorage.setItem('pf_theme', key)
+}
 
 setNotifyFunction((type, msg) => discreteMessage[type]?.(msg, { duration: 4000 }), t)
 const loggedIn = ref(false)
@@ -214,10 +252,20 @@ function svgIcon(pathD, color = 'currentColor') {
 const userRole = ref(localStorage.getItem('role') || 'user')
 const ADMIN_ONLY_KEYS = new Set(['/settings', '/audit', '/backup', '/services'])
 
+// UX-01: 简洁模式——核心 4 项直出，其余 11+ 项折叠进「高级工具」子菜单，
+// 偏好持久化到 localStorage（默认开启简洁模式降低新手决策成本）
+const CORE_MENU_KEYS = new Set(['/', '/devices', '/protocols', '/scenarios'])
+const simpleMenu = ref(localStorage.getItem('pf_simple_menu') !== 'false')
+
+function toggleSimpleMenu() {
+  simpleMenu.value = !simpleMenu.value
+  localStorage.setItem('pf_simple_menu', simpleMenu.value ? 'true' : 'false')
+}
+
 const menuOptions = computed(() => {
   const isAdmin = userRole.value === 'admin'
   const filterChildren = (children) => isAdmin ? children : children.filter(item => !ADMIN_ONLY_KEYS.has(item.key))
-  return [
+  const allGroups = [
   {
     type: 'group',
     label: t('nav.groupCore'),
@@ -274,8 +322,32 @@ const menuOptions = computed(() => {
       { label: t('nav.services'), key: '/services', icon: svgIcon('M20 7h-4V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z M10 7h4V4h-4z') },
     ])
   },
-]})
+  ]
 
+  // UX-01: 简洁模式——核心入口直出，低频功能收入可展开的「高级工具」子菜单
+  if (simpleMenu.value) {
+    const coreItems = []
+    const advancedItems = []
+    for (const group of allGroups) {
+      for (const item of group.children || []) {
+        ;(CORE_MENU_KEYS.has(item.key) ? coreItems : advancedItems).push(item)
+      }
+    }
+    const result = [
+      { type: 'group', label: t('nav.groupCore'), key: 'group-core-simple', children: coreItems },
+    ]
+    if (advancedItems.length) {
+      result.push({
+        label: t('nav.advancedTools'),
+        key: 'submenu-advanced',
+        icon: svgIcon('M4 6h16 M4 12h16 M4 18h10'),
+        children: advancedItems,
+      })
+    }
+    return result
+  }
+  return allGroups
+})
 
 const userMenuOptions = computed(() => [
   { label: t('header.changePassword'), key: 'change-password' },
@@ -399,6 +471,11 @@ onMounted(async () => {
   document.addEventListener('mouseup', onModalDragEnd)
   document.addEventListener('visibilitychange', onVisibilityChange)
   window.addEventListener('pf:session-expired', onSessionExpired)
+  // UX-05: 跟随系统主题——监听系统配色变化
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    if (mq.addEventListener) mq.addEventListener('change', onSystemThemeChange)
+  }
   // UX-01: 越权直达 URL 被弹回首页时给出明确权限提示（此前静默跳转让用户以为网页坏了）
   const deniedPath = sessionStorage.getItem('pf_permission_denied')
   if (deniedPath) {
@@ -432,12 +509,17 @@ onMounted(async () => {
 onUnmounted(() => {
   if (healthPollTimer) { clearInterval(healthPollTimer); healthPollTimer = null }
   if (searchRefreshTimer) { clearInterval(searchRefreshTimer); searchRefreshTimer = null }
-  document.removeEventListener('keydown', onGlobalKeydown)  // BUG-07: 补齐此前遗漏的全局键盘监听清理
+  window.removeEventListener('keydown', onGlobalKeydown)  // BUG-07: 修复解绑对象（注册在 window 上，之前误写 document 导致监听持续泄漏）
   document.removeEventListener('visibilitychange', onVisibilityChange)
   window.removeEventListener('pf:session-expired', onSessionExpired)
   document.removeEventListener('mousedown', onModalDragStart)
   document.removeEventListener('mousemove', onModalDragMove)
   document.removeEventListener('mouseup', onModalDragEnd)
+  // UX-05: 清理系统主题监听
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    if (mq.removeEventListener) mq.removeEventListener('change', onSystemThemeChange)
+  }
 })
 
 // ===== UX-04: 会话过期 → 原地弹窗确认，不再整页硬刷新丢草稿 =====
@@ -569,6 +651,16 @@ async function loadSearchData() {
   --pf-info-dark: #2563eb;
 }
 
+/* UX-05: 深色模式变量覆盖（naive-ui 组件色由 darkTheme 提供，此处覆盖自定义变量） */
+:root[data-pf-theme="dark"] {
+  --pf-bg: #101014;
+  --pf-sider-bg: #18181c;
+  --pf-header-bg: #18181c;
+  --pf-text-primary: #e5e7eb;
+  --pf-text-secondary: #9ca3af;
+  --pf-text-muted: #6b7280;
+}
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 body {
@@ -602,6 +694,11 @@ body {
   color: #94a3b8;
   user-select: text;
   margin-top: auto;
+}
+
+/* UX-01: 简洁/完整模式切换按钮 */
+.sider-menu-mode {
+  padding: 0 10px 4px;
 }
 
 .logo-text {

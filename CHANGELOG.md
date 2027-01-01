@@ -1,5 +1,81 @@
 # Changelog
 
+## v1.25.4 — 2027-01-01
+
+### 🔒 安全收尾 — 第二轮深度复核报告（v1.25.3）遗留缺口全面处理
+
+> 第二轮独立源码复核确认 14 项"部分修复/有遗留"与 2 项新发现，本版本
+> 封堵其中全部安全缺口与快速收尾项（第一 + 第二优先级）。
+
+- **SEC-04 会话吊销两处真实绕过封堵**：
+  - `auth_middleware` 现在同时校验用户仍存在——已删除用户的
+    `token_version` 键被移除后 `get_token_version()` 默认返回 0，
+    此前从未改密（ver=0）的已删账号令牌会因 0 == 0 继续放行调用业务 API；
+  - `_ws_authenticate`（/ws/devices 与 /ws/logs）补齐用户存在性与
+    `token_version` 双重校验，被改密/降权/删除的账号无法再订阅设备状态
+    与全量协议报文 WebSocket（4001 拒绝）；
+  - `export_all` 补导 `users.token_version`，恢复备份后吊销状态不再被重置。
+- **SEC-08 SSRF 校验收敛为单一公共模块**（新增 `protoforge/integrations/ssrf.py`）：
+  forward.py 与 webhook.py 共用 17 个网段黑名单（补齐 0.0.0.0/8、100.64.0.0/10、
+  198.18.0.0/15、组播/保留段）+ 字面量私网主机名拦截 + 异步 DNS 解析；
+  此前 forward.py 定义的异步校验器从未被调用（死代码），实际仍走同步
+  socket.getaddrinfo 阻塞事件循环——现 `create_target` 改为 async 并切换调用点。
+- **SEC-07 自更新供应链三处加固**：
+  - 镜像 URL 对拼接后的 mirrored 本身做域名白名单校验（此前只校验原始
+    url，任何 https:// 恶意镜像均可绕过）；新增 `PROTOFORGE_TRUSTED_MIRRORS`
+    配置可信镜像主机白名单，不在白名单自动回退官方源；
+  - 下载与 SHA-256 拉取禁用自动重定向，改为逐跳校验目标域名
+    （https + 官方域/可信镜像白名单），防 302 劫持；
+  - 失败提示文案修正（NEW-03）："SHA-256 校验未通过，正在中止升级以保障安全"
+    （此前自相矛盾地写"跳过哈希校验继续"）。
+- **SEC-06 管理员明文密码不再长期落盘**：Web UI 改密/管理员重置后删除
+  `data/.admin_password`（仅保留数据库 bcrypt 哈希），显式配置
+  `PROTOFORGE_ADMIN_PASSWORD` 时也不再向磁盘写入第二份明文副本；
+  密码来源状态文件标记 "user"，重启不会生成随机密码回滚用户改密，
+  忘记密码走 `PROTOFORGE_RESET_ADMIN_PASSWORD=true` 显式重置。
+- **SEC-02 可信代理支持 CIDR 网段与多跳回溯**：`PROTOFORGE_TRUSTED_PROXIES`
+  支持 `10.0.0.0/8` 网段写法；X-Forwarded-For 从右向左逐跳跳过可信代理、
+  取首个不可信 IP（适配 CDN→Nginx→后端多层链路），非法格式保守回退直连地址。
+- **BUG-04 审计中间件记录 401/403/423/429 安全事件**：此前硬拦截非 2xx
+  响应导致爆破/越权/限流事件完全盲视；现按 (方法+路径+IP+状态码) 5 秒节流
+  记入审计日志（resource_type=security），防日志风暴且不阻塞响应。
+
+### 🐛 修复
+
+- **BUG-03**：`reset_login_attempts` 纳入 `_users_lock` 临界区（解锁与并发
+  登录失败的计数互相覆盖）。
+- **BUG-07（前端）**：App.vue 全局键盘监听解绑对象由 document 改为 window
+  （注册/解绑目标不一致导致监听持续泄漏）；api.js 全部 REST 路径参数
+  （deviceId/pointName 等 88 处）统一 encodeURIComponent。
+- **NEW-02**：`GET /api/v1/settings` 补回 allow_registration、trusted_proxies、
+  forward_allow_private 三个安全开关的回显（此前可更新但看不到当前值）。
+- **PERF-06**：审计内存热缓冲默认 50,000 → 1,000 条（完整历史查数据库）；
+  限流桶淘汰改 heapq.nsmallest（O(n log k)）。
+
+### ✨ 体验
+
+- **UX-01 侧边栏简洁模式**：核心 4 项（仪表盘/设备/协议/场景）直出，
+  其余低频功能折叠进可展开的「高级工具」子菜单；侧边栏可一键切换
+  简洁/完整模式，偏好持久化（默认简洁模式，降低新手决策成本）。
+- **UX-05 深色模式**：顶栏新增主题切换（浅色/深色/跟随系统），基于
+  naive-ui darkTheme + 自定义 CSS 变量双通道实现，跟随系统配色变化。
+
+### 🔧 工程与运维
+
+- **UX-06**：system_routes.py 剩余 5 处 `detail={e}` 原始异常直出改为通用
+  中文提示（原始异常仅进服务端日志）。
+- **DOC-01/NEW-03 版本一致性**：web/package.json 与后端 `__version__`
+  统一为 1.25.4；CI 新增 check-version-consistency 作业强制校验，
+  杜绝版本漂移再次出现。
+
+### 仍未处理（延续上轮取舍或列为后续专项）
+
+- SEC-07 独立 Ed25519 发布签名（需 CI 签发与密钥分发基础设施，列为 v1.26+）；
+  生成脚本仍使用 PowerShell -ExecutionPolicy Bypass（自更新脚本执行所必需）。
+- SEC-08 DNS 重绑定 TOCTOU 窗口（配置类低频操作，可用自定义 transport 固定 IP 彻底封闭）。
+- ARCH-01/02、UX-02、DOC-02、ARCH-04、NEW-01 存储用例作者级降权、i18n 懒加载：
+  延续上轮"有意不做/后续专项"取舍。
+
 ## v1.25.3 — 2026-12-31
 
 ### 🐛 修复 — v1.25.2 管理员发起测试步骤 401（外部复测报告，RootReap3r）

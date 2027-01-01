@@ -2,10 +2,8 @@
 
 import asyncio
 import contextlib
-import ipaddress
 import json
 import logging
-import socket
 import time
 from abc import ABC, abstractmethod
 from typing import Any
@@ -18,95 +16,18 @@ from protoforge.observability.log_bus import LogBus, LogEntry
 
 logger = logging.getLogger(__name__)
 
-_BLOCKED_NETWORKS = None
+# SEC-08: SSRF 校验收敛到公共模块 protoforge/integrations/ssrf.py
+# （forward.py 与 webhook.py 共用 17 个网段黑名单与异步 DNS 解析），
+# 以下保留兼容包装供旧调用方使用。
+from protoforge.integrations.ssrf import (  # noqa: E402
+    validate_url_async as _is_url_allowed_async,
+    validate_url_sync as _is_url_allowed_sync_impl,
+)
 
 
-def _get_blocked_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
-    global _BLOCKED_NETWORKS
-    if _BLOCKED_NETWORKS is None:
-        _BLOCKED_NETWORKS = [
-            ipaddress.ip_network("127.0.0.0/8"),
-            ipaddress.ip_network("10.0.0.0/8"),
-            ipaddress.ip_network("172.16.0.0/12"),
-            ipaddress.ip_network("192.168.0.0/16"),
-            ipaddress.ip_network("169.254.0.0/16"),
-            ipaddress.ip_network("::1/128"),
-            ipaddress.ip_network("fc00::/7"),
-            ipaddress.ip_network("fe80::/10"),
-        ]
-    return _BLOCKED_NETWORKS
-
-
-_ALLOWED_SCHEMES = {"http", "https"}
-
-
-def _is_url_allowed(url: str, allow_private: bool = True) -> tuple[bool, str]:  # FIXED-P1: 添加allow_private参数
+def _is_url_allowed(url: str, allow_private: bool = True) -> tuple[bool, str]:
     """同步版 SSRF 校验（仅供非协程上下文使用；协程内请用 _is_url_allowed_async）。"""
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
-            return False, f"URL scheme '{parsed.scheme}' not allowed, only http/https permitted"
-        hostname = parsed.hostname
-        if not hostname:
-            return False, "URL has no hostname"
-        if not allow_private:  # FIXED-P1: 仅在allow_private=False时检查内网IP
-            try:
-                resolved_ips = socket.getaddrinfo(hostname, None)
-            except socket.gaierror:
-                return False, f"Cannot resolve hostname: {hostname}"
-            if not resolved_ips:
-                return False, f"No DNS records found for hostname: {hostname}"
-            for _family, _, _, _, sockaddr in resolved_ips:
-                ip = ipaddress.ip_address(sockaddr[0])
-                for network in _get_blocked_networks():
-                    if ip in network:
-                        return False, f"URL resolves to internal IP {ip} (network {network})"
-        return True, ""
-    except Exception as e:
-        logger.debug("_is_url_allowed: ignored exception: %s", e)
-        return False, f"URL validation error: {e}"
-
-
-async def _is_url_allowed_async(url: str, allow_private: bool | None = None) -> tuple[bool, str]:
-    """SEC-08: 异步 SSRF 校验器。
-
-    - DNS 解析走 loop.getaddrinfo，不阻塞事件循环；
-    - allow_private 默认读取设置 PROTOFORGE_FORWARD_ALLOW_PRIVATE（默认 False，
-      禁止转发目标指向内网/云元数据地址，防止 SSRF 探测）；
-    - 字面量内网 IP 与域名解析指向内网均被拦截。
-    """
-    try:
-        parsed = urlparse(url)
-        if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
-            return False, f"URL scheme '{parsed.scheme}' not allowed, only http/https permitted"
-        hostname = parsed.hostname
-        if not hostname:
-            return False, "URL has no hostname"
-        if allow_private is None:
-            try:
-                from protoforge.config import get_settings
-                allow_private = bool(getattr(get_settings(), "forward_allow_private", False))
-            except Exception as e:
-                logger.debug("forward allow_private default fallback: %s", e)
-                allow_private = False
-        if not allow_private:
-            import asyncio as _asyncio
-            loop = _asyncio.get_running_loop()
-            try:
-                resolved_ips = await loop.getaddrinfo(hostname, None)
-            except socket.gaierror:
-                return False, f"Cannot resolve hostname: {hostname}"
-            if not resolved_ips:
-                return False, f"No DNS records found for hostname: {hostname}"
-            for _family, _type, _proto, _canonname, sockaddr in resolved_ips:
-                ip = ipaddress.ip_address(sockaddr[0])
-                for network in _get_blocked_networks():
-                    if ip in network:
-                        return False, f"URL resolves to internal IP {ip} (network {network}). Set PROTOFORGE_FORWARD_ALLOW_PRIVATE=true to allow intranet targets."
-        return True, ""
-    except Exception as e:
-        logger.debug("_is_url_allowed_async: ignored exception: %s", e)
-        return False, f"URL validation error: {e}"
+    return _is_url_allowed_sync_impl(url, allow_private=allow_private)
 
 
 class ForwardTarget(ABC):
@@ -449,16 +370,9 @@ class ForwardEngine:
         }
 
 
-def create_target(config: dict[str, Any]) -> ForwardTarget:
+async def create_target(config: dict[str, Any]) -> ForwardTarget:
+    """创建转发目标。SEC-08: 使用异步 SSRF 校验（DNS 解析不阻塞事件循环）。"""
     target_type = config.get("type", "http")
-    # SEC-08: 转发目标默认禁止内网地址（可用 PROTOFORGE_FORWARD_ALLOW_PRIVATE=true 放行）。
-    # 此前校验结果被赋值后从未检查（形同虚设），且 InfluxDB 目标无条件放行内网。
-    try:
-        from protoforge.config import get_settings
-        _allow_private = bool(getattr(get_settings(), "forward_allow_private", False))
-    except Exception as e:
-        logger.debug("forward allow_private setting fallback: %s", e)
-        _allow_private = False
     if target_type == "influxdb":
         url = config.get("url")
         if not url:
@@ -466,7 +380,8 @@ def create_target(config: dict[str, Any]) -> ForwardTarget:
         token = config.get("token")
         if not token:
             raise ValueError("InfluxDB target requires 'token' parameter")
-        allowed, reason = _is_url_allowed(url, allow_private=_allow_private)
+        # InfluxDB 目标默认禁止内网（可用 PROTOFORGE_FORWARD_ALLOW_PRIVATE=true 放行）
+        allowed, reason = await _is_url_allowed_async(url)
         if not allowed:
             raise ValueError(f"InfluxDB target URL rejected: {reason}")
         return InfluxDBTarget(
@@ -478,7 +393,7 @@ def create_target(config: dict[str, Any]) -> ForwardTarget:
         if not url:
             raise ValueError("HTTP target requires 'url' parameter")
         # HTTP Webhook 类目标始终禁止内网（不受白名单影响）
-        allowed, reason = _is_url_allowed(url, allow_private=False)
+        allowed, reason = await _is_url_allowed_async(url, allow_private=False)
         if not allowed:
             raise ValueError(f"HTTP target URL rejected: {reason}")
         return HTTPTarget(

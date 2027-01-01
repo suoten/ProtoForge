@@ -1,5 +1,6 @@
 """Audit logging system for tracking API operations and data changes."""
 
+import asyncio
 import logging
 import time
 from dataclasses import asdict, dataclass
@@ -40,7 +41,7 @@ class AuditLogger:
                 cls._MAX_ENTRIES = get_settings().audit_max_entries
             except Exception as e:
                 logger.debug("Failed to read audit_max_entries from config, using default: %s", e)
-                cls._MAX_ENTRIES = 50000
+                cls._MAX_ENTRIES = 1000  # PERF-06: 与 config 默认一致的热缓冲
         return cls._MAX_ENTRIES
 
     def __init__(self):
@@ -354,6 +355,69 @@ _AUDIT_SKIP_PATHS: frozenset[str] = frozenset({
     "/docs", "/openapi.json", "/redoc",
 })
 
+# BUG-04: 安全事件防日志风暴——同一 (方法+路径+IP+状态码) 5 秒内只记录一条。
+_SECURITY_EVENT_MIN_INTERVAL = 5.0
+_security_event_last: dict[str, float] = {}
+# 字典上限防护：超限时清空最旧记录，避免长期运行下键无限增长
+_SECURITY_EVENT_KEY_LIMIT = 4096
+
+
+def _log_security_event(request, response, path: str, method: str) -> None:
+    """BUG-04: 将 401/403/423/429 安全事件写入审计日志（带防风暴节流）。
+
+    使用 fire-and-forget：不阻塞响应、不抛异常影响主流程。
+    """
+    global _security_event_last
+    ip_address = request.client.host if request.client else ""
+    key = f"{method}|{path}|{ip_address}|{response.status_code}"
+    now = time.monotonic()
+    last = _security_event_last.get(key)
+    if last is not None and now - last < _SECURITY_EVENT_MIN_INTERVAL:
+        return
+    if len(_security_event_last) >= _SECURITY_EVENT_KEY_LIMIT:
+        _security_event_last = {}
+    _security_event_last[key] = now
+
+    status_code = response.status_code
+    username = ""
+    try:
+        user = getattr(request.state, "user", None)
+        if user and isinstance(user, dict):
+            username = user.get("username", "")
+        elif user and hasattr(user, "username"):
+            username = user.username
+    except Exception as e:
+        logger.debug("Failed to get username for security event: %s", e)
+    if not username:
+        username = "anonymous"
+
+    reason_map = {
+        401: "auth_failed",
+        403: "access_denied",
+        423: "account_locked",
+        429: "rate_limited",
+    }
+    detail = f"{method} {path} -> {status_code} ({reason_map.get(status_code, 'security_event')})"
+
+    async def _write() -> None:
+        try:
+            await audit_logger.log(
+                action=f"security_{reason_map.get(status_code, 'event')}",
+                username=username,
+                resource_type="security",
+                resource_id="",
+                detail=detail,
+                ip_address=ip_address,
+            )
+        except Exception as e:
+            logger.debug("Failed to write security audit log: %s", e)
+
+    # 从当前事件循环调度写入，不阻塞响应
+    try:
+        asyncio.get_running_loop().create_task(_write())
+    except RuntimeError:
+        logger.debug("No running loop for security audit log, skipping")
+
 
 async def audit_middleware(request, call_next):
     """FastAPI HTTP middleware that automatically logs audit entries for mutating operations."""
@@ -370,6 +434,12 @@ async def audit_middleware(request, call_next):
 
     # Execute the request first
     response = await call_next(request)
+
+    # BUG-04: 401 爆破 / 403 越权 / 423 锁定 / 429 限流必须落入安全审计日志。
+    # 此前此处硬拦截非 2xx 响应导致安全事件完全盲视。
+    if response.status_code in (401, 403, 423, 429):
+        _log_security_event(request, response, path, method)
+        return response
 
     # Only log successful operations (2xx status)
     if response.status_code < 200 or response.status_code >= 300:

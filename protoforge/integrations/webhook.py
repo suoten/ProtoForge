@@ -23,44 +23,12 @@ logger = logging.getLogger(__name__)
 async def _validate_webhook_target(url: str) -> tuple[bool, str]:
     """SEC-08: 发送前解析 DNS 并校验目标不是内网/回环/链路本地/保留地址。
 
-    此前仅做字面量字符串判断，evil.com -> 169.254.169.254（云元数据）可直接绕过。
-    DNS 解析在线程池执行，不阻塞事件循环。
+    v1.26.0 起收敛到公共模块 protoforge/integrations/ssrf.py（与 forward.py
+    共用 17 个网段黑名单与异步 DNS 解析，消除两份不一致的黑名单实现）。
     """
-    import ipaddress
-    import socket
-    from urllib.parse import urlparse as _urlparse
+    from protoforge.integrations.ssrf import validate_url_async
 
-    parsed = _urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        return False, f"scheme '{parsed.scheme}' not allowed"
-    hostname = parsed.hostname or ""
-    if not hostname:
-        return False, "URL has no hostname"
-    if _is_private_hostname(hostname):
-        return False, f"hostname '{hostname}' is a private/internal address"
-    try:
-        loop = asyncio.get_running_loop()
-        resolved = await loop.run_in_executor(None, socket.getaddrinfo, hostname, None)
-    except socket.gaierror as e:
-        return False, f"cannot resolve hostname '{hostname}': {e}"
-    except ValueError:
-        return False, f"invalid hostname '{hostname}'"
-    blocked = [
-        ipaddress.ip_network(n) for n in (
-            "127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
-            "169.254.0.0/16", "0.0.0.0/8", "100.64.0.0/10", "198.18.0.0/15",
-            "224.0.0.0/4", "240.0.0.0/4", "::1/128", "fc00::/7", "fe80::/10",
-        )
-    ]
-    for _family, _type, _proto, _canonname, sockaddr in resolved:
-        try:
-            ip = ipaddress.ip_address(sockaddr[0])
-        except ValueError:
-            continue
-        for network in blocked:
-            if ip in network:
-                return False, f"hostname '{hostname}' resolves to internal IP {ip}"
-    return True, ""
+    return await validate_url_async(url, allow_private=False)
 
 
 def _is_private_hostname(hostname: str) -> bool:

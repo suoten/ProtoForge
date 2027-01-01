@@ -6,6 +6,8 @@ PERF-06: 限流算法升级为 O(1) 令牌桶（原滑动窗口列表 O(window_r
 请求持全局锁 2-3 次），键总数设上限并带淘汰策略，防止随机路径枚举打爆内存。
 """
 
+import heapq
+import ipaddress
 import threading
 import time
 
@@ -34,8 +36,11 @@ class RateLimiter:
         now = time.time()
         with self._lock:
             if key not in self._buckets and len(self._buckets) >= _MAX_BUCKETS:
-                # 淘汰策略：丢弃约 10% 最久未充值的桶（简单高效，避免 O(n) 全排序）
-                sample = sorted(self._buckets.items(), key=lambda kv: kv[1][1])[: _MAX_BUCKETS // 10]
+                # PERF-06: 淘汰约 10% 最久未充值的桶（heapq.nsmallest 为 O(n log k)，
+                # 优于全排序 O(n log n)）
+                sample = heapq.nsmallest(
+                    _MAX_BUCKETS // 10, self._buckets.items(), key=lambda kv: kv[1][1],
+                )
                 for k, _ in sample:
                     del self._buckets[k]
             tokens, last_ts = self._buckets.get(key, (float(self._max_requests), now))
@@ -87,37 +92,76 @@ def _get_rate_limits():
 
 _default_limiter, _auth_limiter = _get_rate_limits()
 
-# SEC-02: 可信反向代理集合，惰性加载并缓存；运行时更新设置后自动刷新
-_trusted_proxies_cache: tuple[frozenset[str], float] = (frozenset(), 0.0)
+# SEC-02: 可信反向代理网段列表，惰性加载并缓存；运行时更新设置后自动刷新。
+# 支持单个 IP 与 CIDR 网段（如 10.0.0.0/8），非法条目忽略。
+_trusted_proxies_cache: tuple[tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...], float] = ((), 0.0)
 
 
-def _get_trusted_proxies() -> frozenset[str]:
+def _get_trusted_proxy_networks() -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
     global _trusted_proxies_cache
-    proxies, loaded_at = _trusted_proxies_cache
+    networks, loaded_at = _trusted_proxies_cache
     now = time.time()
     if now - loaded_at < 30:
-        return proxies
+        return networks
     try:
         from protoforge.config import get_settings
         raw = getattr(get_settings(), "trusted_proxies", "") or ""
-        proxies = frozenset(p.strip() for p in raw.split(",") if p.strip())
+        parsed: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+        for item in raw.split(","):
+            item = item.strip()
+            if not item:
+                continue
+            try:
+                # strict=False：允许写 10.0.0.1/8 这类主机位不为零的网段
+                parsed.append(ipaddress.ip_network(item, strict=False))
+            except ValueError:
+                # 兼容裸 IP 写法：尝试按单主机网段处理
+                try:
+                    parsed.append(ipaddress.ip_network(f"{item}/32", strict=False))
+                except ValueError:
+                    pass
+        networks = tuple(parsed)
     except Exception:
-        proxies = frozenset()
-    _trusted_proxies_cache = (proxies, now)
-    return proxies
+        networks = ()
+    _trusted_proxies_cache = (networks, now)
+    return networks
+
+
+def _ip_is_trusted(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+    return any(ip in network for network in _get_trusted_proxy_networks())
 
 
 def get_client_ip(request: Request) -> str:
-    """获取客户端真实 IP。SEC-02: 仅当直连来源是显式配置的可信反向代理时才
-    解析 X-Forwarded-For（取最右侧一跳，即代理追加的最后一项），否则一律使用
+    """获取客户端真实 IP。SEC-02: 仅当直连来源是显式配置的可信反向代理（支持
+    CIDR 网段）时才解析 X-Forwarded-For，并从右向左逐跳跳过可信代理、取首个
+    不可信 IP 作为客户端地址（适配 CDN→Nginx→后端多层链路）；否则一律使用
     TCP 直连地址——防止攻击者随机伪造 XFF 头获得无限个新限流桶。"""
     direct_ip = request.client.host if request.client else "unknown"
-    if direct_ip in _get_trusted_proxies():
-        forwarded = request.headers.get("X-Forwarded-For", "")
-        if forwarded:
-            # 最右侧 IP 是可信代理链最后追加的一跳，最不可伪造
-            return forwarded.split(",")[-1].strip()
-    return direct_ip
+    try:
+        direct = ipaddress.ip_address(direct_ip)
+    except ValueError:
+        return direct_ip
+    if not _ip_is_trusted(direct):
+        return direct_ip
+
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if not forwarded:
+        return direct_ip
+    hops = [h.strip() for h in forwarded.split(",") if h.strip()]
+    if not hops:
+        return direct_ip
+    # 从右向左回溯：跳过所有可信代理，首个不可信 IP 即客户端真实地址
+    for hop in reversed(hops):
+        try:
+            ip = ipaddress.ip_address(hop)
+        except ValueError:
+            # 非法格式：保守起见返回直连地址（不可信请求头不作为限流键）
+            return direct_ip
+        if _ip_is_trusted(ip):
+            continue
+        return str(ip)
+    # XFF 全部为可信代理（自身测试链路）：取最左侧一跳
+    return hops[0]
 
 
 async def rate_limit_middleware(request: Request, call_next):

@@ -347,6 +347,7 @@ class UserManager:
         pw_file = os.path.join(str(_admin_pw_dir()), ".admin_password")
         self._admin_password_file: str | None = pw_file
         self._admin_password_generated = False
+        self._admin_password_unknown = False  # SEC-06: True 表示密码事实源在 DB（无明文可用）
         # 密码来源状态文件：v1.17.1 约定（配置密码启动时同步文件与 DB）与 SEC-06 安全
         # 目标（用户在 Web 界面改密后不被 .env 旧配置回滚）的调和方案——状态为 "user"
         # 表示用户已手动改密，此后配置密码仅在接受显式重置标志时才重新生效。
@@ -366,54 +367,88 @@ class UserManager:
                 pw_from_config = False
                 default_password = None  # 回退到文件沿用/生成路径（文件内是用户改后的密码）
             else:
-                # v1.17.1: 配置密码同步写入密码文件，保证“打开文件看到的密码 = 实际生效密码”
-                _write_admin_password_file(pw_file, default_password)
+                # v1.17.1 约定保留状态标记，但 SEC-06 不再把配置明文密码写入
+                # data/.admin_password——配置密码本身已在 .env/环境变量中，再落一份
+                # 明文副本只会扩大泄露面（多用户主机/备份打包 data/ 即泄露口令）。
+                # 若磁盘上存在旧版本遗留的密码文件且来源为 config，顺手清理。
                 _write_admin_state("config")
+                try:
+                    if os.path.exists(pw_file):
+                        os.remove(pw_file)
+                        logger.info(
+                            "SEC-06: Removed stale plaintext admin password file "
+                            "(effective password comes from PROTOFORGE_ADMIN_PASSWORD)."
+                        )
+                except Exception as e:
+                    logger.debug("Could not remove stale admin password file: %s", e)
                 if default_password == "admin":  # noqa: S105
                     logger.warning(
                         "SECURITY: Using default admin password 'admin'. "
                         "Set PROTOFORGE_ADMIN_PASSWORD environment variable to change it in production!"
                     )
         if not default_password:
-            # FIXED(Issue#6): 此前无 PROTOFORGE_ADMIN_PASSWORD 时**每次启动都重新
-            # 随机生成密码并覆盖 data/.admin_password**——用户重启一次服务，
-            # 上次记录的密码就作废，admin/admin 也不可用（高频登录失败根因）。
-            # 现改为：已有密码文件则沿用；首次启动才生成并落盘。
-            reused = False
-            try:
-                if os.path.exists(pw_file):
-                    with open(pw_file, "r", encoding="utf-8") as f:
-                        existing = f.read().strip()
-                    if existing:
-                        default_password = existing
-                        reused = True
+            # SEC-06: 用户已在 Web UI 改密（state=="user"）——数据库中的 bcrypt
+            # 哈希是唯一事实源，不再读取/生成任何明文密码文件。忘记密码走
+            # PROTOFORGE_RESET_ADMIN_PASSWORD=true 显式重置。
+            if admin_state == "user":
+                self._admin_password_unknown = True
+                try:
+                    if os.path.exists(pw_file):
+                        os.remove(pw_file)
+                        logger.info(
+                            "SEC-06: Removed stale plaintext admin password file "
+                            "(password source is now the database hash)."
+                        )
+                except Exception as e:
+                    logger.debug("Could not remove stale admin password file: %s", e)
+            else:
+                # FIXED(Issue#6): 此前无 PROTOFORGE_ADMIN_PASSWORD 时**每次启动都重新
+                # 随机生成密码并覆盖 data/.admin_password**——用户重启一次服务，
+                # 上次记录的密码就作废，admin/admin 也不可用（高频登录失败根因）。
+                # 现改为：已有密码文件则沿用；首次启动才生成并落盘。
+                reused = False
+                try:
+                    if os.path.exists(pw_file):
+                        with open(pw_file, "r", encoding="utf-8") as f:
+                            existing = f.read().strip()
+                        if existing:
+                            default_password = existing
+                            reused = True
+                            logger.warning(
+                                "SECURITY: No PROTOFORGE_ADMIN_PASSWORD configured. "
+                                "Reusing the existing admin password from %s "
+                                "(kept from a previous start).",
+                                pw_file,
+                            )
+                except Exception as e:
+                    logger.debug("Could not read existing admin password file: %s", e)
+                if not reused:
+                    default_password = secrets.token_urlsafe(16)
+                    if _write_admin_password_file(pw_file, default_password):
+                        self._admin_password_generated = True
                         logger.warning(
-                            "SECURITY: No PROTOFORGE_ADMIN_PASSWORD configured. "
-                            "Reusing the existing admin password from %s "
-                            "(kept from a previous start).",
+                            "SECURITY: No admin password configured. A random password has been generated "
+                            "and saved to %s. Set PROTOFORGE_ADMIN_PASSWORD environment variable for explicit control.",
                             pw_file,
                         )
-            except Exception as e:
-                logger.debug("Could not read existing admin password file: %s", e)
-            if not reused:
-                default_password = secrets.token_urlsafe(16)
-                if _write_admin_password_file(pw_file, default_password):
-                    self._admin_password_generated = True
-                    logger.warning(
-                        "SECURITY: No admin password configured. A random password has been generated "
-                        "and saved to %s. Set PROTOFORGE_ADMIN_PASSWORD environment variable for explicit control.",
-                        pw_file,
-                    )
-                else:
-                    logger.warning("Could not save admin password to file: %s. Check the file manually after startup.", pw_file)
+                    else:
+                        logger.warning("Could not save admin password to file: %s. Check the file manually after startup.", pw_file)
         # FIXED-P1: 记录本次启动生效的 admin 密码（环境变量优先，否则为自动生成值）。
         # restore_from_db 会用它同步数据库中的 admin 哈希，保证“启动横幅/配置的密码
         # 永远可用”，否则 DB 里留存的是首次启动的旧密码，横幅显示的新密码登录必 401。
-        self._effective_admin_password = default_password
-        admin_hash = hash_password(default_password)
-        admin_user = User(
-            id="admin", username="admin", password_hash=admin_hash, role="admin",
-        )
+        # SEC-06: 密码来源为 DB（用户 Web UI 改密）时 effective 为 None，
+        # restore_from_db 将保留 DB 哈希不动。
+        if getattr(self, "_admin_password_unknown", False):
+            self._effective_admin_password = None
+            admin_user = User(
+                id="admin", username="admin", password_hash="!", role="admin",  # noqa: S105
+            )
+        else:
+            self._effective_admin_password = default_password
+            admin_hash = hash_password(default_password)
+            admin_user = User(
+                id="admin", username="admin", password_hash=admin_hash, role="admin",
+            )
         self._users["admin"] = admin_user
         self._users_by_id["admin"] = admin_user
 
@@ -614,26 +649,41 @@ class UserManager:
                     user.token_version -= 1
                     self._token_versions[user.id] = user.token_version
                     return False, "Password update failed, please try again later"
-            # SEC-06: admin 改密成功后把新密码同步到明文密码文件并标记来源为
-            # "user"——重启后沿用文件密码（不丢失），且 .env 中的旧配置密码不再
-            # 回滚本次改密（__init__ 见 "user" 状态会拒绝采用配置值）。
+            # SEC-06: admin 改密成功后删除明文密码文件，仅保留数据库中的 bcrypt
+            # 哈希——任何能读 data/ 目录（或拿到备份包）的人不再能获得明文口令。
+            # 忘记密码可通过 PROTOFORGE_RESET_ADMIN_PASSWORD=true 显式重置。
             if username == "admin" and self._admin_password_file:
-                _write_admin_password_file(self._admin_password_file, new_password)
+                try:
+                    if os.path.exists(self._admin_password_file):
+                        os.remove(self._admin_password_file)
+                        logger.info(
+                            "SEC-06: Plaintext admin password file removed after "
+                            "Web UI password change. For emergency reset, set "
+                            "PROTOFORGE_RESET_ADMIN_PASSWORD=true and restart."
+                        )
+                except Exception as e:
+                    logger.debug("Could not remove admin password file: %s", e)
                 _write_admin_state("user")
+                # 明文来源已失效，改由 DB 哈希作为事实源
+                self._effective_admin_password = None
+                self._admin_password_unknown = True
             return True, ""
 
     async def reset_login_attempts(self, username: str) -> bool:
-        user = self._users.get(username)
-        if not user:
-            return False
-        user.login_attempts = 0
-        user.locked_until = 0.0
-        if self._db:
-            try:
-                await self._db.save_user(user.to_dict(include_hash=True))
-            except Exception as e:
-                logger.warning("Failed to reset login attempts: %s", e)
-        return True
+        # BUG-03: 与其他账户操作一样纳入 _users_lock 临界区，
+        # 防止解锁与并发登录失败时的计数互相覆盖
+        async with self._users_lock:
+            user = self._users.get(username)
+            if not user:
+                return False
+            user.login_attempts = 0
+            user.locked_until = 0.0
+            if self._db:
+                try:
+                    await self._db.save_user(user.to_dict(include_hash=True))
+                except Exception as e:
+                    logger.warning("Failed to reset login attempts: %s", e)
+            return True
 
     async def admin_reset_password(self, username: str, new_password: str) -> tuple[bool, str]:
         # BUG-03: 加锁保证原子性；SEC-04: 重置密码即吊销旧会话
@@ -662,11 +712,21 @@ class UserManager:
                     user.token_version -= 1
                     self._token_versions[user.id] = user.token_version
                     return False, "Password reset failed, please try again later"
-            # SEC-06: admin 密码被管理员重置后同步明文文件并标记来源为 "user"
-            # （与 change_password 一致，防止重启回滚）
+            # SEC-06: admin 密码被管理员重置后同样删除明文文件并标记来源为 "user"
+            # （与 change_password 一致：明文副本不再落盘，DB 哈希是唯一事实源）
             if username == "admin" and self._admin_password_file:
-                _write_admin_password_file(self._admin_password_file, new_password)
+                try:
+                    if os.path.exists(self._admin_password_file):
+                        os.remove(self._admin_password_file)
+                        logger.info(
+                            "SEC-06: Plaintext admin password file removed after "
+                            "admin password reset."
+                        )
+                except Exception as e:
+                    logger.debug("Could not remove admin password file: %s", e)
                 _write_admin_state("user")
+                self._effective_admin_password = None
+                self._admin_password_unknown = True
             return True, ""
 
     async def update_user_role(self, username: str, new_role: str) -> bool:
